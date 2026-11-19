@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { App, Stack } from "aws-cdk-lib";
-import { Capture, Template } from "aws-cdk-lib/assertions";
+import { Template } from "aws-cdk-lib/assertions";
 import { DockerImageFunction } from "aws-cdk-lib/aws-lambda";
 import { nativeVocabularyImageCode } from "../../amplify/functions/nativeVocabulary/imageCode";
 import { resolveNativeVocabularyImage } from "../../scripts/resolve-native-vocabulary-image.mjs";
@@ -39,14 +39,15 @@ describe("commit-pinned native vocabulary deployment", () => {
         NATIVE_VOCABULARY_IMAGE_DIGEST: digest,
       }),
     });
-    const imageUri = new Capture();
-    Template.fromStack(stack).hasResourceProperties("AWS::Lambda::Function", {
-      Code: { ImageUri: imageUri },
-      PackageType: "Image",
-    });
-    const capturedImageUri = JSON.stringify(imageUri.asObject());
-    expect(capturedImageUri).toContain("homework-native-vocabulary");
-    expect(capturedImageUri).toContain(digest);
+    const functions = Template.fromStack(stack).findResources(
+      "AWS::Lambda::Function",
+    );
+    const imageUri = Object.values(functions)[0]?.Properties.Code.ImageUri;
+    expect(Object.keys(functions)).toHaveLength(1);
+    expect(imageUri).toMatchObject({ "Fn::Join": expect.any(Array) });
+    expect(JSON.stringify(imageUri)).toContain("homework-native-vocabulary");
+    expect(JSON.stringify(imageUri)).toContain(digest);
+    expect(Object.values(functions)[0]?.Properties.PackageType).toBe("Image");
     const assembly = app.synth();
     const manifest = assembly.artifacts.find((artifact) => artifact.id === `${stack.artifactId}.assets`);
     expect(manifest?.contents.dockerImages ?? {}).toEqual({});

@@ -24,11 +24,11 @@ export default function DocumentExtractionWarnings({
   itemLabel,
 }: DocumentExtractionWarningsProps) {
   const t = useTranslations("editor.files");
-  const parsed = parseReviewWarnings(metadata);
-  if (parsed.error) {
+  const { warnings, recordedCount, error } = parseReviewWarnings(metadata);
+  if (error) {
     console.error(
       "[DocumentExtractionWarnings] Unable to parse document review metadata",
-      parsed.error,
+      error,
     );
     return (
       <Alert severity="warning" sx={{ mt: 2 }}>
@@ -36,11 +36,11 @@ export default function DocumentExtractionWarnings({
       </Alert>
     );
   }
-  const warnings = parsed.warnings;
   if (warnings.length === 0) return null;
 
   const grouped = groupReviewWarnings(warnings);
-  const count = flaggedCount ?? grouped.flaggedCount;
+  const count =
+    flaggedCount ?? recordedCount ?? (grouped.flaggedCount + grouped.document.length);
   const label = itemLabel ?? t("fileManager2.fileDetails.reviewItems");
   const summary = t("fileManager2.fileDetails.reviewCount", { count, items: label });
   const message = t("fileManager2.fileDetails.humanReviewMessage");
@@ -52,18 +52,19 @@ export default function DocumentExtractionWarnings({
       </Typography>
       <Typography variant="body2">{message}</Typography>
       {grouped.document.length > 0 && (
-        <>
-          <Typography variant="caption">
-            {t("fileManager2.fileDetails.moreReviewWarnings")}
-          </Typography>
-          <Box component="ul" sx={{ pl: 2, mb: 0, mt: 1 }}>
-            {grouped.document.slice(0, 5).map((warning, index) => (
-              <li key={index}>
-                <Typography variant="caption">{warning}</Typography>
-              </li>
-            ))}
-          </Box>
-        </>
+        <Box component="ul" sx={{ pl: 2, mb: 0, mt: 1 }}>
+          {grouped.document.slice(0, 5).map((warning, index) => (
+            <li key={index}>
+              <Typography variant="caption">{warning}</Typography>
+            </li>
+          ))}
+        </Box>
+      )}
+      {(grouped.document.length > 5 ||
+        (recordedCount ?? 0) > warnings.length) && (
+        <Typography variant="caption" display="block" sx={{ mt: 1 }}>
+          {t("fileManager2.fileDetails.moreReviewWarnings")}
+        </Typography>
       )}
     </Alert>
   );

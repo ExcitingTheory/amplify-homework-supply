@@ -23,10 +23,12 @@ import {
 } from "./serverSearch";
 import {
   canReadBundle,
+  canReadInstructorBundle,
   createBundleAccessData,
   instructorBundlePath,
   sectionBundlePath,
   unitBundlePath,
+  type BundleUser,
 } from "./searchBundleAccess";
 
 const tracer = trace.getTracer("agent-tools", "1.0.0");
@@ -36,6 +38,7 @@ const tracer = trace.getTracer("agent-tools", "1.0.0");
 export interface AgentContext {
   userId: string;
   groups: string[];
+  /** Request-provided identity; never use it for bundle access decisions. */
   identityId?: string;
   /** Identity pool ID from the verified authentication session. */
   sessionIdentityId?: string;
@@ -108,11 +111,9 @@ async function resolveSharedBundlePaths(ctx: AgentContext): Promise<string[]> {
       try {
         const { data: unit } = await (client as any).models.Unit.get(
           { id: grant.unitID },
-          { selectionSet: ["id", "identityId"] },
+          { selectionSet: ["id"] },
         );
-        if (unit?.identityId) {
-          paths.push(unitBundlePath(unit.id));
-        }
+        if (unit?.id) paths.push(unitBundlePath(unit.id));
       } catch {
         // Skip units that can't be fetched
       }
@@ -220,28 +221,37 @@ export function createSemanticSearchTool(ctx: AgentContext, apiKey: string) {
     }) => {
       try {
         const t = await getAgentTranslations(ctx.locale);
-        const bundleUser = {
+        const accessData = createBundleAccessData();
+        const user: BundleUser = {
           userId: ctx.userId,
           groups: ctx.groups,
           identityId: ctx.sessionIdentityId,
           ownerIds: ctx.ownerIds ?? [ctx.userId],
         };
-        const accessData = createBundleAccessData();
+
+        // Determine which bundles to search
         const bundlePaths: string[] = [];
-        if (scope === "unit" && ctx.unitId) {
-          if (await canReadBundle("unit", bundleUser, ctx.unitId, accessData)) {
-            bundlePaths.push(unitBundlePath(ctx.unitId));
-          }
+        if (
+          scope === "unit" &&
+          ctx.unitId &&
+          (await canReadBundle("unit", user, ctx.unitId, accessData))
+        ) {
+          bundlePaths.push(unitBundlePath(ctx.unitId));
         } else if (scope === "section") {
-          if (
-            ctx.sectionId &&
-            await canReadBundle("section", bundleUser, ctx.sectionId, accessData)
-          ) {
+          const canReadSection =
+            ctx.sectionId !== undefined &&
+            (await canReadBundle(
+              "section",
+              user,
+              ctx.sectionId,
+              accessData,
+            ));
+          if (ctx.sectionId && canReadSection) {
             bundlePaths.push(sectionBundlePath(ctx.sectionId));
-          } else {
-            for (const entry of ctx.courseOutline ?? []) {
+          } else if (ctx.courseOutline) {
+            for (const entry of ctx.courseOutline) {
               if (
-                await canReadBundle("unit", bundleUser, entry.unitId, accessData)
+                await canReadBundle("unit", user, entry.unitId, accessData)
               ) {
                 bundlePaths.push(unitBundlePath(entry.unitId));
               }
@@ -259,14 +269,8 @@ export function createSemanticSearchTool(ctx: AgentContext, apiKey: string) {
           bundlePaths.push("admin/search-index/platform.json");
         } else if (
           scope === "all" &&
-          ctx.groups.includes("Instructors") &&
           ctx.sessionIdentityId &&
-          await canReadBundle(
-            "instructor",
-            bundleUser,
-            ctx.sessionIdentityId,
-            accessData,
-          )
+          canReadInstructorBundle(user, ctx.sessionIdentityId)
         ) {
           bundlePaths.push(instructorBundlePath(ctx.sessionIdentityId));
         }

@@ -37,10 +37,11 @@ function toStringList(value: unknown): string[] {
  */
 export function parseReviewWarnings(metadata: unknown): {
   warnings: string[];
+  recordedCount?: number;
   error: unknown | null;
 } {
   let parsed = metadata;
-  if (typeof metadata === "string" && metadata) {
+  if (typeof metadata === "string" && metadata.trim()) {
     try {
       parsed = JSON.parse(metadata);
     } catch (error) {
@@ -54,8 +55,15 @@ export function parseReviewWarnings(metadata: unknown): {
   if (!analysis || typeof analysis !== "object") {
     return { warnings: [], error: null };
   }
+  const { reviewWarnings, reviewWarningCount } = analysis as Record<string, unknown>;
   return {
-    warnings: toStringList((analysis as Record<string, unknown>).reviewWarnings),
+    warnings: toStringList(reviewWarnings),
+    recordedCount:
+      typeof reviewWarningCount === "number" &&
+      Number.isFinite(reviewWarningCount) &&
+      reviewWarningCount >= 0
+        ? reviewWarningCount
+        : undefined,
     error: null,
   };
 }
