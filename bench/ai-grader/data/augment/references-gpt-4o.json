@@ -1,0 +1,3598 @@
+{
+ "model": "gpt-4o",
+ "generated": "2026-11-15T09:43:23.653Z",
+ "questions": {
+  "def-bio-homeostasis": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Keeping the body's insides balanced.",
+     "Organisms stay stable inside.",
+     "It's how bodies keep things steady.",
+     "Maintaining stable internal conditions.",
+     "Organisms regulate their internal environment."
+    ],
+    "partials": [
+     "Keeping things balanced inside.",
+     "Staying stable inside the body.",
+     "Maintaining internal balance."
+    ],
+    "wrongs": [
+     "It's how organisms grow.",
+     "Homeostasis is when the body changes its internal conditions.",
+     "It's the process of making the body unstable.",
+     "The body changes its environment to stay stable.",
+     "Homeostasis makes the body warmer.",
+     "It's about how organisms adapt to their environment."
+    ],
+    "concepts": [
+     {
+      "concept": "stable conditions",
+      "synonyms": [
+       "stable",
+       "balanced",
+       "steady",
+       "regulated"
+      ]
+     },
+     {
+      "concept": "internal environment",
+      "synonyms": [
+       "internal conditions",
+       "inside the body",
+       "internal state",
+       "internal environment"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 420,
+    "outputTokens": 158
+   },
+   "latencyMs": 2484.705011
+  },
+  "def-bio-enzyme": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "An enzyme is a protein that helps speed up chemical reactions in living organisms.",
+     "It's a protein that makes reactions happen faster without getting used up.",
+     "Enzymes are proteins that increase the rate of chemical reactions in cells.",
+     "A protein that speeds up reactions in the body without being consumed.",
+     "Proteins that act as catalysts in living things."
+    ],
+    "partials": [
+     "Proteins that help reactions happen faster.",
+     "Enzymes make chemical reactions go quicker.",
+     "They speed up reactions in living things."
+    ],
+    "wrongs": [
+     "Enzymes are chemicals that slow down reactions.",
+     "Enzymes are used up in reactions they speed up.",
+     "Proteins that stop chemical reactions.",
+     "Enzymes are reactions that speed up proteins.",
+     "Enzymes speed up exactly 100 reactions.",
+     "Enzymes are part of the digestive system."
+    ],
+    "concepts": [
+     {
+      "concept": "protein",
+      "synonyms": [
+       "protein",
+       "proteins"
+      ]
+     },
+     {
+      "concept": "speeds up chemical reactions",
+      "synonyms": [
+       "speeds up reactions",
+       "makes reactions faster",
+       "increases reaction rate"
+      ]
+     },
+     {
+      "concept": "in living things",
+      "synonyms": [
+       "in living organisms",
+       "in cells",
+       "in the body"
+      ]
+     },
+     {
+      "concept": "without being used up",
+      "synonyms": [
+       "not consumed",
+       "without being consumed",
+       "not used up"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 422,
+    "outputTokens": 251
+   },
+   "latencyMs": 2514.00499
+  },
+  "def-bio-photosynthesis": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Plants make food using sunlight, water, and CO2, releasing oxygen.",
+     "It's how plants turn sunlight into food and oxygen using water and CO2.",
+     "Plants use light, water, and carbon dioxide to create glucose and oxygen.",
+     "Photosynthesis is when plants use sunlight to make glucose and release oxygen.",
+     "Plants convert sunlight, water, and CO2 into food and oxygen."
+    ],
+    "partials": [
+     "Plants use sunlight to make food.",
+     "It's how plants make oxygen.",
+     "Plants take in sunlight and water."
+    ],
+    "wrongs": [
+     "Photosynthesis is how plants breathe.",
+     "It's the process where plants absorb oxygen and release carbon dioxide.",
+     "Photosynthesis is when plants use food to create sunlight.",
+     "Plants use oxygen to make glucose and sunlight.",
+     "Photosynthesis happens only at night.",
+     "It's how plants make energy without sunlight."
+    ],
+    "concepts": [
+     {
+      "concept": "plants use sunlight",
+      "synonyms": [
+       "plants use light",
+       "plants absorb sunlight",
+       "plants take in light"
+      ]
+     },
+     {
+      "concept": "use water and carbon dioxide",
+      "synonyms": [
+       "use water and CO2",
+       "take in water and carbon dioxide",
+       "absorb water and CO2"
+      ]
+     },
+     {
+      "concept": "make glucose",
+      "synonyms": [
+       "create glucose",
+       "produce glucose",
+       "make food"
+      ]
+     },
+     {
+      "concept": "release oxygen",
+      "synonyms": [
+       "produce oxygen",
+       "give off oxygen",
+       "release O2"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 428,
+    "outputTokens": 259
+   },
+   "latencyMs": 2584.1550070000003
+  },
+  "def-bio-osmosis": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Water moves through a membrane from low to high solute concentration.",
+     "Osmosis is water going across a membrane to where there's more solute.",
+     "It's when water passes through a semipermeable membrane to a higher solute area.",
+     "Water flows through a membrane from less to more solute.",
+     "Movement of water through a membrane to higher solute concentration."
+    ],
+    "partials": [
+     "Water moves through a membrane.",
+     "Water goes from low to high concentration.",
+     "It's about water moving."
+    ],
+    "wrongs": [
+     "Osmosis is when solutes move through a membrane.",
+     "Water moves from high to low solute concentration.",
+     "Osmosis is when water stays in place.",
+     "Solutes move through water to balance concentration.",
+     "Water moves to an area with less solute.",
+     "Osmosis is like diffusion but with air."
+    ],
+    "concepts": [
+     {
+      "concept": "movement of water",
+      "synonyms": [
+       "water moves",
+       "water flows",
+       "water passes"
+      ]
+     },
+     {
+      "concept": "semipermeable membrane",
+      "synonyms": [
+       "membrane",
+       "barrier",
+       "filter"
+      ]
+     },
+     {
+      "concept": "from low to high solute concentration",
+      "synonyms": [
+       "low to high solute",
+       "less to more solute",
+       "lower to higher solute"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 436,
+    "outputTokens": 241
+   },
+   "latencyMs": 2653.8394590000003
+  },
+  "def-bio-mutation": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "A change in an organism's DNA sequence.",
+     "When DNA gets altered in some way.",
+     "It's when the sequence of DNA is different.",
+     "A DNA sequence alteration.",
+     "DNA change."
+    ],
+    "partials": [
+     "A change in DNA.",
+     "Alteration in genetic material.",
+     "DNA is different."
+    ],
+    "wrongs": [
+     "Mutation is when an organism evolves.",
+     "It's when a species changes over time.",
+     "Mutation means DNA stays the same.",
+     "When DNA causes a change in the environment.",
+     "Mutation is when DNA changes every day.",
+     "It's about how organisms adapt."
+    ],
+    "concepts": [
+     {
+      "concept": "change",
+      "synonyms": [
+       "alteration",
+       "difference",
+       "modification"
+      ]
+     },
+     {
+      "concept": "DNA sequence",
+      "synonyms": [
+       "genetic code",
+       "genetic material",
+       "DNA order"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 417,
+    "outputTokens": 149
+   },
+   "latencyMs": 1934.3812999999996
+  },
+  "def-earth-condensation": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Water vapor turns into liquid.",
+     "When gas becomes liquid water.",
+     "Vapor changes to water.",
+     "Turning water vapor into liquid.",
+     "Gas to liquid water."
+    ],
+    "partials": [
+     "Water vapor changes form.",
+     "Vapor turns into something else.",
+     "Water becomes liquid."
+    ],
+    "wrongs": [
+     "Water turns into vapor.",
+     "Condensation is when liquid becomes gas.",
+     "Water vapor disappears.",
+     "Liquid water turns into gas.",
+     "Condensation is freezing water.",
+     "Condensation is just water in the air."
+    ],
+    "concepts": [
+     {
+      "concept": "water vapor",
+      "synonyms": [
+       "vapor",
+       "gas",
+       "steam"
+      ]
+     },
+     {
+      "concept": "liquid water",
+      "synonyms": [
+       "liquid",
+       "water",
+       "H2O"
+      ]
+     },
+     {
+      "concept": "change",
+      "synonyms": [
+       "turns into",
+       "becomes",
+       "transforms into"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 417,
+    "outputTokens": 156
+   },
+   "latencyMs": 1993.243043
+  },
+  "def-earth-sediment": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Bits of rock and sand moved by water, wind, or ice.",
+     "Tiny pieces of earth materials carried and dropped by nature.",
+     "Small rocks and sand deposited by water or wind.",
+     "Little bits of rock moved by ice, water, or air.",
+     "Rock fragments transported by natural forces."
+    ],
+    "partials": [
+     "Tiny pieces of rock and sand.",
+     "Material moved by water or wind.",
+     "Pieces of rock and sand."
+    ],
+    "wrongs": [
+     "Sediment is the process of rocks forming.",
+     "Sediment is when rocks melt and become sand.",
+     "Sediment is not moved by water or wind.",
+     "Sediment is the cause of water flow.",
+     "Sediment is 100 pieces of rock.",
+     "Sediment is about soil nutrients."
+    ],
+    "concepts": [
+     {
+      "concept": "small pieces",
+      "synonyms": [
+       "bits",
+       "tiny pieces",
+       "fragments",
+       "little bits"
+      ]
+     },
+     {
+      "concept": "rock, sand, material",
+      "synonyms": [
+       "earth materials",
+       "rock and sand",
+       "rock fragments"
+      ]
+     },
+     {
+      "concept": "carried",
+      "synonyms": [
+       "moved",
+       "transported"
+      ]
+     },
+     {
+      "concept": "deposited",
+      "synonyms": [
+       "dropped",
+       "left",
+       "settled"
+      ]
+     },
+     {
+      "concept": "by water, wind, or ice",
+      "synonyms": [
+       "by nature",
+       "by natural forces",
+       "by water or wind"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 429,
+    "outputTokens": 249
+   },
+   "latencyMs": 2234.2776799999997
+  },
+  "def-earth-erosion": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Erosion is when rocks and soil get worn down and carried away by water, wind, or ice.",
+     "It's the process where soil and rocks are moved and worn away by natural forces like wind or water.",
+     "Rocks and dirt being broken down and moved by things like water and wind is called erosion.",
+     "Erosion means soil and rocks are worn away and transported by ice, wind, or water.",
+     "When wind, water, or ice wear down and move soil and rocks, that's erosion."
+    ],
+    "partials": [
+     "Erosion is when soil and rocks get worn away.",
+     "It's when rocks are moved by water or wind.",
+     "Erosion is the wearing away of land."
+    ],
+    "wrongs": [
+     "Erosion is when rocks grow bigger over time.",
+     "It's the process of rocks forming from soil.",
+     "Erosion makes rocks stronger and more solid.",
+     "Water, wind, or ice are created by erosion.",
+     "Erosion happens when rocks are added to the earth.",
+     "It's about how soil is formed from rocks."
+    ],
+    "concepts": [
+     {
+      "concept": "wearing away",
+      "synonyms": [
+       "worn down",
+       "broken down",
+       "eroded"
+      ]
+     },
+     {
+      "concept": "moving",
+      "synonyms": [
+       "carried away",
+       "transported",
+       "shifted"
+      ]
+     },
+     {
+      "concept": "rock and soil",
+      "synonyms": [
+       "rocks and dirt",
+       "land",
+       "earth"
+      ]
+     },
+     {
+      "concept": "by water, wind, or ice",
+      "synonyms": [
+       "natural forces",
+       "like wind or water",
+       "by elements"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 425,
+    "outputTokens": 286
+   },
+   "latencyMs": 2532.559665
+  },
+  "def-earth-magma": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Melted rock under the Earth's surface.",
+     "Liquid rock below ground.",
+     "Hot rock beneath Earth's crust.",
+     "Molten rock underground.",
+     "Lava before it erupts."
+    ],
+    "partials": [
+     "Hot liquid rock.",
+     "Rock under the surface.",
+     "Molten stuff underground."
+    ],
+    "wrongs": [
+     "Lava that flows on the surface.",
+     "Solid rock underground.",
+     "Magma is cold rock under the surface.",
+     "Rock that erupts from a volcano.",
+     "Magma is the same as lava.",
+     "Magma is a type of soil."
+    ],
+    "concepts": [
+     {
+      "concept": "Molten rock",
+      "synonyms": [
+       "Melted rock",
+       "Liquid rock",
+       "Hot rock"
+      ]
+     },
+     {
+      "concept": "Beneath Earth's surface",
+      "synonyms": [
+       "Under the Earth's surface",
+       "Below ground",
+       "Underground"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 415,
+    "outputTokens": 154
+   },
+   "latencyMs": 1649.497773
+  },
+  "def-civics-amendment": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "A change or addition to the Constitution.",
+     "An official change made to the Constitution.",
+     "It's when they add something new to the Constitution.",
+     "A formal update to the Constitution.",
+     "A modification or addition to the Constitution."
+    ],
+    "partials": [
+     "A change in laws.",
+     "An addition to a document.",
+     "Something added to the Constitution."
+    ],
+    "wrongs": [
+     "A law that everyone must follow.",
+     "An amendment is a part of the Bill of Rights.",
+     "It's when they remove something from the Constitution.",
+     "A decision made by the Supreme Court.",
+     "There are 50 amendments in the Constitution.",
+     "An amendment is a type of government document."
+    ],
+    "concepts": [
+     {
+      "concept": "formal change",
+      "synonyms": [
+       "official change",
+       "formal update",
+       "modification"
+      ]
+     },
+     {
+      "concept": "addition",
+      "synonyms": [
+       "add something new",
+       "add to",
+       "new part"
+      ]
+     },
+     {
+      "concept": "Constitution",
+      "synonyms": [
+       "Constitution",
+       "main document",
+       "founding document"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 418,
+    "outputTokens": 185
+   },
+   "latencyMs": 1803.1155930000004
+  },
+  "def-earth-precipitation": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Water falling from clouds like rain or snow.",
+     "Rain, snow, sleet, or hail coming down from clouds.",
+     "When water falls from the sky as rain, snow, etc.",
+     "Water drops or ice crystals falling from clouds.",
+     "Rain and other forms of water falling from the sky."
+    ],
+    "partials": [
+     "Water that falls from the sky.",
+     "Rain or snow coming from clouds.",
+     "Water that comes down as rain."
+    ],
+    "wrongs": [
+     "Precipitation is when clouds form in the sky.",
+     "Precipitation is water that evaporates into the air.",
+     "Precipitation is when water stays in the clouds.",
+     "Precipitation is when rain causes clouds to form.",
+     "Precipitation happens when there are 5 types of water.",
+     "Precipitation is about the weather being cloudy."
+    ],
+    "concepts": [
+     {
+      "concept": "Water falling",
+      "synonyms": [
+       "Water falls",
+       "Water comes down",
+       "Water drops"
+      ]
+     },
+     {
+      "concept": "From clouds",
+      "synonyms": [
+       "From the sky",
+       "From above",
+       "From the air"
+      ]
+     },
+     {
+      "concept": "Forms like rain, snow, sleet, hail",
+      "synonyms": [
+       "Rain, snow, etc.",
+       "Different forms of water",
+       "Rain or snow"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 425,
+    "outputTokens": 235
+   },
+   "latencyMs": 2309.5857350000006
+  },
+  "def-civics-veto": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The president can stop a law from passing.",
+     "It's when a president or governor says no to a bill.",
+     "The power to reject a bill by the president or governor.",
+     "When the president refuses to approve a bill.",
+     "Governor or president can reject laws."
+    ],
+    "partials": [
+     "The president can reject bills.",
+     "The governor can say no to a law.",
+     "It's a way to stop a bill."
+    ],
+    "wrongs": [
+     "The president can approve a bill.",
+     "The veto means the president must sign every bill.",
+     "A veto is when the president accepts a bill.",
+     "A veto is when the legislature rejects the president's decision.",
+     "The veto is done by three branches of government.",
+     "A veto is a type of law."
+    ],
+    "concepts": [
+     {
+      "concept": "power to reject",
+      "synonyms": [
+       "ability to reject",
+       "say no to",
+       "refuse",
+       "stop"
+      ]
+     },
+     {
+      "concept": "president or governor",
+      "synonyms": [
+       "president",
+       "governor",
+       "executive leader"
+      ]
+     },
+     {
+      "concept": "bill or law",
+      "synonyms": [
+       "bill",
+       "law",
+       "legislation"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 425,
+    "outputTokens": 210
+   },
+   "latencyMs": 1917.9017949999998
+  },
+  "def-civics-suffrage": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Having the right to vote.",
+     "Being able to vote.",
+     "The ability to vote in elections.",
+     "Voting rights.",
+     "Allowed to vote."
+    ],
+    "partials": [
+     "It's about voting.",
+     "Something with voting rights.",
+     "Connected to elections."
+    ],
+    "wrongs": [
+     "Suffrage means suffering.",
+     "It's the right to free speech.",
+     "Suffrage is when you can't vote.",
+     "Voting is when you have suffrage.",
+     "You need to be 18 for suffrage.",
+     "Suffrage is about freedom of religion."
+    ],
+    "concepts": [
+     {
+      "concept": "right",
+      "synonyms": [
+       "ability",
+       "permission",
+       "allowed"
+      ]
+     },
+     {
+      "concept": "vote",
+      "synonyms": [
+       "elections",
+       "voting",
+       "ballot"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 414,
+    "outputTokens": 137
+   },
+   "latencyMs": 1495.923111
+  },
+  "def-civics-boycott": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Refusing to buy stuff to protest.",
+     "Not using services to show disagreement.",
+     "Avoiding products as a protest.",
+     "Stopping purchases as a way to protest.",
+     "Choosing not to buy things to make a point."
+    ],
+    "partials": [
+     "Not buying things.",
+     "Protesting by not using stuff.",
+     "Avoiding buying to make a statement."
+    ],
+    "wrongs": [
+     "Buying more to support a cause.",
+     "Using goods to protest.",
+     "Boycotting means supporting a business.",
+     "Buying things to show disagreement.",
+     "Protesting by using more services.",
+     "It's like a strike but with food."
+    ],
+    "concepts": [
+     {
+      "concept": "refusing to buy or use",
+      "synonyms": [
+       "not buying",
+       "avoiding purchases",
+       "not using",
+       "stopping purchases"
+      ]
+     },
+     {
+      "concept": "form of protest",
+      "synonyms": [
+       "to protest",
+       "as a protest",
+       "to make a point",
+       "show disagreement"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 423,
+    "outputTokens": 171
+   },
+   "latencyMs": 2455.090920999999
+  },
+  "def-civics-tariff": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "A tax on goods brought into a country.",
+     "It's a fee on imported products.",
+     "A charge placed on items from other countries.",
+     "Tax on stuff coming in from abroad.",
+     "Import tax."
+    ],
+    "partials": [
+     "A fee on goods from other places.",
+     "Tax on foreign items.",
+     "Charge on imports."
+    ],
+    "wrongs": [
+     "A tax on exported goods.",
+     "A fee that countries pay to trade.",
+     "A discount on imported goods.",
+     "A reward for exporting products.",
+     "A tax on two imported goods.",
+     "A tax related to trade agreements."
+    ],
+    "concepts": [
+     {
+      "concept": "tax",
+      "synonyms": [
+       "fee",
+       "charge",
+       "levy"
+      ]
+     },
+     {
+      "concept": "imported goods",
+      "synonyms": [
+       "goods from other countries",
+       "foreign items",
+       "items from abroad"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 414,
+    "outputTokens": 149
+   },
+   "latencyMs": 1927.4087659999996
+  },
+  "def-geo-hypotenuse": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The hypotenuse is the longest side in a right triangle.",
+     "It's the side opposite the right angle in a right triangle.",
+     "In a right triangle, it's the longest side across from the right angle.",
+     "The hypotenuse is the side opposite the 90° angle and is the longest.",
+     "Longest side of a right triangle, across from the right angle."
+    ],
+    "partials": [
+     "It's the longest side of a triangle.",
+     "The side opposite the right angle.",
+     "The longest side in a triangle."
+    ],
+    "wrongs": [
+     "The hypotenuse is the shortest side of a triangle.",
+     "It's the side next to the right angle in a triangle.",
+     "The hypotenuse is not in a right triangle.",
+     "The hypotenuse is the right angle in the triangle.",
+     "The hypotenuse is the longest of the two sides.",
+     "The hypotenuse is the base of the triangle."
+    ],
+    "concepts": [
+     {
+      "concept": "longest side",
+      "synonyms": [
+       "longest side",
+       "biggest side"
+      ]
+     },
+     {
+      "concept": "right triangle",
+      "synonyms": [
+       "right triangle",
+       "90° triangle"
+      ]
+     },
+     {
+      "concept": "opposite the right angle",
+      "synonyms": [
+       "opposite the right angle",
+       "across from the right angle"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 422,
+    "outputTokens": 241
+   },
+   "latencyMs": 2114.1771210000006
+  },
+  "def-geo-circumference": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The length around a circle.",
+     "How far it is around a circle.",
+     "Circle's outer edge length.",
+     "Distance all the way around a circle.",
+     "Perimeter of a circle."
+    ],
+    "partials": [
+     "It's the outside of a circle.",
+     "The length of a circle.",
+     "Around the circle."
+    ],
+    "wrongs": [
+     "The area of a circle.",
+     "The diameter of a circle.",
+     "The distance across a circle.",
+     "The distance inside a circle.",
+     "The radius of a circle.",
+     "The edge of a circle."
+    ],
+    "concepts": [
+     {
+      "concept": "distance",
+      "synonyms": [
+       "length",
+       "measure",
+       "how far",
+       "perimeter"
+      ]
+     },
+     {
+      "concept": "around a circle",
+      "synonyms": [
+       "around the circle",
+       "outer edge",
+       "all the way around",
+       "circle's edge"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 415,
+    "outputTokens": 150
+   },
+   "latencyMs": 1647.6448729999993
+  },
+  "def-geo-isosceles": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "A triangle with two equal sides.",
+     "Triangle with at least 2 sides the same length.",
+     "Has 2 sides that are the same length.",
+     "2 sides of a triangle are equal.",
+     "Triangle with 2 equal-length sides."
+    ],
+    "partials": [
+     "Triangle with equal sides.",
+     "At least two sides are the same.",
+     "2 sides are equal in a triangle."
+    ],
+    "wrongs": [
+     "A triangle with all sides equal.",
+     "A triangle with no equal sides.",
+     "A triangle with only one equal side.",
+     "A triangle where angles are equal.",
+     "A triangle with three equal sides.",
+     "A type of angle in geometry."
+    ],
+    "concepts": [
+     {
+      "concept": "triangle",
+      "synonyms": [
+       "triangle",
+       "triangular shape"
+      ]
+     },
+     {
+      "concept": "two sides",
+      "synonyms": [
+       "two sides",
+       "2 sides",
+       "at least two sides"
+      ]
+     },
+     {
+      "concept": "equal length",
+      "synonyms": [
+       "equal length",
+       "same length",
+       "equal sides"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 422,
+    "outputTokens": 179
+   },
+   "latencyMs": 2175.3368549999996
+  },
+  "def-geo-perpendicular": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Lines that cross at a 90° angle.",
+     "Two lines meeting at a right angle.",
+     "Lines intersecting at 90 degrees.",
+     "When lines form a right angle.",
+     "Lines that make a square corner."
+    ],
+    "partials": [
+     "Lines that meet at a corner.",
+     "Lines crossing each other.",
+     "They intersect at a square angle."
+    ],
+    "wrongs": [
+     "Lines that run parallel.",
+     "Lines that never meet.",
+     "Lines that meet at an acute angle.",
+     "Lines that form a straight line.",
+     "Two lines that meet at 45°.",
+     "Lines that are close together."
+    ],
+    "concepts": [
+     {
+      "concept": "lines",
+      "synonyms": [
+       "lines",
+       "two lines",
+       "intersecting lines"
+      ]
+     },
+     {
+      "concept": "right angle",
+      "synonyms": [
+       "90° angle",
+       "right angle",
+       "square corner"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 418,
+    "outputTokens": 155
+   },
+   "latencyMs": 1792.009521
+  },
+  "def-geo-perimeter": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The perimeter is the total length around a shape.",
+     "It's the distance you walk if you go all the way around a shape.",
+     "Perimeter means adding up all the sides of a shape.",
+     "It's how far it is around the outside of a shape.",
+     "The perimeter is the sum of the edges of a shape."
+    ],
+    "partials": [
+     "It's the length around a shape.",
+     "Perimeter is the outside of a shape.",
+     "It's the total of the sides."
+    ],
+    "wrongs": [
+     "The perimeter is the area inside a shape.",
+     "Perimeter is the distance across a shape.",
+     "Perimeter is not the distance around a shape.",
+     "Perimeter is the area around a shape.",
+     "The perimeter is 100 meters for every shape.",
+     "Perimeter is like the volume of a shape."
+    ],
+    "concepts": [
+     {
+      "concept": "total distance",
+      "synonyms": [
+       "total length",
+       "sum of sides",
+       "adding up all sides",
+       "total of the sides"
+      ]
+     },
+     {
+      "concept": "around a shape",
+      "synonyms": [
+       "outside of a shape",
+       "around the outside",
+       "around a figure",
+       "outside edge"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 418,
+    "outputTokens": 212
+   },
+   "latencyMs": 2595.831576999999
+  },
+  "def-ela-metaphor": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "It's when you say something is something else to show a similarity.",
+     "A metaphor compares two different things without using 'like' or 'as'.",
+     "Saying one thing is another to make a point.",
+     "Comparing two things directly without 'like' or 'as'.",
+     "Describing something by calling it something else."
+    ],
+    "partials": [
+     "It's a way to compare two things.",
+     "A metaphor is a comparison.",
+     "It shows how two things are similar."
+    ],
+    "wrongs": [
+     "It's a comparison using 'like' or 'as'.",
+     "A metaphor is when two things are exactly the same.",
+     "It's when you say something is like something else.",
+     "A metaphor is when you compare two things using 'like'.",
+     "It's when you list two things that are similar.",
+     "A metaphor is a type of poem."
+    ],
+    "concepts": [
+     {
+      "concept": "comparison",
+      "synonyms": [
+       "compares",
+       "describes",
+       "shows similarity"
+      ]
+     },
+     {
+      "concept": "two unlike things",
+      "synonyms": [
+       "different things",
+       "unrelated things",
+       "two things"
+      ]
+     },
+     {
+      "concept": "without using 'like' or 'as'",
+      "synonyms": [
+       "no 'like' or 'as'",
+       "without 'like'/'as'",
+       "directly"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 421,
+    "outputTokens": 241
+   },
+   "latencyMs": 2317.1552869999996
+  },
+  "def-ela-personification": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Making non-human things act like humans.",
+     "Giving human traits to non-human things.",
+     "When something not human does human stuff.",
+     "Non-human things having human qualities.",
+     "Making objects seem like people."
+    ],
+    "partials": [
+     "Giving human traits to things.",
+     "Non-human things doing human actions.",
+     "Making something act like a human."
+    ],
+    "wrongs": [
+     "Making humans act like objects.",
+     "Giving human traits to animals only.",
+     "Humans acting like non-humans.",
+     "When people do things like animals.",
+     "Giving life to objects.",
+     "Talking about how people behave."
+    ],
+    "concepts": [
+     {
+      "concept": "human qualities",
+      "synonyms": [
+       "human traits",
+       "human characteristics",
+       "human actions",
+       "human behaviors"
+      ]
+     },
+     {
+      "concept": "non-human",
+      "synonyms": [
+       "not human",
+       "objects",
+       "things",
+       "animals"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 418,
+    "outputTokens": 155
+   },
+   "latencyMs": 1753.4201159999993
+  },
+  "def-ela-onomatopoeia": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Words that sound like what they mean.",
+     "A word that copies the sound it describes.",
+     "It's when a word sounds like the noise it makes.",
+     "Words that imitate sounds, like 'buzz.'",
+     "When the word mimics the sound it represents."
+    ],
+    "partials": [
+     "Words that sound like noises.",
+     "Words that describe sounds.",
+     "Sounds like what it means."
+    ],
+    "wrongs": [
+     "A word that describes an action.",
+     "Words that rhyme with each other.",
+     "A word that doesn't sound like its meaning.",
+     "When a sound creates a word.",
+     "A word that has many meanings.",
+     "A type of poetry."
+    ],
+    "concepts": [
+     {
+      "concept": "word",
+      "synonyms": [
+       "word",
+       "term"
+      ]
+     },
+     {
+      "concept": "imitates",
+      "synonyms": [
+       "imitates",
+       "copies",
+       "mimics"
+      ]
+     },
+     {
+      "concept": "sound",
+      "synonyms": [
+       "sound",
+       "noise"
+      ]
+     },
+     {
+      "concept": "describes",
+      "synonyms": [
+       "describes",
+       "represents"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 421,
+    "outputTokens": 183
+   },
+   "latencyMs": 1865.8753289999986
+  },
+  "def-ela-protagonist": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The main character in a story.",
+     "The lead role in a story.",
+     "The central figure of a story.",
+     "The story's main person.",
+     "The hero of the story."
+    ],
+    "partials": [
+     "The important character in a story.",
+     "The story's main role.",
+     "The central person."
+    ],
+    "wrongs": [
+     "The antagonist of the story.",
+     "The side character in a story.",
+     "The person who opposes the main character.",
+     "The character who causes the main events.",
+     "The second main character in a story.",
+     "The setting of the story."
+    ],
+    "concepts": [
+     {
+      "concept": "main",
+      "synonyms": [
+       "central",
+       "lead",
+       "primary",
+       "key"
+      ]
+     },
+     {
+      "concept": "character",
+      "synonyms": [
+       "figure",
+       "role",
+       "person"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 416,
+    "outputTokens": 143
+   },
+   "latencyMs": 2067.0051780000013
+  },
+  "def-ja-sensei": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "It's a teacher.",
+     "Means teacher in Japanese.",
+     "Refers to a teacher.",
+     "The word for teacher.",
+     "Japanese word for teacher."
+    ],
+    "partials": [
+     "It's a person who teaches.",
+     "Someone who educates.",
+     "A word for an educator."
+    ],
+    "wrongs": [
+     "It means student.",
+     "Refers to a school principal.",
+     "It's the opposite of student.",
+     "A student who learns from a teacher.",
+     "It means three teachers.",
+     "A school subject."
+    ],
+    "concepts": [
+     {
+      "concept": "teacher",
+      "synonyms": [
+       "educator",
+       "instructor",
+       "tutor",
+       "professor"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 409,
+    "outputTokens": 115
+   },
+   "latencyMs": 1663.2443600000006
+  },
+  "def-ja-gakkou": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "It's a place where you learn.",
+     "Where students go to learn.",
+     "A building for education.",
+     "A place for classes and learning.",
+     "Where kids go to study."
+    ],
+    "partials": [
+     "A place for kids.",
+     "Where people go.",
+     "A learning space."
+    ],
+    "wrongs": [
+     "It's a type of house.",
+     "It's a kind of game.",
+     "A place for teachers to live.",
+     "Where students teach teachers.",
+     "A place with 100 classrooms.",
+     "A type of work."
+    ],
+    "concepts": [
+     {
+      "concept": "place",
+      "synonyms": [
+       "building",
+       "location",
+       "area"
+      ]
+     },
+     {
+      "concept": "learning",
+      "synonyms": [
+       "education",
+       "study",
+       "classes"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 409,
+    "outputTokens": 127
+   },
+   "latencyMs": 1892.9796729999998
+  },
+  "def-ela-hyperbole": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "It's when you exaggerate a lot to make a point.",
+     "Using huge exaggeration to emphasize something.",
+     "Saying something way over the top for effect.",
+     "Extreme exaggeration for emphasis.",
+     "Making something sound way bigger or more intense than it is."
+    ],
+    "partials": [
+     "It's when you exaggerate a lot.",
+     "Using exaggeration to make a point.",
+     "Making things sound more intense."
+    ],
+    "wrongs": [
+     "It's when you make something sound less important.",
+     "Hyperbole is when you tell the exact truth.",
+     "It's like sarcasm, but not funny.",
+     "When you use understatement to make a point.",
+     "Hyperbole is a type of metaphor.",
+     "It's when you describe something in detail."
+    ],
+    "concepts": [
+     {
+      "concept": "extreme exaggeration",
+      "synonyms": [
+       "huge exaggeration",
+       "way over the top",
+       "making something sound bigger",
+       "overemphasis"
+      ]
+     },
+     {
+      "concept": "emphasis",
+      "synonyms": [
+       "make a point",
+       "for effect",
+       "to highlight",
+       "to stress something"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 415,
+    "outputTokens": 195
+   },
+   "latencyMs": 2241.067459
+  },
+  "def-ja-tomodachi": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "a buddy",
+     "someone you hang out with",
+     "a pal",
+     "a person you know well",
+     "a mate"
+    ],
+    "partials": [
+     "someone you know",
+     "a close one",
+     "a person you like"
+    ],
+    "wrongs": [
+     "enemy",
+     "family member",
+     "not a friend",
+     "someone who is not nice",
+     "a group of friends",
+     "a teacher"
+    ],
+    "concepts": [
+     {
+      "concept": "friend",
+      "synonyms": [
+       "buddy",
+       "pal",
+       "mate",
+       "companion",
+       "acquaintance"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 410,
+    "outputTokens": 98
+   },
+   "latencyMs": 1834.176603
+  },
+  "def-ja-taberu": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "It means to eat.",
+     "To consume food.",
+     "Eating something.",
+     "To have a meal.",
+     "To munch on food."
+    ],
+    "partials": [
+     "It means to have food.",
+     "To chew something.",
+     "It's about eating."
+    ],
+    "wrongs": [
+     "It means to drink.",
+     "To sleep.",
+     "It means to cook.",
+     "To be eaten.",
+     "To eat three meals a day.",
+     "To taste something."
+    ],
+    "concepts": [
+     {
+      "concept": "to eat",
+      "synonyms": [
+       "consume food",
+       "have a meal",
+       "munch on food",
+       "chew something",
+       "eating"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 412,
+    "outputTokens": 111
+   },
+   "latencyMs": 1325.362842999999
+  },
+  "def-ja-kinou": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The day before today.",
+     "It means the previous day.",
+     "It's the day that was before now.",
+     "Refers to the day before today.",
+     "Yesterday."
+    ],
+    "partials": [
+     "The day before.",
+     "It's about the past day.",
+     "A day ago."
+    ],
+    "wrongs": [
+     "Tomorrow.",
+     "The day after today.",
+     "Today.",
+     "The next day.",
+     "Last week.",
+     "A week ago."
+    ],
+    "concepts": [
+     {
+      "concept": "yesterday",
+      "synonyms": [
+       "the day before today",
+       "previous day",
+       "day before",
+       "past day"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 410,
+    "outputTokens": 105
+   },
+   "latencyMs": 1591.620986
+  },
+  "sa-photosynthesis-products": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Sugar and O2.",
+     "Glucose and oxygen.",
+     "C6H12O6 and O2.",
+     "Plants make sugar and oxygen.",
+     "Photosynthesis makes glucose and oxygen."
+    ],
+    "partials": [
+     "Glucose is made.",
+     "Oxygen is produced.",
+     "Plants create sugar."
+    ],
+    "wrongs": [
+     "Carbon dioxide and water.",
+     "Energy and chlorophyll.",
+     "Photosynthesis removes oxygen and sugar.",
+     "Oxygen and glucose are used up.",
+     "Three products: glucose, oxygen, and water.",
+     "Light and energy are produced."
+    ],
+    "concepts": [
+     {
+      "concept": "glucose",
+      "synonyms": [
+       "sugar",
+       "C6H12O6"
+      ]
+     },
+     {
+      "concept": "oxygen",
+      "synonyms": [
+       "O2"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 412,
+    "outputTokens": 137
+   },
+   "latencyMs": 1619.937675000001
+  },
+  "sa-mitochondria-why": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Mitochondria make energy (ATP) from food for the cell.",
+     "Cells use mitochondria to get energy by breaking down food.",
+     "Mitochondria help cells release energy from food.",
+     "They convert food into energy that cells need.",
+     "Mitochondria provide energy to cells through respiration."
+    ],
+    "partials": [
+     "Mitochondria give cells energy.",
+     "They release ATP for the cell.",
+     "Mitochondria do respiration."
+    ],
+    "wrongs": [
+     "Mitochondria store energy for the cell.",
+     "They make food for the cell.",
+     "Cells don't need mitochondria for energy.",
+     "Mitochondria are used to store waste in the cell.",
+     "Mitochondria produce oxygen for the cell.",
+     "Mitochondria help with cell division."
+    ],
+    "concepts": [
+     {
+      "concept": "cellular respiration",
+      "synonyms": [
+       "respiration",
+       "breaking down food",
+       "energy release"
+      ]
+     },
+     {
+      "concept": "energy (ATP)",
+      "synonyms": [
+       "ATP",
+       "energy",
+       "power"
+      ]
+     },
+     {
+      "concept": "from food",
+      "synonyms": [
+       "food",
+       "nutrients",
+       "glucose"
+      ]
+     },
+     {
+      "concept": "cell uses",
+      "synonyms": [
+       "cell needs",
+       "cell work",
+       "cell function"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 425,
+    "outputTokens": 238
+   },
+   "latencyMs": 2016.0083099999993
+  },
+  "sa-evaporation": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Water turns into gas when it heats up.",
+     "Liquid water heats and becomes vapor.",
+     "Water absorbs heat and evaporates into gas.",
+     "When water gets hot, it turns to vapor.",
+     "Water changes to gas with heat."
+    ],
+    "partials": [
+     "Water becomes vapor.",
+     "Water heats up and changes form.",
+     "Liquid water turns into gas."
+    ],
+    "wrongs": [
+     "Water freezes during evaporation.",
+     "Evaporation makes water colder.",
+     "Water turns into liquid during evaporation.",
+     "Gas turns into water when it evaporates.",
+     "Water evaporates at 100 degrees.",
+     "Evaporation is when water boils."
+    ],
+    "concepts": [
+     {
+      "concept": "liquid water absorbs heat",
+      "synonyms": [
+       "water heats up",
+       "water gains energy",
+       "water takes in heat"
+      ]
+     },
+     {
+      "concept": "changes into water vapor (a gas)",
+      "synonyms": [
+       "turns into gas",
+       "becomes vapor",
+       "changes to vapor",
+       "turns into water vapor"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 415,
+    "outputTokens": 181
+   },
+   "latencyMs": 1996.416412999999
+  },
+  "sa-sedimentary": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Sediments pile up in layers and get squished and glued over time.",
+     "Layers of sediment build up, then get pressed and stuck together.",
+     "Sediment layers form, compress, and cement into rock.",
+     "Sediments layer, compress, and cement over time.",
+     "Sediments layer and harden into rock."
+    ],
+    "partials": [
+     "Sediments are layered and pressed.",
+     "Sediments are pressed together.",
+     "Sediments form layers."
+    ],
+    "wrongs": [
+     "Sedimentary rocks form from lava cooling.",
+     "Sediments melt and become rock.",
+     "Sediments are not layered; they just harden.",
+     "Sediments cement first, then layer and compact.",
+     "Sediments form in three layers.",
+     "Sedimentary rocks are made from igneous rocks."
+    ],
+    "concepts": [
+     {
+      "concept": "sediments deposited in layers",
+      "synonyms": [
+       "sediments pile up",
+       "sediment layers",
+       "layers of sediment"
+      ]
+     },
+     {
+      "concept": "compacted",
+      "synonyms": [
+       "pressed",
+       "compressed",
+       "squished"
+      ]
+     },
+     {
+      "concept": "cemented",
+      "synonyms": [
+       "glued",
+       "stuck together",
+       "hardened"
+      ]
+     },
+     {
+      "concept": "over time",
+      "synonyms": [
+       "gradually",
+       "eventually"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 418,
+    "outputTokens": 228
+   },
+   "latencyMs": 2142.1971219999978
+  },
+  "sa-seasons": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Earth's axis is tilted, changing sunlight angles as we orbit the Sun.",
+     "Seasons happen because Earth's axis is tilted and sunlight hits differently.",
+     "The tilt of Earth's axis causes varying sunlight as Earth moves around the Sun.",
+     "Earth's tilted axis changes sunlight angles during its orbit, causing seasons.",
+     "Seasons are due to Earth's axis tilt affecting sunlight during orbit."
+    ],
+    "partials": [
+     "Earth's axis is tilted.",
+     "The Sun hits Earth differently because of its orbit.",
+     "Seasons change with Earth's movement around the Sun."
+    ],
+    "wrongs": [
+     "Seasons are caused by Earth's distance from the Sun.",
+     "The Sun's heat intensity changes, causing seasons.",
+     "Earth's axis is not tilted, causing seasons.",
+     "The Sun orbits Earth, causing seasons.",
+     "Seasons change every month because of Earth's orbit.",
+     "The Moon's phases cause the seasons."
+    ],
+    "concepts": [
+     {
+      "concept": "tilt of Earth's axis",
+      "synonyms": [
+       "axis tilt",
+       "Earth's tilt",
+       "tilted axis",
+       "axis angle"
+      ]
+     },
+     {
+      "concept": "changes in sunlight",
+      "synonyms": [
+       "sunlight angles",
+       "sunlight hits",
+       "sunlight direction",
+       "sunlight distribution"
+      ]
+     },
+     {
+      "concept": "Earth orbits the Sun",
+      "synonyms": [
+       "Earth's orbit",
+       "orbit around the Sun",
+       "Earth's path around the Sun"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 421,
+    "outputTokens": 253
+   },
+   "latencyMs": 2604.9813649999996
+  },
+  "sa-stamp-act": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "They were taxed without having any say in Parliament.",
+     "Colonists had no reps in Parliament but were still taxed.",
+     "They didn't have representation in Parliament but were taxed anyway.",
+     "Taxation without any representation in Parliament.",
+     "Colonists were taxed by Parliament but had no voice there."
+    ],
+    "partials": [
+     "They were taxed without representation.",
+     "They didn't have any say in Parliament.",
+     "Taxation was unfair to them."
+    ],
+    "wrongs": [
+     "They were taxed too much money.",
+     "They wanted more taxes to build roads.",
+     "They agreed with the Stamp Act.",
+     "Parliament was taxed by the colonists.",
+     "The Stamp Act taxed 100 different items.",
+     "They didn't like the King."
+    ],
+    "concepts": [
+     {
+      "concept": "taxation without representation",
+      "synonyms": [
+       "taxed without representation",
+       "no representation in Parliament",
+       "taxation without any say"
+      ]
+     },
+     {
+      "concept": "no representatives in Parliament",
+      "synonyms": [
+       "no voice in Parliament",
+       "no say in Parliament",
+       "not represented in Parliament"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 421,
+    "outputTokens": 192
+   },
+   "latencyMs": 2072.9409860000014
+  },
+  "sa-branches": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Legislative, executive, judicial.",
+     "Executive, judicial, legislative.",
+     "Judicial, legislative, executive.",
+     "The branches are executive, legislative, and judicial.",
+     "Legislative, judicial, executive."
+    ],
+    "partials": [
+     "Legislative and executive.",
+     "Executive and judicial.",
+     "Judicial and legislative."
+    ],
+    "wrongs": [
+     "Executive, legislative, and federal.",
+     "President, Congress, and Supreme Court.",
+     "Legislative, executive, and monarchy.",
+     "Judicial, legislative, and executive are the same.",
+     "Two branches: legislative and judicial.",
+     "The government has branches like military and education."
+    ],
+    "concepts": [
+     {
+      "concept": "Legislative",
+      "synonyms": [
+       "Legislative",
+       "Legislature",
+       "Congress"
+      ]
+     },
+     {
+      "concept": "Executive",
+      "synonyms": [
+       "Executive",
+       "President"
+      ]
+     },
+     {
+      "concept": "Judicial",
+      "synonyms": [
+       "Judicial",
+       "Judiciary",
+       "Courts"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 414,
+    "outputTokens": 174
+   },
+   "latencyMs": 1732.9128960000016
+  },
+  "sa-first-amendment": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Freedom of speech, religion, and press.",
+     "It protects speech, press, and assembly rights.",
+     "Covers free speech, religion, and gathering.",
+     "Rights to speak, worship, and publish.",
+     "Protects speech, religion, and petitions."
+    ],
+    "partials": [
+     "Freedom of speech and religion.",
+     "It protects speech rights.",
+     "Covers freedom of religion."
+    ],
+    "wrongs": [
+     "It protects the right to bear arms.",
+     "It guarantees the right to vote.",
+     "The First Amendment limits free speech.",
+     "The government controls freedom of speech.",
+     "It protects two freedoms.",
+     "It's about the right to a fair trial."
+    ],
+    "concepts": [
+     {
+      "concept": "freedom of speech",
+      "synonyms": [
+       "speech",
+       "free speech",
+       "speak"
+      ]
+     },
+     {
+      "concept": "freedom of religion",
+      "synonyms": [
+       "religion",
+       "worship",
+       "faith"
+      ]
+     },
+     {
+      "concept": "freedom of the press",
+      "synonyms": [
+       "press",
+       "publish",
+       "media"
+      ]
+     },
+     {
+      "concept": "freedom of assembly and petition",
+      "synonyms": [
+       "assembly",
+       "gathering",
+       "petition"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 423,
+    "outputTokens": 203
+   },
+   "latencyMs": 2002.2541280000005
+  },
+  "sa-rectangle-area": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The area is 24 cm².",
+     "Area = 24 square cm.",
+     "24 cm² is the area.",
+     "It's 24 sq cm.",
+     "Area: 24 cm²."
+    ],
+    "partials": [
+     "24, but no units.",
+     "Area is 24, I think.",
+     "6 times 4 equals 24."
+    ],
+    "wrongs": [
+     "The area is 10 cm².",
+     "6 + 4 = 10 cm².",
+     "The area is 12 cm².",
+     "4 cm long and 6 cm wide gives 24 cm.",
+     "The area is 30 cm².",
+     "The perimeter is 24 cm."
+    ],
+    "concepts": [
+     {
+      "concept": "area calculation",
+      "synonyms": [
+       "area",
+       "area of rectangle",
+       "rectangle area"
+      ]
+     },
+     {
+      "concept": "multiplication of dimensions",
+      "synonyms": [
+       "6 times 4",
+       "6 x 4",
+       "length times width"
+      ]
+     },
+     {
+      "concept": "units of measurement",
+      "synonyms": [
+       "square centimeters",
+       "cm²",
+       "sq cm"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 421,
+    "outputTokens": 192
+   },
+   "latencyMs": 1896.4729999999981
+  },
+  "sa-pythagorean": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "In a right triangle, the hypotenuse squared equals the sum of the squares of the other sides.",
+     "For right triangles, c² = a² + b² where c is the hypotenuse.",
+     "The Pythagorean theorem says a² + b² = c² in right triangles.",
+     "In right triangles, the longest side squared is the sum of the squares of the other two sides.",
+     "a² + b² = c² for right triangles."
+    ],
+    "partials": [
+     "The hypotenuse squared equals the sum of the other sides squared.",
+     "In a right triangle, a² + b² = c² but doesn't explain what a, b, c are.",
+     "The square of the hypotenuse is equal to the squares of the other sides."
+    ],
+    "wrongs": [
+     "The Pythagorean theorem works for all triangles.",
+     "a² + b² = c² for any triangle.",
+     "The sum of the squares of the sides equals the hypotenuse squared in any triangle.",
+     "In a right triangle, the sum of the sides equals the hypotenuse squared.",
+     "a + b = c for right triangles.",
+     "It’s about finding angles in triangles."
+    ],
+    "concepts": [
+     {
+      "concept": "right triangle",
+      "synonyms": [
+       "right triangle",
+       "right-angled triangle",
+       "90-degree triangle"
+      ]
+     },
+     {
+      "concept": "square of the hypotenuse",
+      "synonyms": [
+       "hypotenuse squared",
+       "c squared",
+       "longest side squared"
+      ]
+     },
+     {
+      "concept": "sum of the squares of the other two sides",
+      "synonyms": [
+       "a squared plus b squared",
+       "sum of squares of legs",
+       "sum of squares of other sides"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 437,
+    "outputTokens": 323
+   },
+   "latencyMs": 2654.6529130000017
+  },
+  "sa-circumference": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Circumference is 6π units.",
+     "It's 6π units (around 18.85).",
+     "6π units, about 18.85 units.",
+     "6π units.",
+     "The circle's circumference is 6π, nearly 18.85."
+    ],
+    "partials": [
+     "6π",
+     "18.85 units",
+     "Circumference is 6π"
+    ],
+    "wrongs": [
+     "9π units",
+     "The diameter is 6π units.",
+     "The circumference is 3π units.",
+     "The radius is 6π units.",
+     "12π units",
+     "The area is 6π units."
+    ],
+    "concepts": [
+     {
+      "concept": "6π",
+      "synonyms": [
+       "6π",
+       "6 times π",
+       "6 multiplied by π"
+      ]
+     },
+     {
+      "concept": "units",
+      "synonyms": [
+       "units",
+       "measurement units",
+       "in units"
+      ]
+     },
+     {
+      "concept": "about 18.85",
+      "synonyms": [
+       "approximately 18.85",
+       "around 18.85",
+       "nearly 18.85"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 423,
+    "outputTokens": 195
+   },
+   "latencyMs": 1860.1315670000004
+  },
+  "sa-theme": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The main message or lesson the author wants to share.",
+     "It's the big idea or life lesson of the story.",
+     "What the author wants you to learn about life.",
+     "The story's central idea or moral.",
+     "Main point or lesson the author conveys."
+    ],
+    "partials": [
+     "It's the main idea of the story.",
+     "The lesson the author wants you to learn.",
+     "A big idea in the story."
+    ],
+    "wrongs": [
+     "The theme is the plot of the story.",
+     "It's the setting where the story takes place.",
+     "The theme is the title of the book.",
+     "The theme tells who the main character is.",
+     "The theme is the number of chapters in a book.",
+     "The theme is the genre of the story."
+    ],
+    "concepts": [
+     {
+      "concept": "central message",
+      "synonyms": [
+       "main message",
+       "big idea",
+       "central idea",
+       "main point"
+      ]
+     },
+     {
+      "concept": "lesson about life",
+      "synonyms": [
+       "life lesson",
+       "moral",
+       "lesson",
+       "what you learn"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 420,
+    "outputTokens": 190
+   },
+   "latencyMs": 1869.8906580000003
+  },
+  "sa-simile-metaphor": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "A simile uses 'like' or 'as' to compare, a metaphor doesn't.",
+     "Similes compare with 'like' or 'as'; metaphors don't use those words.",
+     "Simile: 'like'/'as'; metaphor: no 'like'/'as'.",
+     "Similes use 'like'/'as', metaphors don't.",
+     "Simile uses 'like/as', metaphor not."
+    ],
+    "partials": [
+     "Similes use 'like' or 'as'.",
+     "Metaphors don't use 'like' or 'as'.",
+     "Similes and metaphors both compare things."
+    ],
+    "wrongs": [
+     "Similes and metaphors are the same thing.",
+     "A metaphor uses 'like' or 'as', a simile doesn't.",
+     "Similes don't compare things, metaphors do.",
+     "Metaphors use 'like' and 'as', similes don't.",
+     "Similes use three words to compare things.",
+     "Metaphors are just longer similes."
+    ],
+    "concepts": [
+     {
+      "concept": "simile uses 'like' or 'as'",
+      "synonyms": [
+       "simile uses 'like'",
+       "simile uses 'as'",
+       "simile uses 'like'/'as'",
+       "simile uses comparison words"
+      ]
+     },
+     {
+      "concept": "metaphor does not use 'like' or 'as'",
+      "synonyms": [
+       "metaphor doesn't use 'like'",
+       "metaphor doesn't use 'as'",
+       "metaphor lacks 'like'/'as'",
+       "metaphor uses no comparison words"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 429,
+    "outputTokens": 302
+   },
+   "latencyMs": 2477.4914869999993
+  },
+  "sa-vaccine": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "It gives the body a safe version of a germ so it learns to fight it off later.",
+     "Vaccines show the immune system a harmless germ to build defenses.",
+     "They introduce a fake germ so the body makes antibodies for future protection.",
+     "A vaccine trains the immune system by using a non-dangerous part of a germ.",
+     "It helps the body remember germs by using a safe version."
+    ],
+    "partials": [
+     "It helps the body make antibodies.",
+     "Vaccines teach the immune system about germs.",
+     "They prepare the body to fight infections."
+    ],
+    "wrongs": [
+     "Vaccines cure diseases by killing germs.",
+     "They make you immune by giving you a mild form of the disease.",
+     "Vaccines weaken the immune system over time.",
+     "The body creates germs to fight off the vaccine.",
+     "Vaccines work by giving you a full dose of the germ.",
+     "They are used to treat diseases, not prevent them."
+    ],
+    "concepts": [
+     {
+      "concept": "exposes immune system",
+      "synonyms": [
+       "shows immune system",
+       "introduces to immune system",
+       "presents to immune system"
+      ]
+     },
+     {
+      "concept": "harmless form of germ",
+      "synonyms": [
+       "safe version of germ",
+       "non-dangerous germ",
+       "fake germ"
+      ]
+     },
+     {
+      "concept": "makes antibodies",
+      "synonyms": [
+       "produces antibodies",
+       "creates antibodies",
+       "develops antibodies"
+      ]
+     },
+     {
+      "concept": "memory cells",
+      "synonyms": [
+       "remembers germs",
+       "creates memory",
+       "stores information about germ"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 432,
+    "outputTokens": 276
+   },
+   "latencyMs": 2403.8888960000004
+  },
+  "sa-salty-ocean": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Rivers bring minerals and salts from rocks to the ocean; water evaporates, leaving salt behind.",
+     "Rivers carry salts from rocks to the sea, and when the water evaporates, the salt stays.",
+     "Minerals and salts flow from rivers to oceans; evaporation leaves salt behind.",
+     "Salts from rivers end up in the ocean; evaporation keeps the salt there.",
+     "Rivers wash salts into the ocean, and evaporation makes the salt stay."
+    ],
+    "partials": [
+     "Rivers carry salt to the ocean.",
+     "The ocean is salty because of evaporation.",
+     "Rivers bring minerals from rocks."
+    ],
+    "wrongs": [
+     "The ocean is salty because fish make it that way.",
+     "Salt comes from the ocean floor, not rivers.",
+     "The ocean isn't salty because rivers dilute it.",
+     "Evaporation brings salt into the ocean.",
+     "The ocean has 90% salt content.",
+     "The ocean is salty because of pollution."
+    ],
+    "concepts": [
+     {
+      "concept": "rivers carry salts",
+      "synonyms": [
+       "rivers bring salts",
+       "rivers transport minerals",
+       "rivers carry minerals",
+       "rivers wash salts"
+      ]
+     },
+     {
+      "concept": "evaporation leaves salt",
+      "synonyms": [
+       "evaporation keeps salt",
+       "water evaporates, salt stays",
+       "evaporation leaves minerals",
+       "evaporation keeps minerals"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 427,
+    "outputTokens": 253
+   },
+   "latencyMs": 2306.0695730000007
+  },
+  "sa-underground-railroad": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "It was a hidden network that helped slaves escape to the North.",
+     "A secret system that helped enslaved people reach freedom in Canada.",
+     "It helped slaves find safe houses and escape to free states.",
+     "A network of people and places to help slaves escape to freedom.",
+     "Secret routes and safe spots for slaves to get to the North."
+    ],
+    "partials": [
+     "It was a secret network for escaping slaves.",
+     "Helped slaves reach the North.",
+     "A system for slaves to escape."
+    ],
+    "wrongs": [
+     "It was a railroad built underground.",
+     "It was a train that transported slaves to freedom.",
+     "It kept slaves in the South.",
+     "It was a network that captured escaped slaves.",
+     "It helped 100,000 slaves escape.",
+     "It was a protest against slavery."
+    ],
+    "concepts": [
+     {
+      "concept": "secret network",
+      "synonyms": [
+       "hidden network",
+       "secret system",
+       "underground system"
+      ]
+     },
+     {
+      "concept": "helped enslaved people escape",
+      "synonyms": [
+       "assisted slaves to freedom",
+       "helped slaves reach freedom",
+       "aided enslaved people to escape"
+      ]
+     },
+     {
+      "concept": "safe houses",
+      "synonyms": [
+       "safe spots",
+       "safe places",
+       "shelters"
+      ]
+     },
+     {
+      "concept": "freedom in the North and Canada",
+      "synonyms": [
+       "reach the North and Canada",
+       "escape to free states",
+       "get to the North"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 426,
+    "outputTokens": 256
+   },
+   "latencyMs": 2158.527557999998
+  },
+  "sa-judicial": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "To decide if laws are fair and follow the Constitution.",
+     "They interpret laws and check if they're constitutional.",
+     "Their job is to explain laws and see if they fit the Constitution.",
+     "They figure out what laws mean and if they're okay under the Constitution.",
+     "To judge if laws match the Constitution."
+    ],
+    "partials": [
+     "They decide if laws are fair.",
+     "They interpret laws.",
+     "They check if laws follow the Constitution."
+    ],
+    "wrongs": [
+     "They make the laws.",
+     "They enforce the laws.",
+     "They decide laws are unconstitutional without interpreting them.",
+     "They create laws and interpret them.",
+     "They interpret laws for two branches.",
+     "They work with the executive branch to enforce laws."
+    ],
+    "concepts": [
+     {
+      "concept": "interpret the laws",
+      "synonyms": [
+       "explain laws",
+       "figure out laws",
+       "decide what laws mean"
+      ]
+     },
+     {
+      "concept": "decide if laws are constitutional",
+      "synonyms": [
+       "check if laws follow the Constitution",
+       "see if laws fit the Constitution",
+       "judge if laws match the Constitution"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 418,
+    "outputTokens": 195
+   },
+   "latencyMs": 2121.424813999998
+  },
+  "sa-linear-equation": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Solution: x equals 4",
+     "x is 4",
+     "x = 4 after solving",
+     "x = 4, found it by solving"
+    ],
+    "partials": [
+     "x = 4 but no steps shown",
+     "x = 4, solved it",
+     "x = 4, no work given"
+    ],
+    "wrongs": [
+     "x = 8",
+     "x = 7",
+     "x = 14",
+     "14 = 2x + 6",
+     "x = 10",
+     "x is the variable"
+    ],
+    "concepts": [
+     {
+      "concept": "solve equation",
+      "synonyms": [
+       "solving equation",
+       "find x",
+       "solve for x",
+       "equation solution"
+      ]
+     },
+     {
+      "concept": "x = 4",
+      "synonyms": [
+       "x equals 4",
+       "x is 4",
+       "x = 4",
+       "x = four"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 412,
+    "outputTokens": 167
+   },
+   "latencyMs": 1773.3895980000016
+  },
+  "sa-red-blood-cells": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "They transport oxygen to tissues and take carbon dioxide back to the lungs.",
+     "Red blood cells deliver oxygen from the lungs to the body and return carbon dioxide.",
+     "They move oxygen around the body and help get rid of carbon dioxide.",
+     "RBCs carry oxygen to cells and bring back carbon dioxide.",
+     "They bring oxygen to tissues and help remove carbon dioxide."
+    ],
+    "partials": [
+     "They carry oxygen to the body.",
+     "They help with breathing by moving oxygen.",
+     "They transport oxygen from the lungs."
+    ],
+    "wrongs": [
+     "They carry nutrients to the body.",
+     "Red blood cells fight infections.",
+     "They remove oxygen from the body.",
+     "They take carbon dioxide to the tissues and bring oxygen back.",
+     "Red blood cells carry 100 units of oxygen.",
+     "They are involved in blood clotting."
+    ],
+    "concepts": [
+     {
+      "concept": "carry oxygen",
+      "synonyms": [
+       "transport oxygen",
+       "deliver oxygen",
+       "move oxygen"
+      ]
+     },
+     {
+      "concept": "from lungs to tissues",
+      "synonyms": [
+       "from lungs to body",
+       "from lungs to cells"
+      ]
+     },
+     {
+      "concept": "carry carbon dioxide back",
+      "synonyms": [
+       "remove carbon dioxide",
+       "return carbon dioxide",
+       "bring back carbon dioxide"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 421,
+    "outputTokens": 222
+   },
+   "latencyMs": 2245.8298270000014
+  },
+  "sa-foreshadowing": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "To hint at future events and build suspense for the reader.",
+     "To give clues about what's coming and keep the reader interested.",
+     "To suggest future happenings and create excitement.",
+     "To prepare the reader for what's next by dropping hints.",
+     "Hints at future events, making the story more thrilling."
+    ],
+    "partials": [
+     "It hints at future events.",
+     "It builds suspense.",
+     "Gives clues about what's going to happen."
+    ],
+    "wrongs": [
+     "Foreshadowing is used to confuse the reader.",
+     "It reveals the ending of the story early on.",
+     "Foreshadowing tells what happened before the story started.",
+     "It prepares the reader by explaining past events.",
+     "Foreshadowing is used to introduce characters.",
+     "It is meant to describe the setting in detail."
+    ],
+    "concepts": [
+     {
+      "concept": "hints about future events",
+      "synonyms": [
+       "clues about future",
+       "suggests future events",
+       "indicates what's coming"
+      ]
+     },
+     {
+      "concept": "builds suspense",
+      "synonyms": [
+       "creates suspense",
+       "adds tension",
+       "keeps reader interested"
+      ]
+     },
+     {
+      "concept": "prepares the reader",
+      "synonyms": [
+       "gets reader ready",
+       "sets up the reader",
+       "alerts the reader"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 423,
+    "outputTokens": 226
+   },
+   "latencyMs": 1940.202873000002
+  },
+  "sa-weather-climate": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Weather is what happens in the atmosphere short-term; climate is the long-term average of weather.",
+     "Weather is the day-to-day atmospheric conditions; climate is the typical weather over a long time.",
+     "Weather changes daily; climate is the usual pattern over years.",
+     "Weather is short-term; climate is long-term average.",
+     "Weather is current conditions; climate is the average over time."
+    ],
+    "partials": [
+     "Weather is the short-term atmosphere condition.",
+     "Climate is the average weather over a long period.",
+     "Weather is what happens daily."
+    ],
+    "wrongs": [
+     "Weather is the long-term pattern, and climate is the short-term condition.",
+     "Weather and climate are the same thing.",
+     "Climate changes every day, but weather stays the same.",
+     "Climate is the short-term condition; weather is the long-term average.",
+     "Weather is the average temperature over a month.",
+     "Weather and climate both describe temperature only."
+    ],
+    "concepts": [
+     {
+      "concept": "weather",
+      "synonyms": [
+       "short-term condition",
+       "current atmosphere",
+       "day-to-day conditions",
+       "daily changes"
+      ]
+     },
+     {
+      "concept": "climate",
+      "synonyms": [
+       "long-term average",
+       "average weather pattern",
+       "typical weather",
+       "usual pattern over years"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 427,
+    "outputTokens": 230
+   },
+   "latencyMs": 2078.6456819999985
+  },
+  "sa-decomposers": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "They decompose dead stuff and give nutrients back to the soil.",
+     "They break down dead organisms and recycle nutrients.",
+     "They turn dead plants and animals into soil nutrients.",
+     "They decompose dead things and enrich the soil.",
+     "They recycle nutrients by breaking down dead matter."
+    ],
+    "partials": [
+     "They break down dead plants and animals.",
+     "They return nutrients to the soil.",
+     "They decompose dead organisms."
+    ],
+    "wrongs": [
+     "They eat living plants and animals.",
+     "They produce energy for the ecosystem.",
+     "They keep nutrients from returning to the soil.",
+     "They use nutrients to grow plants and animals.",
+     "They break down dead things into water.",
+     "They are predators in the ecosystem."
+    ],
+    "concepts": [
+     {
+      "concept": "break down dead plants and animals",
+      "synonyms": [
+       "decompose dead organisms",
+       "decompose dead matter",
+       "break down dead things"
+      ]
+     },
+     {
+      "concept": "return nutrients to the soil",
+      "synonyms": [
+       "recycle nutrients",
+       "enrich the soil",
+       "give nutrients back",
+       "put nutrients in the soil"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 417,
+    "outputTokens": 197
+   },
+   "latencyMs": 2085.8411699999997
+  },
+  "sa-half-decimal": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "0.5 is equal to 1/2 because they are the same value.",
+     "They are equal since 0.5 equals 1/2.",
+     "0.5 and 1/2 are the same, so they are equal.",
+     "Equal, as 0.5 is the same as 1/2.",
+     "0.5 = 1/2, so they are equal."
+    ],
+    "partials": [
+     "0.5 is equal to 1/2.",
+     "They are equal numbers.",
+     "0.5 = 1/2."
+    ],
+    "wrongs": [
+     "0.5 is greater than 1/2.",
+     "0.5 is less than 1/2.",
+     "0.5 is not equal to 1/2.",
+     "1/2 is greater than 0.5.",
+     "0.5 equals 1/4.",
+     "0.5 and 1/2 are both fractions."
+    ],
+    "concepts": [
+     {
+      "concept": "equal",
+      "synonyms": [
+       "same",
+       "equals",
+       "equivalent",
+       "identical"
+      ]
+     },
+     {
+      "concept": "0.5 = 1/2",
+      "synonyms": [
+       "0.5 equals 1/2",
+       "0.5 is the same as 1/2",
+       "0.5 and 1/2 are equal",
+       "0.5 = 1/2"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 427,
+    "outputTokens": 262
+   },
+   "latencyMs": 1772.6233810000012
+  },
+  "sa-checks-balances": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "To stop one branch from getting too strong by letting them control each other.",
+     "So no branch can have too much power; they can all check each other.",
+     "It prevents any branch from being too powerful by allowing them to limit each other.",
+     "Each branch can limit the others to prevent one from being too powerful.",
+     "They make sure no branch gets too powerful by having them check each other."
+    ],
+    "partials": [
+     "To make sure no branch has all the power.",
+     "So the branches can keep each other in line.",
+     "To balance the power between branches."
+    ],
+    "wrongs": [
+     "To make sure the president has the most power.",
+     "To give Congress more power than the other branches.",
+     "To make the judicial branch the strongest.",
+     "To let one branch control the others.",
+     "So there are five branches of government.",
+     "To ensure the government runs smoothly without any checks."
+    ],
+    "concepts": [
+     {
+      "concept": "prevent one branch from becoming too powerful",
+      "synonyms": [
+       "stop one branch from being too strong",
+       "no branch gets too powerful",
+       "prevent any branch from being too powerful"
+      ]
+     },
+     {
+      "concept": "branches limit each other",
+      "synonyms": [
+       "check each other",
+       "control each other",
+       "balance each other",
+       "keep each other in line"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 421,
+    "outputTokens": 241
+   },
+   "latencyMs": 2401.895343
+  },
+  "cc-water-cycle": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Water evaporates, forms clouds, rains down, and repeats.",
+     "Water turns into vapor, becomes clouds, falls as rain, and cycles again.",
+     "Evaporation from water bodies, cloud formation, rain, and then it starts over.",
+     "Water goes up as vapor, clouds form, it rains, and the cycle continues.",
+     "Evaporation, condensation, precipitation, and repeat."
+    ],
+    "partials": [
+     "Water evaporates and forms clouds.",
+     "Water falls as rain and starts over.",
+     "Evaporation and precipitation move water around."
+    ],
+    "wrongs": [
+     "Water just moves from lakes to oceans without any other steps.",
+     "The water cycle is only about evaporation and nothing else.",
+     "Water evaporates and stays in the sky forever.",
+     "Water falls as rain, then evaporates without forming clouds.",
+     "Water moves around in five stages, including freezing.",
+     "The water cycle is about how plants use water."
+    ],
+    "concepts": [
+     {
+      "concept": "evaporation",
+      "synonyms": [
+       "evaporates",
+       "turns into vapor",
+       "goes up as vapor"
+      ]
+     },
+     {
+      "concept": "condensation",
+      "synonyms": [
+       "condenses",
+       "cloud formation",
+       "forms clouds"
+      ]
+     },
+     {
+      "concept": "precipitation",
+      "synonyms": [
+       "falls as rain",
+       "rains down",
+       "falls back as precipitation"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 479,
+    "outputTokens": 249
+   },
+   "latencyMs": 2228.589205
+  },
+  "cc-revolution-cause": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Colonists were mad about the Stamp Act because they had no say in Parliament's taxes.",
+     "The Stamp Act upset colonists since they were taxed without having representation.",
+     "Colonists didn't like being taxed by Parliament without representation, like with the Stamp Act.",
+     "Taxes like the Stamp Act made colonists angry because they had no voice in Parliament.",
+     "The Stamp Act was a cause because colonists were taxed without representation."
+    ],
+    "partials": [
+     "The Stamp Act made colonists mad.",
+     "Taxation without representation.",
+     "The Intolerable Acts upset colonists."
+    ],
+    "wrongs": [
+     "Colonists were angry because they wanted more taxes.",
+     "The American Revolution happened because the British wanted independence.",
+     "Colonists were happy about the Stamp Act.",
+     "The colonists taxed the British, causing the Revolution.",
+     "There were 13 taxes that led to the Revolution.",
+     "The Boston Tea Party was the main cause of the Revolution."
+    ],
+    "concepts": [
+     {
+      "concept": "taxation without representation",
+      "synonyms": [
+       "taxed without representation",
+       "no say in taxes",
+       "no voice in Parliament"
+      ]
+     },
+     {
+      "concept": "Stamp Act",
+      "synonyms": [
+       "Stamp Act",
+       "specific tax",
+       "tax law"
+      ]
+     },
+     {
+      "concept": "anger of colonists",
+      "synonyms": [
+       "upset colonists",
+       "made colonists mad",
+       "angered colonists"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 492,
+    "outputTokens": 253
+   },
+   "latencyMs": 2117.6571369999983
+  },
+  "cc-metaphor-sentence": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The storm was a beast. It compares the storm to a beast.",
+     "Life is a rollercoaster. This compares life to a rollercoaster.",
+     "Her smile was sunshine. It compares her smile to sunshine.",
+     "The world is a stage. This compares the world to a stage.",
+     "Time is a thief. It compares time to a thief."
+    ],
+    "partials": [
+     "The storm was a beast.",
+     "Life is a rollercoaster.",
+     "Her smile was sunshine."
+    ],
+    "wrongs": [
+     "The classroom was like a zoo.",
+     "The classroom is a place for learning.",
+     "The zoo was a classroom.",
+     "The zoo is like a classroom.",
+     "The classroom is a zoo, like a place for animals.",
+     "The classroom is a zoo where students are animals."
+    ],
+    "concepts": [
+     {
+      "concept": "metaphor",
+      "synonyms": [
+       "figurative language",
+       "comparison without 'like' or 'as'",
+       "implied comparison"
+      ]
+     },
+     {
+      "concept": "two things compared",
+      "synonyms": [
+       "identifies both elements",
+       "names both items",
+       "compares two nouns"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 486,
+    "outputTokens": 207
+   },
+   "latencyMs": 1792.703329
+  },
+  "cc-food-chain": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "A food chain is how energy moves from one organism to another through eating, like grass → rabbit → fox.",
+     "Energy transfer in a food chain goes from one organism to another by eating, e.g., algae → fish → bear.",
+     "A food chain shows energy flow as organisms eat each other, for example, plants → insects → birds → cats.",
+     "It's the energy transfer between organisms through eating, such as leaves → caterpillar → bird → hawk.",
+     "Food chain: energy moves as organisms eat each other, like sun → plant → herbivore → carnivore."
+    ],
+    "partials": [
+     "A food chain is how energy moves from one organism to another.",
+     "Grass → cow → human is an example of a food chain.",
+     "A food chain shows who eats who."
+    ],
+    "wrongs": [
+     "A food chain is a list of all the animals in an ecosystem.",
+     "A food chain shows how animals live together in harmony.",
+     "A food chain is when animals share food with each other.",
+     "A food chain is when a snake eats a frog, then a grasshopper eats the snake.",
+     "A food chain has two organisms, like plant → rabbit.",
+     "A food chain is like a food web but with more animals."
+    ],
+    "concepts": [
+     {
+      "concept": "energy transfer",
+      "synonyms": [
+       "energy flow",
+       "energy moves",
+       "energy passes"
+      ]
+     },
+     {
+      "concept": "organism eating another",
+      "synonyms": [
+       "organisms eat each other",
+       "eating",
+       "one organism eats another"
+      ]
+     },
+     {
+      "concept": "example with three organisms",
+      "synonyms": [
+       "example with three links",
+       "three organisms in order",
+       "valid example with three steps"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 497,
+    "outputTokens": 316
+   },
+   "latencyMs": 3089.104266000002
+  },
+  "cc-moon-phases": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The Moon shows phases because it reflects sunlight and as it moves around Earth, we see different parts of its lit side.",
+     "As the Moon orbits Earth, we see varying amounts of its sunlit half because it reflects sunlight.",
+     "The phases of the Moon happen because it reflects sunlight and its orbit around Earth changes how much of the lit part we see.",
+     "We see different phases of the Moon since it reflects sunlight and orbits Earth, showing different lit areas.",
+     "The Moon's phases are due to its orbit around Earth and the sunlight it reflects, showing different lit portions."
+    ],
+    "partials": [
+     "The Moon has phases because it reflects sunlight.",
+     "The phases are seen because the Moon orbits Earth.",
+     "The Moon shows phases as it moves around Earth."
+    ],
+    "wrongs": [
+     "The Moon's phases are caused by Earth's shadow.",
+     "The phases happen because the Moon creates its own light.",
+     "The Moon doesn't reflect sunlight, it absorbs it.",
+     "The Moon orbits Earth because of its phases.",
+     "The Moon has 12 phases each month.",
+     "The Moon's phases are due to its distance from the Sun."
+    ],
+    "concepts": [
+     {
+      "concept": "Moon reflects sunlight",
+      "synonyms": [
+       "reflects sunlight",
+       "reflects Sun's light",
+       "sunlight reflection"
+      ]
+     },
+     {
+      "concept": "Moon orbits Earth",
+      "synonyms": [
+       "orbits Earth",
+       "moves around Earth",
+       "circles Earth"
+      ]
+     },
+     {
+      "concept": "different portions of lit half",
+      "synonyms": [
+       "different parts of lit side",
+       "varying amounts of lit half",
+       "different lit areas"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 488,
+    "outputTokens": 301
+   },
+   "latencyMs": 2261.7515139999996
+  },
+  "cc-heart": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The heart pumps blood all over the body.",
+     "It circulates blood to deliver oxygen and nutrients.",
+     "The heart's job is to pump blood through the body.",
+     "Pumping blood throughout the body is what the heart does.",
+     "Heart's main job: blood circulation."
+    ],
+    "partials": [
+     "The heart moves stuff around the body.",
+     "It beats to keep things circulating.",
+     "The heart helps with circulation."
+    ],
+    "wrongs": [
+     "The heart's main job is to clean the blood.",
+     "It pumps air through the body.",
+     "The heart stops blood from moving.",
+     "The heart receives blood from the body and stops it.",
+     "The heart beats 1000 times a minute.",
+     "The heart is important for breathing."
+    ],
+    "concepts": [
+     {
+      "concept": "pumps blood",
+      "synonyms": [
+       "circulates blood",
+       "moves blood",
+       "blood flow"
+      ]
+     },
+     {
+      "concept": "throughout the body",
+      "synonyms": [
+       "all over the body",
+       "through the body",
+       "everywhere in the body"
+      ]
+     },
+     {
+      "concept": "delivering oxygen and nutrients",
+      "synonyms": [
+       "supplies oxygen",
+       "provides nutrients",
+       "carries oxygen and nutrients"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 479,
+    "outputTokens": 217
+   },
+   "latencyMs": 2014.5006980000035
+  },
+  "cc-ja-student": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "わたしは学生です。",
+     "私はがくせいです。",
+     "わたしはがくせいです。",
+     "学生です。"
+    ],
+    "partials": [
+     "わたしは学生。",
+     "私はがくせい。",
+     "わたしは学生で。"
+    ],
+    "wrongs": [
+     "私は先生です。",
+     "私は学生じゃないです。",
+     "学生は私です。",
+     "学生の私はです。",
+     "私は二人学生です。",
+     "私は学校です。"
+    ],
+    "concepts": [
+     {
+      "concept": "I",
+      "synonyms": [
+       "私は",
+       "わたしは"
+      ]
+     },
+     {
+      "concept": "am",
+      "synonyms": [
+       "です"
+      ]
+     },
+     {
+      "concept": "student",
+      "synonyms": [
+       "学生",
+       "がくせい"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 482,
+    "outputTokens": 153
+   },
+   "latencyMs": 1562.5192300000017
+  },
+  "cc-solve-steps": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "3(x - 2) = 12, so 3x - 6 = 12, then 3x = 18, so x = 6.",
+     "Start with 3(x - 2) = 12, distribute to get 3x - 6 = 12, add 6 to both sides to get 3x = 18, divide by 3 to find x = 6.",
+     "Distribute: 3x - 6 = 12, add 6: 3x = 18, divide by 3: x = 6.",
+     "3 times (x - 2) equals 12, so 3x minus 6 is 12, solve to get x = 6.",
+     "3x - 6 = 12, solve for x: 3x = 18, so x = 6."
+    ],
+    "partials": [
+     "3(x - 2) = 12, then 3x - 6 = 12, so x = 6.",
+     "3x - 6 = 12, 3x = 18, but I got x = 5 by mistake.",
+     "3(x - 2) = 12, so x = 6."
+    ],
+    "wrongs": [
+     "3(x - 2) = 12, so 3x - 12 = 6, x = 2.",
+     "3(x - 2) = 12, so 3x = 14, x = 14/3.",
+     "3(x - 2) = 12, so 3x - 6 = 12, x = 18.",
+     "12 = 3(x - 2), so 12/3 = x - 2, x = 4.",
+     "3(x - 2) = 12, so 3x - 2 = 12, x = 14/3.",
+     "3(x - 2) = 12, so x = 12/3 - 2."
+    ],
+    "concepts": [
+     {
+      "concept": "Distribute",
+      "synonyms": [
+       "Expand",
+       "Multiply out",
+       "Apply distributive property"
+      ]
+     },
+     {
+      "concept": "Isolate x",
+      "synonyms": [
+       "Solve for x",
+       "Find x",
+       "Get x alone"
+      ]
+     },
+     {
+      "concept": "Simplify equation",
+      "synonyms": [
+       "Simplify both sides",
+       "Combine like terms",
+       "Rearrange"
+      ]
+     },
+     {
+      "concept": "Divide by coefficient",
+      "synonyms": [
+       "Divide by 3",
+       "Solve division step",
+       "Final step to find x"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 490,
+    "outputTokens": 505
+   },
+   "latencyMs": 2909.507700999995
+  },
+  "cc-states-of-matter": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Solid (like ice), liquid (like water), gas (like steam).",
+     "Solid (e.g., ice), liquid (e.g., water), gas (e.g., steam).",
+     "Solid, liquid, and gas: ice, water, and steam respectively.",
+     "Ice is a solid, water is a liquid, steam is a gas.",
+     "Three states: solid (ice), liquid (water), gas (steam)."
+    ],
+    "partials": [
+     "Solid, liquid, gas.",
+     "Solid (ice), liquid, gas (steam).",
+     "Solid, liquid (water), gas."
+    ],
+    "wrongs": [
+     "Solid, liquid, plasma.",
+     "Solid, gas, plasma.",
+     "Solid, liquid, and vacuum.",
+     "Gas, liquid, solid (steam, water, ice).",
+     "Solid and liquid.",
+     "Solid, liquid, and air."
+    ],
+    "concepts": [
+     {
+      "concept": "solid",
+      "synonyms": [
+       "solid",
+       "ice"
+      ]
+     },
+     {
+      "concept": "liquid",
+      "synonyms": [
+       "liquid",
+       "water"
+      ]
+     },
+     {
+      "concept": "gas",
+      "synonyms": [
+       "gas",
+       "steam"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 475,
+    "outputTokens": 209
+   },
+   "latencyMs": 1977.7754449999993
+  },
+  "cc-declaration": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "It announced that the colonies were free from Britain and talked about people's rights and government power from the people.",
+     "The Declaration said the colonies were independent from Britain and highlighted natural rights and government by the people's consent.",
+     "It declared independence from Britain and mentioned that people have rights and governments need people's approval.",
+     "It was important because it made the colonies independent and discussed rights and government consent.",
+     "Declared colonies free from Britain; talked about natural rights and government needing people's consent."
+    ],
+    "partials": [
+     "It declared the colonies independent from Britain.",
+     "It talked about natural rights and government by consent.",
+     "It said governments get their power from the people."
+    ],
+    "wrongs": [
+     "It was the document that set up the U.S. government.",
+     "It was signed in 1787 and created the Constitution.",
+     "It declared the colonies dependent on Britain.",
+     "The Declaration of Independence was written after the Constitution.",
+     "It was signed in 1775, not 1776.",
+     "It was about the Bill of Rights."
+    ],
+    "concepts": [
+     {
+      "concept": "independence from Britain",
+      "synonyms": [
+       "declared independence",
+       "free from Britain",
+       "separated from Britain"
+      ]
+     },
+     {
+      "concept": "natural rights",
+      "synonyms": [
+       "people's rights",
+       "human rights",
+       "rights of individuals"
+      ]
+     },
+     {
+      "concept": "government by consent",
+      "synonyms": [
+       "government power from the people",
+       "consent of the governed",
+       "people's approval"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 495,
+    "outputTokens": 272
+   },
+   "latencyMs": 1908.9338119999957
+  },
+  "cc-tariff-price": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "A tariff is a tax on imports that makes them cost more.",
+     "Tariffs are taxes on goods from other countries, raising their prices.",
+     "It's a tax on imports, usually making them pricier for buyers.",
+     "Tariff = tax on imports, so prices go up.",
+     "Tariffs make imported stuff more expensive by adding a tax."
+    ],
+    "partials": [
+     "A tariff is a tax on goods from other countries.",
+     "Tariffs make imported goods cost more.",
+     "It's a tax on imports."
+    ],
+    "wrongs": [
+     "Tariffs make imported goods cheaper.",
+     "A tariff is a discount on imported goods.",
+     "Tariffs lower the price of imports.",
+     "Tariffs are taxes that make goods cheaper for consumers.",
+     "A tariff is a tax that makes exports more expensive.",
+     "Tariffs are about trade agreements, not prices."
+    ],
+    "concepts": [
+     {
+      "concept": "tariff as a tax",
+      "synonyms": [
+       "tax on imports",
+       "tax on goods from other countries",
+       "tax on foreign goods"
+      ]
+     },
+     {
+      "concept": "raises prices",
+      "synonyms": [
+       "makes them more expensive",
+       "increases cost",
+       "makes them pricier"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 497,
+    "outputTokens": 216
+   },
+   "latencyMs": 1683.5695839999971
+  },
+  "cc-plant-animal-cell": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Plant cells have cell walls and chloroplasts, animal cells don't.",
+     "Animal cells lack the cell wall and chloroplasts found in plant cells.",
+     "Plant cells have a cell wall, chloroplasts, and a big vacuole; animals don't.",
+     "Animal cells don't have the cell wall or chloroplasts that plant cells do.",
+     "Plant cells have a cell wall & chloroplasts; animals lack these."
+    ],
+    "partials": [
+     "Plant cells have a cell wall, animals don't.",
+     "Plant cells have chloroplasts.",
+     "Animal cells don't have a large vacuole."
+    ],
+    "wrongs": [
+     "Animal cells have a cell wall, plant cells don't.",
+     "Plant cells have mitochondria, animal cells don't.",
+     "Animal cells have chloroplasts, plant cells don't.",
+     "Plant cells don't have a cell wall, but animal cells do.",
+     "Plant cells have four vacuoles, animals have none.",
+     "Plant cells are green, animal cells are not."
+    ],
+    "concepts": [
+     {
+      "concept": "cell wall",
+      "synonyms": [
+       "cell wall",
+       "rigid wall",
+       "outer wall"
+      ]
+     },
+     {
+      "concept": "chloroplasts",
+      "synonyms": [
+       "chloroplasts",
+       "green structures",
+       "photosynthesis organelles"
+      ]
+     },
+     {
+      "concept": "large central vacuole",
+      "synonyms": [
+       "large vacuole",
+       "big vacuole",
+       "central vacuole"
+      ]
+     }
+    ],
+    "model": "gpt-4o"
+   },
+   "usage": {
+    "inputTokens": 489,
+    "outputTokens": 262
+   },
+   "latencyMs": 2340.4187930000044
+  }
+ }
+}

@@ -478,7 +478,6 @@ const FilesProvider = ({ children }) => {
         }
 
         // Single observeQuery replaces list() + 3 manual subscriptions
-        // Exclude heavy fields: yjsSnapshot
         const subscription = client.models.File.observeQuery({
           selectionSet: [
             "id",

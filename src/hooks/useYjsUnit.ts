@@ -1,8 +1,8 @@
 /**
  * useYjsUnit - Real-time collaborative unit editing hook
  *
- * Integrates Yjs CRDT for real-time collaboration with Amplify DataStore
- * for cross-device persistence.
+ * Integrates Yjs CRDT for real-time collaboration with Amplify Data
+ * for Unit metadata persistence.
  *
  * @example
  * ```typescript
@@ -16,12 +16,11 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useYjsProvider } from "../yjs/hooks";
 import { getAmplifyClient } from "../utils/amplifyClient";
-import { saveYjsSnapshot, loadYjsSnapshot } from "../utils/unitContentStorage";
 import * as Y from "yjs";
 
 export interface UseYjsUnitConfig {
   unitId?: string | null;
-  enableWebSocket?: boolean;
+  connect?: boolean;
   enablePersistence?: boolean;
   saveDebounceMs?: number;
 }
@@ -43,16 +42,16 @@ export interface UseYjsUnitReturn {
  * Hook for managing real-time collaborative unit editing with Yjs
  *
  * Features:
- * - Real-time sync via WebSocket (<100ms latency)
+ * - Real-time sync via MQTT
  * - Offline persistence via IndexedDB
- * - Debounced saves to Amplify DataStore (default 5s)
+ * - Debounced saves to Amplify DataStore for metadata (default 5s)
  * - Automatic conflict resolution via CRDT
  * - Version conflict handling with reload
  */
 export function useYjsUnit(config: UseYjsUnitConfig): UseYjsUnitReturn {
   const {
     unitId,
-    enableWebSocket = true,
+    connect: shouldConnect = true,
     enablePersistence = true,
     saveDebounceMs = 5000,
   } = config;
@@ -67,7 +66,8 @@ export function useYjsUnit(config: UseYjsUnitConfig): UseYjsUnitReturn {
   // Initialize Yjs provider only if we have a unitId
   const { provider, isSynced, isConnected } = useYjsProvider({
     docName: unitId ? `unit-${unitId}` : "unit-null",
-    connect: enableWebSocket && !!unitId,
+    collabDocKey: unitId ? `unit:${unitId}` : undefined,
+    connect: shouldConnect && !!unitId,
     persistence: enablePersistence && !!unitId,
   });
 
@@ -94,30 +94,6 @@ export function useYjsUnit(config: UseYjsUnitConfig): UseYjsUnitReturn {
         setUnit(parsedUnit);
         nextVersionRef.current = ((data as any)._version || 0) + 1;
 
-        // Load Yjs snapshot from S3
-        if ((data as any).identityId && provider) {
-          try {
-            const yjsBytes = await loadYjsSnapshot(
-              (data as any).identityId,
-              unitId as string,
-            );
-            if (yjsBytes) {
-              const applied = provider.applyUpdate(yjsBytes);
-              if (applied) {
-                console.log(
-                  `[useYjsUnit] Applied Yjs snapshot from S3 for unit ${unitId}`,
-                );
-              } else {
-                console.warn(
-                  `[useYjsUnit] S3 snapshot for unit ${unitId} was corrupt — skipped`,
-                );
-              }
-            }
-          } catch (err) {
-            console.warn("[useYjsUnit] Failed to load snapshot from S3:", err);
-          }
-        }
-
         setIsLoading(false);
       } catch (err) {
         console.error("[useYjsUnit] Failed to load unit:", err);
@@ -143,44 +119,28 @@ export function useYjsUnit(config: UseYjsUnitConfig): UseYjsUnitReturn {
     try {
       const ymetadata = provider.getMap("metadata");
 
-      const yjsState = Y.encodeStateAsUpdate(provider.getDoc());
-
-      // Extract metadata
+      // Unit content is projected by the collaboration compactor. This hook
+      // persists only the metadata map to the Unit model.
       const metadata: Record<string, any> = {};
       ymetadata.forEach((value, key) => {
         metadata[key] = value;
       });
-
-      const identityId = (unit as any).identityId;
-      if (!identityId) {
-        console.warn("[useYjsUnit] Unit has no identityId, cannot save to S3");
-        return;
-      }
+      if (Object.keys(metadata).length === 0) return;
 
       console.log(
-        `[useYjsUnit] Saving unit ${unitId} to S3 + DynamoDB (version ${nextVersionRef.current})`,
+        `[useYjsUnit] Saving unit ${unitId} metadata (version ${nextVersionRef.current})`,
       );
 
-      // UnitContext persists Lexical JSON; editorContent is not Lexical's shared root.
-      await saveYjsSnapshot(identityId, unitId, yjsState);
-
-      // Bump contentVersion in DynamoDB (lightweight, no content payload)
-      const currentContentVersion = (unit as any).contentVersion || 0;
-      const nextContentVersion = currentContentVersion + 1;
       await client.models.Unit.update({
         id: unitId,
-        contentVersion: nextContentVersion,
         ...metadata,
         _version: nextVersionRef.current,
       } as any);
 
       // Optimistically increment version
       nextVersionRef.current += 1;
-      setUnit((prev: any) =>
-        prev ? { ...prev, contentVersion: nextContentVersion } : prev,
-      );
 
-      console.log(`[useYjsUnit] Successfully saved unit ${unitId}`);
+      console.log(`[useYjsUnit] Successfully saved unit ${unitId} metadata`);
     } catch (err: any) {
       if (
         err.message?.includes("version") ||
@@ -198,20 +158,7 @@ export function useYjsUnit(config: UseYjsUnitConfig): UseYjsUnitReturn {
           if (data) {
             nextVersionRef.current = ((data as any)._version || 0) + 1;
 
-            // Re-apply snapshot from S3
-            const identityId = (data as any).identityId;
-            if (identityId) {
-              const yjsBytes = await loadYjsSnapshot(
-                identityId,
-                unitId as string,
-              );
-              if (yjsBytes) {
-                provider.applyUpdate(yjsBytes);
-                console.log(
-                  "[useYjsUnit] Re-applied snapshot from S3 after version conflict",
-                );
-              }
-            }
+            setUnit(data);
           }
         } catch (reloadErr) {
           console.error(
@@ -233,6 +180,7 @@ export function useYjsUnit(config: UseYjsUnitConfig): UseYjsUnitReturn {
   useEffect(() => {
     if (!provider) return;
 
+    const metadata = provider.getMap("metadata");
     const updateHandler = () => {
       // Clear existing timer
       if (saveTimerRef.current) {
@@ -247,10 +195,10 @@ export function useYjsUnit(config: UseYjsUnitConfig): UseYjsUnitReturn {
       }, saveDebounceMs);
     };
 
-    const unsubscribe = provider.onUpdate(updateHandler);
+    metadata.observe(updateHandler);
 
     return () => {
-      unsubscribe();
+      metadata.unobserve(updateHandler);
       if (saveTimerRef.current) {
         clearTimeout(saveTimerRef.current);
       }

@@ -21,16 +21,12 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useYjsProvider } from "../yjs/hooks";
 import { getAmplifyClient } from "../utils/amplifyClient";
-import {
-  saveModelYjsSnapshot,
-  loadModelYjsSnapshot,
-} from "../utils/unitContentStorage";
 import type { YjsDocProvider } from "../yjs/YjsProvider";
 import * as Y from "yjs";
 
 export interface UseYjsWordConfig {
   wordId?: string | null;
-  enableWebSocket?: boolean;
+  connect?: boolean;
   enablePersistence?: boolean;
   saveDebounceMs?: number;
   /** Optional optimistic version bump — call before save to block subscription echo */
@@ -57,7 +53,7 @@ export interface UseYjsWordReturn {
  * Hook for managing real-time collaborative word editing with Yjs
  *
  * Features:
- * - Real-time sync via WebSocket (<100ms latency)
+ * - Real-time sync via MQTT
  * - Offline persistence via IndexedDB
  * - Debounced saves to Amplify GraphQL (default 3s)
  * - Automatic conflict resolution via CRDT
@@ -66,7 +62,7 @@ export interface UseYjsWordReturn {
 export function useYjsWord(config: UseYjsWordConfig): UseYjsWordReturn {
   const {
     wordId,
-    enableWebSocket = true,
+    connect: shouldConnect = true,
     enablePersistence = true,
     saveDebounceMs = 3000,
     bumpVersion,
@@ -82,7 +78,8 @@ export function useYjsWord(config: UseYjsWordConfig): UseYjsWordReturn {
   // Initialize Yjs provider only if we have a wordId
   const { provider, isSynced, isConnected } = useYjsProvider({
     docName: wordId ? `word-${wordId}` : "word-null",
-    connect: enableWebSocket && !!wordId,
+    collabDocKey: wordId ? `word:${wordId}` : undefined,
+    connect: shouldConnect && !!wordId,
     persistence: enablePersistence && !!wordId,
   });
 
@@ -107,59 +104,6 @@ export function useYjsWord(config: UseYjsWordConfig): UseYjsWordReturn {
 
         setWord(data);
 
-        // Apply Yjs snapshot from S3 (fall back to DynamoDB field for migration)
-        if (provider) {
-          const identityId = (data as any).identityId || (data as any).owner;
-          let applied = false;
-
-          if (identityId) {
-            const s3Snapshot = await loadModelYjsSnapshot(
-              identityId,
-              "words",
-              wordId as string,
-            );
-            if (s3Snapshot) {
-              applied = provider.applyUpdate(s3Snapshot);
-              if (applied) {
-                console.log(
-                  `[useYjsWord] Applied Yjs snapshot from S3 for word ${wordId}`,
-                );
-              }
-            }
-          }
-
-          // Fall back to DynamoDB field (legacy data)
-          if (!applied && (data as any).yjsSnapshot) {
-            const updateBytes = Buffer.from(
-              (data as any).yjsSnapshot,
-              "base64",
-            );
-            if (provider.applyUpdate(updateBytes)) {
-              console.log(
-                `[useYjsWord] Applied legacy DynamoDB snapshot for word ${wordId}`,
-              );
-            } else {
-              console.warn(
-                `[useYjsWord] Snapshot for word ${wordId} was corrupt — skipped`,
-              );
-            }
-          }
-        }
-
-        // Initialize metadata if empty (first time or no snapshot)
-        const docMetadata = provider?.getDoc().getMap("metadata");
-        if (docMetadata && docMetadata.size === 0) {
-          docMetadata.set("id", data.id);
-          docMetadata.set("phrase", data.phrase || "");
-          docMetadata.set("pronunciation", data.pronunciation || "");
-          docMetadata.set("definition", data.definition || "");
-          docMetadata.set("audio", data.audio || []);
-          docMetadata.set("rubyTags", data.rubyTags || "");
-          docMetadata.set("definitionAudio", data.definitionAudio || []);
-          docMetadata.set("updatedAt", new Date().toISOString());
-          console.log(`[useYjsWord] Initialized metadata for word ${wordId}`);
-        }
-
         setError(null);
       } catch (err) {
         console.error(`[useYjsWord] Error loading word ${wordId}:`, err);
@@ -170,7 +114,23 @@ export function useYjsWord(config: UseYjsWordConfig): UseYjsWordReturn {
     }
 
     loadWord();
-  }, [wordId, provider, client.models.Word]);
+  }, [wordId, client.models.Word]);
+
+  useEffect(() => {
+    if (!provider || !word || (shouldConnect && !isSynced)) return;
+    const docMetadata = provider.getDoc().getMap("metadata");
+    if (docMetadata.size > 0) return;
+
+    docMetadata.set("id", word.id);
+    docMetadata.set("phrase", word.phrase || "");
+    docMetadata.set("pronunciation", word.pronunciation || "");
+    docMetadata.set("definition", word.definition || "");
+    docMetadata.set("audio", word.audio || []);
+    docMetadata.set("rubyTags", word.rubyTags || "");
+    docMetadata.set("definitionAudio", word.definitionAudio || []);
+    docMetadata.set("updatedAt", new Date().toISOString());
+    console.log(`[useYjsWord] Initialized metadata for word ${wordId}`);
+  }, [provider, word, shouldConnect, isSynced, wordId]);
 
   // Save to Amplify when Yjs doc updates
   const saveToGraphQL = useCallback(async () => {
@@ -191,13 +151,6 @@ export function useYjsWord(config: UseYjsWordConfig): UseYjsWordReturn {
       if (metadata.has("rubyTags")) updates.rubyTags = metadata.get("rubyTags");
       if (metadata.has("definitionAudio"))
         updates.definitionAudio = metadata.get("definitionAudio");
-
-      // Save Yjs snapshot to S3 (not DynamoDB)
-      const yjsState = Y.encodeStateAsUpdate(provider!.getDoc());
-      const identityId = word?.identityId || word?.owner;
-      if (identityId) {
-        await saveModelYjsSnapshot(identityId, "words", wordId, yjsState);
-      }
 
       // Optimistic version bump to block subscription echo
       const currentVersion = word?._version;
@@ -227,7 +180,7 @@ export function useYjsWord(config: UseYjsWordConfig): UseYjsWordReturn {
     } catch (err) {
       console.error(`[useYjsWord] Error saving word ${wordId}:`, err);
     }
-  }, [wordId, metadata, provider, client.models.Word, word, bumpVersion]);
+  }, [wordId, metadata, client.models.Word, word, bumpVersion]);
 
   // Subscribe to Yjs updates and debounce saves
   useEffect(() => {

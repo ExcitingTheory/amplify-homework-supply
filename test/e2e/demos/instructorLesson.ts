@@ -9,6 +9,9 @@ export interface InstructorLesson {
   sectionId: string;
   aiQuestionPrompt: string;
   aiQuestionAnswer: string;
+  customQuestionPrompt: string;
+  customQuestionAnswer: string;
+  answerWordById: Record<string, string>;
 }
 
 export function parseInstructorLesson(value: unknown): InstructorLesson {
@@ -20,7 +23,13 @@ export function parseInstructorLesson(value: unknown): InstructorLesson {
     !("assignmentId" in value) || typeof value.assignmentId !== "string" || !value.assignmentId.trim() ||
     !("sectionId" in value) || typeof value.sectionId !== "string" || !value.sectionId.trim() ||
     !("aiQuestionPrompt" in value) || typeof value.aiQuestionPrompt !== "string" || !value.aiQuestionPrompt.trim() ||
-    !("aiQuestionAnswer" in value) || typeof value.aiQuestionAnswer !== "string" || !value.aiQuestionAnswer.trim()
+    !("aiQuestionAnswer" in value) || typeof value.aiQuestionAnswer !== "string" || !value.aiQuestionAnswer.trim() ||
+    !("customQuestionPrompt" in value) || typeof value.customQuestionPrompt !== "string" || !value.customQuestionPrompt.trim() ||
+    !("customQuestionAnswer" in value) || typeof value.customQuestionAnswer !== "string" || !value.customQuestionAnswer.trim() ||
+    !("answerWordById" in value) || !value.answerWordById || typeof value.answerWordById !== "object" ||
+    Array.isArray(value.answerWordById) || Object.entries(value.answerWordById).length === 0 ||
+    !Object.entries(value.answerWordById).every(([id, word]) =>
+      id.trim() && typeof word === "string" && word.trim())
   ) {
     throw new Error("Instructor lesson details are incomplete; finish the instructor recording first");
   }
@@ -30,6 +39,9 @@ export function parseInstructorLesson(value: unknown): InstructorLesson {
     sectionId: value.sectionId,
     aiQuestionPrompt: value.aiQuestionPrompt,
     aiQuestionAnswer: value.aiQuestionAnswer,
+    customQuestionPrompt: value.customQuestionPrompt,
+    customQuestionAnswer: value.customQuestionAnswer,
+    answerWordById: Object.fromEntries(Object.entries(value.answerWordById)),
   };
 }
 

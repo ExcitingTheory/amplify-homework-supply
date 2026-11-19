@@ -24,15 +24,15 @@ import {
 } from "@mui/material";
 import UnitContext from "../../../context/unitContext";
 import { getAmplifyClient } from "../../../utils/amplifyClient";
-import type {
-  CallResponseResponseCue,
-  CallResponseScript,
-} from "../../../utils/callResponse/buildCallResponseScript";
-import { isCallResponseScript } from "../../../utils/callResponse/buildCallResponseScript";
+import {
+  isCallResponseScript,
+  migrateCallResponseScript,
+  type CallResponseResponseCue,
+  type CallResponseScript,
+} from "../../../utils/callResponse/script";
 import {
   TTS_VOICES,
   appendQuestionCues,
-  questionCardKey,
   type AuthoringQuestion,
 } from "../../../utils/callResponse/authoring";
 import { generateCueAudio } from "../../../utils/callResponse/generateCueAudio";
@@ -113,12 +113,7 @@ function CallResponseEditor({
   const questionOptions = React.useMemo(
     () =>
       Object.values((questionBank ?? {}) as Record<string, AuthoringQuestion>)
-        .filter((question) => question.prompt && question.answer)
-        .sort((left, right) =>
-          (questionCardKey(left) ?? "").localeCompare(
-            questionCardKey(right) ?? "",
-          ),
-        ),
+        .filter((question) => question.prompt && question.answer),
     [questionBank],
   );
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -170,7 +165,7 @@ function CallResponseEditor({
 
   const addQuestionTriplet = () => {
     cueCounter.current += 1;
-    const cueID = `${draft.cardKey}-custom-${Date.now().toString(36)}-${cueCounter.current}`;
+    const cueID = `${draft.id}-custom-${Date.now().toString(36)}-${cueCounter.current}`;
     const slide = { type: "text" as const, text: draft.title };
     setDraft((current) => ({
       ...current,
@@ -391,10 +386,6 @@ function CallResponseEditor({
         options={questionOptions}
         value={selectedQuestions}
         onChange={(_event, value) => setSelectedQuestions(value)}
-        groupBy={(question) =>
-          questionCardKey(question) ??
-          t("callResponse.authoring.ungroupedQuestions")
-        }
         getOptionLabel={(question) => question.prompt ?? question.id}
         isOptionEqualToValue={(option, value) => option.id === value.id}
         renderInput={(params) => (
@@ -485,13 +476,16 @@ export class CallResponseNode extends DecoratorNode<React.ReactElement> {
   }
 
   static importJSON(serializedNode: SerializedLexicalNode): CallResponseNode {
-    if (
-      !("script" in serializedNode) ||
-      !isCallResponseScript(serializedNode.script)
-    ) {
+    const script =
+      "script" in serializedNode
+        ? migrateCallResponseScript(serializedNode.script)
+        : undefined;
+    if (!isCallResponseScript(script)) {
       throw new Error("Invalid call-response node data");
     }
-    return new CallResponseNode(serializedNode.script);
+    return new CallResponseNode(script).updateFromJSON(
+      serializedNode,
+    );
   }
 
   // Lexical (and @lexical/yjs collab) instantiate registered nodes with no
@@ -509,6 +503,7 @@ export class CallResponseNode extends DecoratorNode<React.ReactElement> {
 
   exportJSON() {
     return {
+      ...super.exportJSON(),
       type: "call-response",
       version: 1 as const,
       script: JSON.parse(JSON.stringify(this.__script)) as CallResponseScript,
@@ -573,7 +568,7 @@ export const INSERT_CALL_RESPONSE_COMMAND: LexicalCommand<
 
 export function createEmptyCallResponseScript(): CallResponseScript {
   return {
-    cardKey: `custom-${Date.now().toString(36)}`,
+    id: `call-response-${Date.now().toString(36)}`,
     title: "Call and response",
     voices: { narrator: "alloy", answer: "nova" },
     cues: [],

@@ -88,11 +88,12 @@ export class AnswerNode extends DecoratorNode {
       serializedNode.promptMethod,
       serializedNode.format,
     );
-    return node;
+    return node.updateFromJSON(serializedNode);
   }
 
   exportJSON() {
     return {
+      ...super.exportJSON(),
       type: "answer",
       version: 1,
       wordIDs: [...this.__ids],

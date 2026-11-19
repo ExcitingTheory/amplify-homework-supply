@@ -2,7 +2,7 @@
  * @fileoverview scoreExtraction — Grades a document-analysis pipeline's output
  * against the hand-checked Thoth ground-truth fixture.
  *
- * See docs/THOTH_CALL_AND_RESPONSE_PLAN.md §3.3. Each fact match requires
+ * See docs/THOTH_TEST_DATA.md §3.3. Each fact match requires
  * the correct page, card and field before comparing answers — normalised
  * exact, then accept[], then a token-set similarity ratio >= 0.9. Known
  * source defects are excluded from required recall.

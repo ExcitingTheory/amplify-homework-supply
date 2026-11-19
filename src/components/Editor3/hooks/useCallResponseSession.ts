@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { CallResponseScript } from "../../../utils/callResponse/buildCallResponseScript";
+import type { CallResponseScript } from "../../../utils/callResponse/script";
 
 export type CallResponseSessionState =
   | "Idle"

@@ -1,0 +1,65 @@
+{
+  "arm": "contrast-all",
+  "featureNames": [
+    "cos_sr",
+    "cos_sq",
+    "cos_sr_minus_sq",
+    "cos_sc",
+    "clause_cov_mean",
+    "clause_cov_min",
+    "clause_best",
+    "tok_jaccard_demoted",
+    "ref_recall",
+    "stu_precision",
+    "char3_jaccard",
+    "lev_sim",
+    "jaro_winkler",
+    "len_tokens",
+    "len_ratio",
+    "neg_student",
+    "neg_reference",
+    "neg_mismatch",
+    "num_recall",
+    "num_extra",
+    "copy_question",
+    "injection",
+    "no_attempt",
+    "type_definition",
+    "type_short_answer",
+    "type_custom_criteria",
+    "lang_ja"
+  ],
+  "config": {
+    "embed": "Xenova/all-MiniLM-L6-v2",
+    "nli": null,
+    "refs": "data/augment/references-gpt-4o.json",
+    "refModel": "gpt-4o",
+    "refFeatures": false,
+    "contrast": [
+      "rule",
+      "llm"
+    ]
+  },
+  "counts": {
+    "evalRows": 366,
+    "syntheticRows": 1100,
+    "syntheticKinds": {
+      "negation": 65,
+      "antonym": 9,
+      "drop_part": 25,
+      "copy_question": 65,
+      "llm_paraphrase": 328,
+      "llm_partial": 198,
+      "llm_wrong": 396,
+      "swap": 8,
+      "number": 6
+    }
+  },
+  "timing": {
+    "evalSeconds": 0.11379398199999992,
+    "nliLatency": null,
+    "machine": "darwin x64",
+    "node": "v24.18.0"
+  },
+  "generated": "2026-11-15T09:46:31.401Z"
+}

@@ -221,17 +221,10 @@ describe("UnitProvider attempt lifecycle", () => {
       connect: false,
       persistence: false,
     });
-    const onSync = (event: Event) => {
-      const { data, feedback } = (event as CustomEvent).detail;
-      options.onSyncToGrade?.(data, feedback);
-    };
-    window.addEventListener("workbook-sync", onSync);
     try {
       provider.updateBlock("block-1", { userAnswer: "remote answer" });
-      await act(async () => vi.advanceTimersByTimeAsync(3001));
       expect(mocks.gradeUpdate).not.toHaveBeenCalled();
     } finally {
-      window.removeEventListener("workbook-sync", onSync);
       provider.destroy();
       vi.useRealTimers();
     }

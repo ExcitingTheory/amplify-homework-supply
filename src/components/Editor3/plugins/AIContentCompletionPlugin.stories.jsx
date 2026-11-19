@@ -207,6 +207,8 @@ export const AcceptWithTab = {
         expect(editor.querySelector('[contenteditable="false"]')?.textContent)
           .toContain(suggestion);
       });
+      const preview = editor.querySelector('span[contenteditable="false"][spellcheck="false"]');
+      expect(preview).toHaveStyle({ opacity: "0.55", "font-style": "italic" });
       await userEvent.keyboard("{Tab}");
       await waitFor(() => {
         expect(editor.querySelector('[data-lexical-text="true"]')?.textContent)

@@ -32,6 +32,7 @@ import { fetchAuthSession, signOut } from "aws-amplify/auth";
 import { uploadData } from "aws-amplify/storage";
 import {
   CognitoIdentityProviderClient,
+  AdminGetUserCommand,
   AdminUpdateUserAttributesCommand,
   AdminDeleteUserCommand,
   AdminSetUserPasswordCommand,
@@ -44,6 +45,11 @@ import {
   BatchWriteItemCommand,
 } from "@aws-sdk/client-dynamodb";
 import {
+  DynamoDBDocumentClient,
+  QueryCommand,
+  TransactWriteCommand,
+} from "@aws-sdk/lib-dynamodb";
+import {
   AppSyncClient,
   ListDataSourcesCommand,
   ListGraphqlApisCommand,
@@ -53,6 +59,10 @@ import { createHmac } from "node:crypto";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Schema } from "../data/resource";
+import {
+  CollabGroupMembershipStore,
+  type MembershipDynamoClient,
+} from "../functions/section/groupMembership";
 import { assertSourcePdfSha256 } from "../../scripts/thoth/verifySourcePdf";
 import { buildThothUnits } from "../../scripts/thoth/buildUnitContent";
 import { resolveThothSeedMode } from "../../scripts/thoth/resolveSeedMode";
@@ -96,7 +106,7 @@ import {
   buildThothNlpGroundTruth,
   type ThothNlpExerciseFixture,
 } from "../../scripts/thoth/nlpExtractionFixture";
-import { buildCallResponseScript } from "../../src/utils/callResponse/buildCallResponseScript";
+import { buildCallResponseScript } from "../../scripts/thoth/buildCallResponseScript";
 
 const seedDir = dirname(fileURLToPath(import.meta.url));
 const mocksDir = resolve(seedDir, "../../test/mocks");
@@ -278,6 +288,48 @@ async function loadParsedContent(documentID: string) {
 
 // Initialize DynamoDB client
 const dynamoClient = new DynamoDBClient({ region });
+const collabMembershipTableName =
+  outputs.custom?.COLLAB_GROUP_MEMBERSHIP_TABLE_NAME;
+if (typeof collabMembershipTableName !== "string" || !collabMembershipTableName) {
+  throw new Error(
+    "CollabGroupMembership table output is missing; deploy the collaboration backend before seeding",
+  );
+}
+const documentClient = DynamoDBDocumentClient.from(dynamoClient);
+const membershipDynamoClient: MembershipDynamoClient = {
+  query: (input) => documentClient.send(new QueryCommand(input)),
+  transactWrite: async (input) => {
+    await documentClient.send(new TransactWriteCommand(input));
+  },
+};
+const collabGroupMembershipStore = new CollabGroupMembershipStore(
+  collabMembershipTableName,
+  membershipDynamoClient,
+);
+
+async function addToSectionGroup(
+  username: string,
+  groupName: string,
+): Promise<void> {
+  const user = await cognitoClient.send(
+    new AdminGetUserCommand({ UserPoolId: userPoolId, Username: username }),
+  );
+  const sub = user.UserAttributes?.find(
+    (attribute) => attribute.Name === "sub",
+  )?.Value;
+  if (!sub) {
+    throw new Error(`Cognito user ${username} has no sub attribute`);
+  }
+
+  await cognitoClient.send(
+    new AdminAddUserToGroupCommand({
+      UserPoolId: userPoolId,
+      Username: username,
+      GroupName: groupName,
+    }),
+  );
+  await collabGroupMembershipStore.add(sub, groupName);
+}
 
 async function wipeAllData() {
   console.log("🗑️  Wiping all existing data via DynamoDB...");
@@ -1334,13 +1386,7 @@ for (const grp of [
   "section-bio101-instructors",
 ]) {
   try {
-    await cognitoClient.send(
-      new AdminAddUserToGroupCommand({
-        UserPoolId: userPoolId,
-        Username: TEST_USERS.instructor1.username,
-        GroupName: grp,
-      }),
-    );
+    await addToSectionGroup(TEST_USERS.instructor1.username, grp);
     console.log(`  ✓ instructor1 → ${grp}`);
   } catch (e: any) {
     console.warn(`  ⚠ ${e.message}`);
@@ -1359,13 +1405,7 @@ const learnerEnrollments: [string, string][] = [
 
 for (const [username, groupName] of learnerEnrollments) {
   try {
-    await cognitoClient.send(
-      new AdminAddUserToGroupCommand({
-        UserPoolId: userPoolId,
-        Username: username,
-        GroupName: groupName,
-      }),
-    );
+    await addToSectionGroup(username, groupName);
     console.log(`  ✓ ${username} → ${groupName}`);
   } catch (e: any) {
     console.warn(`  ⚠ ${username} → ${groupName}: ${e.message}`);
@@ -3317,20 +3357,11 @@ if (thothSeedMode !== "off") {
     }
   }
   await Promise.all([
-    cognitoClient.send(
-      new AdminAddUserToGroupCommand({
-        UserPoolId: userPoolId,
-        Username: TEST_USERS.instructor1.username,
-        GroupName: "section-thoth-instructors",
-      }),
+    addToSectionGroup(
+      TEST_USERS.instructor1.username,
+      "section-thoth-instructors",
     ),
-    cognitoClient.send(
-      new AdminAddUserToGroupCommand({
-        UserPoolId: userPoolId,
-        Username: TEST_USERS.student1.username,
-        GroupName: "section-thoth-learners",
-      }),
-    ),
+    addToSectionGroup(TEST_USERS.student1.username, "section-thoth-learners"),
   ]);
 
   const thothUnits = await createThothRecords(

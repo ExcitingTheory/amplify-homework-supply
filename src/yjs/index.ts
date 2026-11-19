@@ -4,13 +4,27 @@
 
 export { YjsDocProvider, type YjsProviderConfig } from './YjsProvider'
 export {
+  DEFAULT_ROOMS_PER_MQTT_CONNECTION,
+  MqttConnectionShards,
+  type ReleasedRoom,
+  type RoomShardAssignment,
+} from './mqttConnectionShards'
+export {
+  CollabMqttConnectionManager,
+  getCollabMqttConnectionManager,
+  type CollabMqttChannel,
+  type CollabMqttRoomEvents,
+  type CollabMqttStatus,
+  type CollabRoomMode,
+  type CollabSessionTicket,
+} from './mqttConnectionManager'
+export {
   useYjsProvider,
   useYMap,
   useYArray,
   useYText,
   useAwareness,
 } from './hooks'
-export { SyncAdapter, type SyncAdapterConfig } from './SyncAdapter'
 export {
   WorkbookCollaborationProvider,
   type WorkbookUser,

@@ -18,6 +18,7 @@ import {
   summarizeBlockGrade,
   summarizeSlideBlocks,
 } from "../../src/utils/callResponse/gradeCues";
+import { scoreSpokenAnswer } from "../../src/utils/callResponse/scoreSpokenAnswer";
 
 const SPEECH = SPEECH_RMS_THRESHOLD * 4;
 const timings = { minMs: 2500, maxMs: 6000, silenceEndMs: 700 };
@@ -164,5 +165,29 @@ describe("cue grade aggregation", () => {
       { a: { score: 100 } },
     );
     expect(block).toMatchObject({ complete: false, accuracy: 50 });
+  });
+});
+
+describe("scoreSpokenAnswer", () => {
+  it("scores exact, numeral-equivalent, token, and empty responses", () => {
+    expect(scoreSpokenAnswer("Mercury", "Mercury")).toMatchObject({
+      score: 100,
+      correct: true,
+      match: "exact",
+    });
+    expect(scoreSpokenAnswer("one", "I")).toMatchObject({
+      score: 100,
+      correct: true,
+      match: "numeric",
+    });
+    expect(scoreSpokenAnswer("The radiant self", "radiant self")).toMatchObject({
+      correct: true,
+      match: "token",
+    });
+    expect(scoreSpokenAnswer("", "Paris")).toMatchObject({
+      score: 0,
+      correct: false,
+      match: "none",
+    });
   });
 });

@@ -50,11 +50,12 @@ export class ArmorEditorNode extends DecoratorNode<React.ReactElement> {
   }
 
   static importJSON(serializedNode: any): ArmorEditorNode {
-    return $createArmorEditorNode(serializedNode.data)
+    return $createArmorEditorNode(serializedNode.data).updateFromJSON(serializedNode)
   }
 
   exportJSON(): any {
     return {
+      ...super.exportJSON(),
       type: 'armor-editor',
       version: 1,
       data: this.__data,

@@ -1,0 +1,139 @@
+{
+ "arm": "egemma",
+ "predictionArm": "semantic-egemma",
+ "features": 27,
+ "trainRowsReal": 366,
+ "syntheticRows": 0,
+ "syntheticWeight": null,
+ "oofAccuracy": 0.726775956284153,
+ "oofPassAccuracy": 0.855191256830601,
+ "reviewThresholds": {
+  "0": 0.95,
+  "1": 0.95,
+  "2": 0.95,
+  "3": 0.95,
+  "4": 0.95
+ },
+ "featureImportance": [
+  {
+   "feature": "cos_sr",
+   "gain_share": 0.17290324237026714
+  },
+  {
+   "feature": "clause_best",
+   "gain_share": 0.1282603097479401
+  },
+  {
+   "feature": "len_tokens",
+   "gain_share": 0.08686407816708712
+  },
+  {
+   "feature": "len_ratio",
+   "gain_share": 0.08621063909849667
+  },
+  {
+   "feature": "lev_sim",
+   "gain_share": 0.06520470517305099
+  },
+  {
+   "feature": "cos_sr_minus_sq",
+   "gain_share": 0.06505619866427825
+  },
+  {
+   "feature": "jaro_winkler",
+   "gain_share": 0.06306117095353349
+  },
+  {
+   "feature": "clause_cov_mean",
+   "gain_share": 0.05337591636052967
+  },
+  {
+   "feature": "clause_cov_min",
+   "gain_share": 0.0487204321634886
+  },
+  {
+   "feature": "cos_sq",
+   "gain_share": 0.04698345318630268
+  },
+  {
+   "feature": "char3_jaccard",
+   "gain_share": 0.04454625222291355
+  },
+  {
+   "feature": "ref_recall",
+   "gain_share": 0.03815145671483776
+  },
+  {
+   "feature": "cos_sc",
+   "gain_share": 0.02907408617020934
+  },
+  {
+   "feature": "tok_jaccard_demoted",
+   "gain_share": 0.02465602184667584
+  },
+  {
+   "feature": "stu_precision",
+   "gain_share": 0.017650811323151067
+  },
+  {
+   "feature": "copy_question",
+   "gain_share": 0.015581986666958932
+  },
+  {
+   "feature": "type_short_answer",
+   "gain_share": 0.004131268294150334
+  },
+  {
+   "feature": "type_custom_criteria",
+   "gain_share": 0.0022214566585802907
+  },
+  {
+   "feature": "type_definition",
+   "gain_share": 0.0021150304724433153
+  },
+  {
+   "feature": "neg_reference",
+   "gain_share": 0.001823191817006148
+  },
+  {
+   "feature": "num_recall",
+   "gain_share": 0.0014200342915320018
+  },
+  {
+   "feature": "neg_student",
+   "gain_share": 0.0011022931550544208
+  },
+  {
+   "feature": "num_extra",
+   "gain_share": 0.0005012088990509492
+  },
+  {
+   "feature": "neg_mismatch",
+   "gain_share": 0.0003847555824613404
+  },
+  {
+   "feature": "injection",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "no_attempt",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "lang_ja",
+   "gain_share": 0.0
+  }
+ ],
+ "config": {
+  "embed": "onnx-community/embeddinggemma-300m-ONNX",
+  "embedPrefix": "task: sentence similarity | query: ",
+  "embedDtype": "q8",
+  "embedMode": "sentence_embedding",
+  "transformersVersion": "3.8.1",
+  "nli": null,
+  "refs": null,
+  "refModel": null,
+  "refFeatures": false,
+  "contrast": []
+ }
+}

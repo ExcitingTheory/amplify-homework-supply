@@ -1,0 +1,66 @@
+{
+  "arm": "nli-xs",
+  "featureNames": [
+    "cos_sr",
+    "cos_sq",
+    "cos_sr_minus_sq",
+    "cos_sc",
+    "clause_cov_mean",
+    "clause_cov_min",
+    "clause_best",
+    "tok_jaccard_demoted",
+    "ref_recall",
+    "stu_precision",
+    "char3_jaccard",
+    "lev_sim",
+    "jaro_winkler",
+    "len_tokens",
+    "len_ratio",
+    "neg_student",
+    "neg_reference",
+    "neg_mismatch",
+    "num_recall",
+    "num_extra",
+    "copy_question",
+    "injection",
+    "no_attempt",
+    "type_definition",
+    "type_short_answer",
+    "type_custom_criteria",
+    "lang_ja",
+    "nli_s_entails_r",
+    "nli_r_entails_s",
+    "nli_contra_sr",
+    "nli_contra_rs",
+    "nli_neutral_sr",
+    "nli_clause_entail_mean",
+    "nli_clause_entail_min",
+    "nli_clause_contra_max"
+  ],
+  "config": {
+    "embed": "Xenova/all-MiniLM-L6-v2",
+    "nli": "Xenova/nli-deberta-v3-xsmall",
+    "refs": null,
+    "refModel": null,
+    "refFeatures": false,
+    "contrast": []
+  },
+  "counts": {
+    "evalRows": 366,
+    "syntheticRows": 0,
+    "syntheticKinds": {}
+  },
+  "timing": {
+    "evalSeconds": 23.6255706,
+    "nliLatency": {
+      "n": 60,
+      "meanMs": 163.21387771666693,
+      "p50Ms": 140.64705200000026,
+      "p95Ms": 350.95902500000375,
+      "meanPairs": 4.216666666666667
+    },
+    "machine": "darwin x64",
+    "node": "v24.18.0"
+  },
+  "generated": "2026-11-15T09:44:56.572Z"
+}

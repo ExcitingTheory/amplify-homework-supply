@@ -1,0 +1,93 @@
+{
+  "retrieved": "2026-11-14",
+  "sources": {
+    "openai": "https://developers.openai.com/api/docs/pricing.md",
+    "aws_lambda": "https://aws.amazon.com/lambda/pricing/",
+    "anthropic": "https://platform.claude.com/docs/en/about-claude/pricing"
+  },
+  "openai_usd_per_1m_tokens": {
+    "gpt-4o": {
+      "input": 2.5,
+      "cached_input": 1.25,
+      "output": 10.0,
+      "batch_input": 1.25,
+      "batch_output": 5.0
+    },
+    "gpt-4o-mini": {
+      "input": 0.15,
+      "cached_input": 0.075,
+      "output": 0.6,
+      "batch_input": 0.075,
+      "batch_output": 0.3
+    },
+    "gpt-6-luna": {
+      "input": 0.1,
+      "cached_input": 0.01,
+      "output": 0.5,
+      "batch_input": 0.05,
+      "batch_output": 0.25,
+      "note": "OpenAI list price. Accepts reasoning effort none."
+    },
+    "gpt-6.1-sol": {
+      "input": 2.0,
+      "cached_input": 0.1,
+      "output": 10.0,
+      "note": "OpenAI list price, short context. Reasoning model; reasoning tokens bill as output."
+    },
+    "gpt-6.1-terra": {
+      "input": 1.0,
+      "cached_input": 0.05,
+      "output": 5.0,
+      "note": "OpenAI list price, short context."
+    },
+    "gpt-3.5-turbo": {
+      "input": 0.15,
+      "cached_input": 0.075,
+      "output": 0.6,
+      "note": "Not listed on the current pricing page. Costed at gpt-4o-mini rates; production code still requests this model for CustomAnswer grading."
+    },
+    "claude-sonnet-5-5": {
+      "input": 2.0,
+      "cached_input": 0.1,
+      "output": 10.0,
+      "batch_input": 1.0,
+      "batch_output": 5.0,
+      "note": "Anthropic list price (anthropic source)."
+    },
+    "claude-haiku-5-5": {
+      "input": 0.1,
+      "cached_input": 0.01,
+      "output": 0.5,
+      "batch_input": 0.05,
+      "batch_output": 0.25,
+      "note": "Anthropic list price for prompts up to 100,000 tokens; 5x above that. Every prompt here is far below."
+    },
+    "claude-opus-5-5": {
+      "input": 4.0,
+      "cached_input": 0.2,
+      "output": 20.0,
+      "note": "Anthropic list price."
+    }
+  },
+  "aws_lambda_us_east_1": {
+    "x86_usd_per_gb_second": 1.66667e-05,
+    "arm_usd_per_gb_second": 1.33334e-05,
+    "usd_per_1m_requests": 0.2,
+    "free_tier_monthly": {
+      "requests": 1000000,
+      "gb_seconds": 400000
+    },
+    "note": "First pricing tier. Free tier excluded from per-answer costs and shown separately."
+  },
+  "assumptions": {
+    "decision_lambda_memory_mb": 1024,
+    "decision_lambda_memory_note": "Matches the existing embeddings Lambda (amplify/functions/embeddings/resource.ts), which already runs MiniLM with onnxruntime-node.",
+    "llm_lambda_memory_mb": 512,
+    "llm_lambda_memory_note": "Matches amplify/functions/openai/resource.ts. The Lambda is billed while it waits on OpenAI.",
+    "lambda_cpu_scale_note": "Lambda gives 1 vCPU at 1769 MB, so 1024 MB is ~0.58 vCPU. Single-thread sandbox latency is multiplied by 1769/1024 = 1.73, then by a 2x safety factor for unknown CPU differences.",
+    "llm_wait_seconds_default": 1.5,
+    "llm_output_feedback_words_default": 35
+  },
+  "anthropic_retrieved": "2026-11-15",
+  "openai_retrieved": "2026-11-15"
+}

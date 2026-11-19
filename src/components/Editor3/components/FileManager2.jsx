@@ -2901,7 +2901,7 @@ const FileRowComponent = React.memo(
     // Lazy Yjs: Only connect when editing
     const { metadata, updateMetadata, forceSave, isSynced } = useYjsFile({
       fileId: isEditing ? file.id : null,
-      enableWebSocket: isEditing,
+      connect: isEditing,
       enablePersistence: false, // No need for IndexedDB on quick edits
       bumpVersion: bumpFileVersion,
     });

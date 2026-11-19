@@ -49,6 +49,7 @@ import {
 import SpotlightOverlay, { SpotlightStep } from "./SpotlightOverlay";
 import { getSpotlightConfigForTask } from "../code/spotlight-configs";
 import { createNavigationStep } from "../../src/tours/tourAdapters";
+import { RewardsConnectionPanel } from "./RewardsConnectionPanel";
 
 import "./OnboardingPanel.css";
 
@@ -1374,7 +1375,10 @@ const OnboardingPanel: React.FC<{ api?: any }> = ({ api }) => {
   return (
     <ThemeProvider theme={muiTheme}>
       <CardOutline data-testid="onboarding-panel">
-        <CardContentWrapper>{renderContent()}</CardContentWrapper>
+        <CardContentWrapper>
+          <RewardsConnectionPanel />
+          {renderContent()}
+        </CardContentWrapper>
       </CardOutline>
 
       {/* Spotlight Overlay */}

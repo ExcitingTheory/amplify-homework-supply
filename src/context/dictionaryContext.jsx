@@ -208,7 +208,6 @@ const DictionaryProvider = ({ children }) => {
     }
 
     // Single observeQuery replaces list() + 3 manual subscriptions
-    // Exclude heavy fields: yjsSnapshot
     const subscription = client.models.Word.observeQuery({
       selectionSet: [
         "id",
@@ -323,7 +322,6 @@ const DictionaryProvider = ({ children }) => {
       console.error(`[DictionaryContext] ${label} error:`, error);
     }
 
-    // Exclude heavy fields: yjsSnapshot
     const subscription = client.models.Question.observeQuery({
       selectionSet: [
         "id",

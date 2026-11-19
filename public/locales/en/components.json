@@ -3171,10 +3171,10 @@
     "allEarned": "🏆 All documentation badges earned! You are a Documentation Champion!",
     "earnedCount": "{earned} / {total} badges earned",
     "howToTitle": "How to Earn Badges",
-    "intro": "Earn special promo badges by completing onboarding tasks in our <link>Storybook documentation</link>. Complete the instructor, learner, or translator paths, then sign in on Storybook to claim your badges.",
+    "intro": "Earn special promo badges by completing onboarding tasks in our <link>Storybook documentation</link>. Connect your real rewards account in the Onboarding panel while continuing to use simulated story users.",
     "stepComplete": "Complete onboarding tasks (instructor, learner, or translator paths)",
-    "stepOpenPanel": "Open the Badge Claim panel in Storybook",
-    "stepSignIn": "Sign in with your account and click \"Claim Badges\"",
+    "stepOpenPanel": "Open the Onboarding panel and choose Connect rewards account",
+    "stepSignIn": "Choose your Homework Supply instance, then sign in and approve in the brief popup. It closes automatically and completed tasks sync for badges (no XP).",
     "stepVisit": "Visit the <link>Storybook documentation</link>",
     "title": "Documentation Badges"
   },

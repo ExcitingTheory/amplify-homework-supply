@@ -2,8 +2,8 @@
  * Demo video 1: Instructor builds a source-led lesson with interactive blocks.
  *
  * Storyline: add prose -> insert and analyze the source PDF -> import vocabulary
- * and unique questions -> use vocabulary autocomplete -> add meaning association,
- * answer, quiz, and AI-graded exercises -> publish and assign the lesson.
+ * and unique questions -> prompt vocabulary autocomplete from the gutter -> add meaning association,
+ * vocabulary answer, custom answer, quiz, and AI-graded exercises -> publish and assign the lesson.
  *
  * Output: test-results/demos/01-instructor-builds-a-lesson.webm
  */
@@ -30,6 +30,7 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
       },
       async (page, demo) => {
         let selectedAIQuestion: { prompt: string; answer: string } | undefined;
+        let selectedCustomQuestion: { prompt: string; answer: string } | undefined;
         const completionErrors: string[] = [];
         const draftUploads: string[] = [];
         page.on("response", (response) => {
@@ -133,8 +134,7 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         await expect.poll(drawerWidth).toBeLessThan(100);
         await page.locator('[data-tour="unit-title"]').click();
         const unitName = page.getByTestId("unit-name-input").locator("input");
-        await unitName.fill("");
-        await unitName.pressSequentially("Cell Biology and Photosynthesis", { delay: 55 });
+        await unitName.fill("Cell Biology and Photosynthesis");
         await expect(unitName).toHaveValue("Cell Biology and Photosynthesis");
         const nameSaved = page.waitForResponse((response) =>
           response.url().includes("appsync-api") &&
@@ -174,7 +174,6 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         );
         const lessonIntro =
           "Every living thing is built from cells. In this lesson we read how plant cells are organised, then follow how chloroplasts capture sunlight to make food.";
-        await editor.click();
         await demo.type(editor, lessonIntro);
         await page.keyboard.press("Enter");
         await expect(editor.getByText(lessonIntro, { exact: true })).toBeVisible();
@@ -373,22 +372,26 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         await expect(questionList).toBeVisible();
         const questionScroller = questionList.locator("xpath=..");
         const questionRows = questionList.getByRole("listitem");
-        let selectedQuestion: Locator | undefined;
-        let selectedPrompt = "";
-        for (let pageIndex = 0; pageIndex < 40 && !selectedQuestion; pageIndex++) {
+        const selectedQuestions: { prompt: string; answer: string }[] = [];
+        for (let pageIndex = 0; pageIndex < 40 && selectedQuestions.length < 2; pageIndex++) {
           const rowCount = await questionRows.count();
-          for (let rowIndex = 0; rowIndex < rowCount; rowIndex++) {
+          for (let rowIndex = 0; rowIndex < rowCount && selectedQuestions.length < 2; rowIndex++) {
             const row = questionRows.nth(rowIndex);
             const prompt = (
               await row.locator('[contenteditable="true"]').first().innerText()
             ).trim();
-            if (prompt && !/photosynthesis|basic structure of the cell membrane/i.test(prompt)) {
-              selectedQuestion = row;
-              selectedPrompt = prompt;
-              break;
+            if (
+              prompt &&
+              !/photosynthesis|basic structure of the cell membrane/i.test(prompt) &&
+              !selectedQuestions.some((question) => question.prompt === prompt)
+            ) {
+              await row.getByRole("button", { name: /expand/i }).click();
+              const answer = (await row.getByRole("textbox", { name: "Answer" }).innerText()).trim();
+              expect(answer.length).toBeGreaterThan(0);
+              selectedQuestions.push({ prompt, answer });
             }
           }
-          if (selectedQuestion) break;
+          if (selectedQuestions.length === 2) break;
           const atEnd = await questionScroller.evaluate(
             (element) => element.scrollTop + element.clientHeight >= element.scrollHeight - 1,
           );
@@ -402,18 +405,10 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
             .toBeGreaterThan(before);
           await demo.beat(500);
         }
-        if (!selectedQuestion) {
-          throw new Error("The PDF analysis did not provide a question distinct from the previous photosynthesis question");
+        if (selectedQuestions.length !== 2) {
+          throw new Error("The PDF analysis did not provide two distinct questions for the short-answer and AI exercises");
         }
-        expect(selectedPrompt).not.toMatch(/photosynthesis/i);
-        await selectedQuestion.getByRole("button", { name: /expand/i }).click();
-        const expectedAnswer = (
-          await selectedQuestion
-            .getByRole("textbox", { name: "Answer" })
-            .innerText()
-        ).trim();
-        expect(expectedAnswer.length).toBeGreaterThan(0);
-        selectedAIQuestion = { prompt: selectedPrompt, answer: expectedAnswer };
+        [selectedCustomQuestion, selectedAIQuestion] = selectedQuestions;
         await demo.beat(1500);
         await demo.beat(2500);
         await leftDrawer.getByRole("button", { name: "Import to Question Bank", exact: true }).click();
@@ -453,10 +448,17 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         await startBottomParagraph();
         await demo.chapter(
           "Explain useful vocabulary",
-          "Start typing below the PDF and let autocomplete suggest the content",
+          "Ask autocomplete for an explanation and vocabulary cards from the gutter",
         );
         const completionPrompt =
-          "Introduce useful vocabulary with word cards for Nucleus and Ribosomes before a meaning association exercise.";
+          "Explain the nucleus and ribosomes briefly, and include word cards for Nucleus and Ribosomes.";
+        const paragraph = editor.locator(":scope > *").last();
+        await paragraph.hover();
+        const gutter = page.locator(".editor-comment-gutter-item").last();
+        await gutter.getByRole("button", { name: "AI autocomplete", exact: true }).click();
+        await page.getByRole("menuitem", { name: "AI autocomplete", exact: true }).click();
+        const promptInput = page.getByPlaceholder("Enter description...", { exact: true });
+        await demo.type(promptInput, completionPrompt);
         page.on("request", (request) => {
           if (request.url().endsWith("/api/content-completion")) {
             console.log("Autocomplete prompt:", request.postDataJSON()?.prompt);
@@ -466,10 +468,11 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           (response) =>
             response.url().endsWith("/api/content-completion") &&
             response.request().method() === "POST" &&
-            response.request().postDataJSON()?.prompt === completionPrompt,
+            response.request().postDataJSON()?.prompt ===
+              `Create the next lesson content according to this instruction:\n\n${completionPrompt}`,
           { timeout: 60_000 },
         );
-        await page.keyboard.type(completionPrompt, { delay: 55 });
+        await page.getByRole("button", { name: "Generate", exact: true }).click();
         const completionResult = await completionResponse;
         expect(completionResult.ok()).toBe(true);
         expect(await completionResult.finished()).toBeNull();
@@ -479,11 +482,18 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         const ghostText = editor.locator('span[contenteditable="false"][spellcheck="false"]')
           .filter({ hasText: /Tab.*accept/i }).first();
         await expect(ghostText).toBeVisible({ timeout: 60_000 });
+        await expect(ghostText).toHaveCSS("font-style", "italic");
+        const ghostOpacity = Number(await ghostText.evaluate(
+          (element) => getComputedStyle(element).opacity,
+        ));
+        expect(ghostOpacity).toBeGreaterThan(0);
+        expect(ghostOpacity).toBeLessThan(1);
         const completion = (await ghostText.locator(".ai-suggestion-markdown").innerText()).trim();
         expect(completion.length).toBeGreaterThan(0);
         await demo.beat(2500);
         await editor.press("Tab");
         await expect(ghostText).toHaveCount(0);
+        await expect(editor).not.toContainText(completionPrompt);
         const vocabularyBlocks = editor.locator('[data-block-type="word-block"]');
         await expect(
           vocabularyBlocks.first(),
@@ -560,6 +570,7 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         ).toBeVisible();
         const addWord = shortAnswer.getByRole("combobox").first();
         const answerWords = ["Mitochondria", "Cell wall"];
+        const answerWordById: Record<string, string> = {};
         for (const word of answerWords) {
           const wordRow = shortAnswer.getByRole("row").filter({
             has: page.getByRole("gridcell", {
@@ -571,8 +582,32 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
             await selectWordForExercise(addWord, word);
           }
           await expect(wordRow).toBeVisible();
+          const wordId = await wordRow.getAttribute("data-id");
+          if (!wordId) throw new Error(`Missing word ID for ${word}`);
+          answerWordById[wordId] = word;
           await demo.beat(1500);
         }
+
+        await demo.chapter(
+          "Add a custom question",
+          "Choose a question from the imported bank for short-answer practice",
+        );
+        await startBottomParagraph();
+        await page.locator('button[aria-controls="insert-node-menu"]').click();
+        await page.getByRole("menuitem", { name: /Short Answer.*Custom/i }).click();
+        const customQuestion = selectedCustomQuestion;
+        if (!customQuestion) throw new Error("The imported custom question was not captured");
+        const customBlock = page.locator('[data-block-type="custom-answer"]:not([inert] *)').last();
+        const customSearch = customBlock.getByRole("combobox", { name: "Add a new question" });
+        await customSearch.scrollIntoViewIfNeeded();
+        await expect(async () => {
+          await customSearch.fill(customQuestion.prompt.slice(0, 40));
+          await expect(page.getByRole("option").filter({ hasText: customQuestion.prompt }).first())
+            .toBeVisible({ timeout: 8_000 });
+        }).toPass({ timeout: 180_000, intervals: [3_000] });
+        await page.getByRole("option").filter({ hasText: customQuestion.prompt }).first().click();
+        await expect(customBlock.getByRole("gridcell", { name: customQuestion.prompt, exact: true }))
+          .toBeVisible();
 
         await demo.chapter(
           "Make a multiple-choice quiz",
@@ -696,25 +731,31 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           timeout: 90_000,
         }).toContain("Review the reading, practise the vocabulary");
         const savedDraft = JSON.parse(draftUploads.at(-1)!);
+        expect(draftUploads.at(-1)).not.toContain(completionPrompt);
         interface SavedNode {
           type: string;
           children?: SavedNode[];
           ids?: string[];
+          wordIDs?: string[];
           allowedInput?: string[];
         }
         const aiExercises: SavedNode[] = [];
+        const vocabularyAnswers: SavedNode[] = [];
         const exerciseOrder: string[] = [];
         const collectExercises = (node: SavedNode) => {
-          if (["word-block", "meaning-association", "answer", "quiz", "custom-ai"].includes(node.type)) {
+          if (["word-block", "meaning-association", "answer", "custom-answer", "quiz", "custom-ai"].includes(node.type)) {
             exerciseOrder.push(node.type);
           }
           if (node.type === "custom-ai") aiExercises.push(node);
+          if (node.type === "answer") vocabularyAnswers.push(node);
           node.children?.forEach(collectExercises);
         };
         collectExercises(savedDraft.root);
         expect(exerciseOrder, "The saved lesson must preserve the demonstrated activity order").toEqual([
-          "word-block", "word-block", "meaning-association", "answer", "quiz", "custom-ai",
+          "word-block", "word-block", "meaning-association", "answer", "custom-answer", "quiz", "custom-ai",
         ]);
+        expect(vocabularyAnswers[0]?.wordIDs?.length).toBe(answerWords.length);
+        expect(vocabularyAnswers[0]?.wordIDs?.every((id) => answerWordById[id])).toBe(true);
         // The exercise keeps its questions and now accepts spoken and drawn
         // answers as well as typed ones.
         expect(aiExercises.some((node) =>
@@ -779,12 +820,16 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         expect(assignmentBody.data?.createAssignment?.id).toBeTruthy();
         if (!createdUnit) throw new Error("Created unit was not tracked");
         if (!selectedAIQuestion) throw new Error("AI-graded question was not captured");
+        if (!selectedCustomQuestion) throw new Error("Custom question was not captured");
         saveInstructorLesson({
           unitId: createdUnit.id,
           assignmentId: assignmentBody.data.createAssignment.id,
           sectionId: assignmentBody.data.createAssignment.sectionID,
           aiQuestionPrompt: selectedAIQuestion.prompt,
           aiQuestionAnswer: selectedAIQuestion.answer,
+          customQuestionPrompt: selectedCustomQuestion.prompt,
+          customQuestionAnswer: selectedCustomQuestion.answer,
+          answerWordById,
         });
         await expect(page.getByRole("alert").filter({ hasText: /Assignment Success|Assignment created successfully/ })).toBeVisible();
         await demo.beat(4000);

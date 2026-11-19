@@ -1,0 +1,2519 @@
+diff --git a/amplify/seed/README.md b/amplify/seed/README.md
+index ffc8d52..6d386c6 100644
+--- a/amplify/seed/README.md
++++ b/amplify/seed/README.md
+@@ -51,6 +51,8 @@ Each user receives a unique password derived from the private
+ - **2 documents** (PDFs for analysis testing)
+ - **1 parsed content** (extracted vocabulary/questions)
+ - **User settings** (preferences for test users)
++- **Student answers** (`GradeResponse` items, one per question) with real
++  recordings and handwriting; see [Student answers](#student-answers)
+ 
+ ### Section metadata and defaults
+ 
+@@ -131,3 +133,25 @@ npx ampx sandbox seed
+ 
+ - [Amplify Seed Documentation](https://docs.amplify.aws/react/deploy-and-host/sandbox-environments/seed/)
+ - [@aws-amplify/seed API](https://www.npmjs.com/package/@aws-amplify/seed)
++
++## Student answers
++
++The seed writes `GradeResponse` items (typed answers, recordings, drawings and
++their verdicts) the same way the answer components do, using
++[`studentResponses.ts`](./studentResponses.ts). Each student's recordings are
++uploaded to their private `user-submissions` folder while signed in as them,
++and every seeded grade records the student's `identityId`, so instructors can
++open the recordings through `getStudentSubmissionUrls`.
++
++| Student | Unit | What they did |
++| --- | --- | --- |
++| student1 | Japanese Greetings | Word recall all correct: typed こんにちは, drew ありがとう in the correct stroke order, said さようなら |
++| student1 | AI Biology Exercise | Typed "Glucose and oxygen"; the first recording failed to transcribe, the second (a full spoken answer) was graded |
++| student2 | Japanese Greetings (attempt 1) | Typed こんにちわ (misspelled), drew ありがとう in the wrong stroke order, said the casual さよなら (flagged for review) |
++| student4 | Japanese Greetings | Typed ありがと (misspelled) and a silent recording (empty transcript, flagged for review) |
++
++The Japanese unit has a word-recall block (`answer`, text, audio and writing)
++for these answers. Seeded block keys (`vocab-recall-1`, `custom-ai-1`) are
++labels: in the app, block keys are Lexical node keys assigned at load time.
++Assets and how to regenerate them:
++[`test/mocks/student-responses`](../../test/mocks/student-responses/README.md).
+diff --git a/amplify/seed/handwriting.ts b/amplify/seed/handwriting.ts
+new file mode 100644
+index 0000000..a80851a
+--- /dev/null
++++ b/amplify/seed/handwriting.ts
+@@ -0,0 +1,306 @@
++/**
++ * Synthesized handwriting for seeded drawing answers.
++ *
++ * Takes real stroke-order paths (KanjiVG, see
++ * test/mocks/student-responses/kanjivg-arigatou.json), lays the glyphs out on
++ * a SketchPad-sized canvas, and "draws" them the way a student would: pointer
++ * samples every ~16ms at a hand-like speed, a little tremor, pauses between
++ * strokes. Each sample goes through the app's own updateStrokeLog, exactly as
++ * SketchPad's Excalidraw onChange does, so the result is the same data a real
++ * submission stores (encodeStrokes output, typed ResponseStrokes).
++ *
++ * Mistakes are explicit: draw a glyph's strokes in another order, or draw a
++ * stroke backwards. Everything is deterministic for a given seed.
++ */
++
++import {
++  createStrokeLog,
++  encodeStrokes,
++  summarizeScene,
++  updateStrokeLog,
++} from "../../src/utils/strokeLog";
++
++export type Point = [number, number];
++
++export interface GlyphPaths {
++  char: string;
++  /** SVG path data per stroke, in the correct stroke order */
++  strokes: string[];
++}
++
++export interface HandwritingOptions {
++  /** Canvas position of the first glyph's top-left corner, px */
++  origin?: Point;
++  /** Glyph size in px (KanjiVG glyphs are 109 units square) */
++  glyphSize?: number;
++  /** Distance between glyph origins, px */
++  advance?: number;
++  /** Epoch ms when the student starts drawing */
++  startedAt?: number;
++  /** PRNG seed for tremor, speed and pauses */
++  seed?: number;
++  /** Per glyph index, the order to draw its strokes in (indexes into strokes) */
++  order?: Record<number, number[]>;
++  /** Strokes drawn backwards, as "glyphIndex:strokeIndex" */
++  reversed?: string[];
++  /** Pen speed, px per second */
++  speed?: number;
++  /** Tremor, px (standard deviation) */
++  tremor?: number;
++}
++
++const KANJIVG_UNITS = 109;
++const FRAME_MS = 16;
++
++/** Small deterministic PRNG (mulberry32). */
++function prng(seed: number) {
++  let a = seed >>> 0;
++  return () => {
++    a = (a + 0x6d2b79f5) >>> 0;
++    let t = a;
++    t = Math.imul(t ^ (t >>> 15), t | 1);
++    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
++    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
++  };
++}
++
++function gaussian(rand: () => number) {
++  const u = Math.max(rand(), 1e-9);
++  const v = rand();
++  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
++}
++
++/** Points along an SVG path (M, L, H, V, C, S, Q, T, Z; absolute or relative). */
++export function samplePath(d: string, perCurve = 24): Point[] {
++  const tokens = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) || [];
++  const out: Point[] = [];
++  let i = 0;
++  let cmd = "";
++  let cur: Point = [0, 0];
++  let start: Point = [0, 0];
++  let lastCtrl: Point | null = null;
++  let lastCmd = "";
++  const num = () => Number(tokens[i++]);
++  const isNum = () => i < tokens.length && !/^[a-zA-Z]$/.test(tokens[i]);
++  const cubic = (p0: Point, p1: Point, p2: Point, p3: Point) => {
++    for (let k = 1; k <= perCurve; k++) {
++      const t = k / perCurve;
++      const mt = 1 - t;
++      out.push([
++        mt * mt * mt * p0[0] + 3 * mt * mt * t * p1[0] + 3 * mt * t * t * p2[0] + t * t * t * p3[0],
++        mt * mt * mt * p0[1] + 3 * mt * mt * t * p1[1] + 3 * mt * t * t * p2[1] + t * t * t * p3[1],
++      ]);
++    }
++  };
++  const quad = (p0: Point, p1: Point, p2: Point) => {
++    for (let k = 1; k <= perCurve; k++) {
++      const t = k / perCurve;
++      const mt = 1 - t;
++      out.push([
++        mt * mt * p0[0] + 2 * mt * t * p1[0] + t * t * p2[0],
++        mt * mt * p0[1] + 2 * mt * t * p1[1] + t * t * p2[1],
++      ]);
++    }
++  };
++
++  while (i < tokens.length) {
++    if (!isNum()) cmd = tokens[i++];
++    const rel = cmd === cmd.toLowerCase();
++    const base = (p: Point): Point => (rel ? [cur[0] + p[0], cur[1] + p[1]] : p);
++    switch (cmd.toUpperCase()) {
++      case "M": {
++        cur = base([num(), num()]);
++        start = cur;
++        out.push(cur);
++        cmd = rel ? "l" : "L"; // further pairs are line-tos
++        lastCtrl = null;
++        break;
++      }
++      case "L": {
++        cur = base([num(), num()]);
++        out.push(cur);
++        lastCtrl = null;
++        break;
++      }
++      case "H": {
++        const x = num();
++        cur = [rel ? cur[0] + x : x, cur[1]];
++        out.push(cur);
++        lastCtrl = null;
++        break;
++      }
++      case "V": {
++        const y = num();
++        cur = [cur[0], rel ? cur[1] + y : y];
++        out.push(cur);
++        lastCtrl = null;
++        break;
++      }
++      case "C": {
++        const p1 = base([num(), num()]);
++        const p2 = base([num(), num()]);
++        const p3 = base([num(), num()]);
++        cubic(cur, p1, p2, p3);
++        lastCtrl = p2;
++        cur = p3;
++        break;
++      }
++      case "S": {
++        const reflect = lastCtrl && /[CS]/i.test(lastCmd);
++        const p1: Point = reflect ? [2 * cur[0] - lastCtrl![0], 2 * cur[1] - lastCtrl![1]] : cur;
++        const p2 = base([num(), num()]);
++        const p3 = base([num(), num()]);
++        cubic(cur, p1, p2, p3);
++        lastCtrl = p2;
++        cur = p3;
++        break;
++      }
++      case "Q": {
++        const p1 = base([num(), num()]);
++        const p2 = base([num(), num()]);
++        quad(cur, p1, p2);
++        lastCtrl = p1;
++        cur = p2;
++        break;
++      }
++      case "T": {
++        const reflect = lastCtrl && /[QT]/i.test(lastCmd);
++        const p1: Point = reflect ? [2 * cur[0] - lastCtrl![0], 2 * cur[1] - lastCtrl![1]] : cur;
++        const p2 = base([num(), num()]);
++        quad(cur, p1, p2);
++        lastCtrl = p1;
++        cur = p2;
++        break;
++      }
++      case "Z": {
++        cur = start;
++        out.push(cur);
++        lastCtrl = null;
++        break;
++      }
++      default:
++        i++; // unknown token: skip
++    }
++    lastCmd = cmd;
++  }
++  return out;
++}
++
++/** Resample a polyline at a fixed arc-length step. */
++function resample(points: Point[], step: number): Point[] {
++  if (points.length < 2) return points.slice();
++  const out: Point[] = [points[0]];
++  let carry = 0;
++  for (let k = 1; k < points.length; k++) {
++    const [ax, ay] = points[k - 1];
++    const [bx, by] = points[k];
++    const seg = Math.hypot(bx - ax, by - ay);
++    let pos = step - carry;
++    while (pos <= seg) {
++      const t = pos / seg;
++      out.push([ax + (bx - ax) * t, ay + (by - ay) * t]);
++      pos += step;
++    }
++    carry = seg - (pos - step);
++  }
++  const last = points[points.length - 1];
++  const tail = out[out.length - 1];
++  if (Math.hypot(last[0] - tail[0], last[1] - tail[1]) > step * 0.25) out.push(last);
++  return out;
++}
++
++interface PlannedStroke {
++  id: string;
++  points: Point[]; // canvas px, in drawing direction
++}
++
++/** Where each stroke lands on the canvas, in the order it will be drawn. */
++function planStrokes(glyphs: GlyphPaths[], opts: Required<Pick<HandwritingOptions, "origin" | "glyphSize" | "advance">> & HandwritingOptions) {
++  const scale = opts.glyphSize / KANJIVG_UNITS;
++  const reversed = new Set(opts.reversed || []);
++  const planned: Array<PlannedStroke & { glyph: number }> = [];
++  glyphs.forEach((glyph, g) => {
++    const order = opts.order?.[g] ?? glyph.strokes.map((_, s) => s);
++    for (const s of order) {
++      let pts = samplePath(glyph.strokes[s]).map(
++        ([x, y]): Point => [opts.origin[0] + g * opts.advance + x * scale, opts.origin[1] + y * scale],
++      );
++      if (reversed.has(`${g}:${s}`)) pts = pts.reverse();
++      planned.push({ id: `stroke-${g}-${s}`, points: pts, glyph: g });
++    }
++  });
++  return planned;
++}
++
++function freedraw(id: string, points: Point[], version: number) {
++  const [ox, oy] = points[0];
++  return {
++    id,
++    type: "freedraw",
++    x: ox,
++    y: oy,
++    points: points.map(([x, y]) => [x - ox, y - oy]),
++    pressures: [],
++    simulatePressure: true,
++    strokeColor: "#1e1e1e",
++    strokeWidth: 2,
++    opacity: 100,
++    isDeleted: false,
++    version,
++  };
++}
++
++const DEFAULTS = {
++  origin: [40, 70] as Point,
++  glyphSize: 88,
++  advance: 96,
++  startedAt: Date.UTC(2026, 0, 1),
++  seed: 1,
++  speed: 320,
++  tremor: 0.35,
++};
++
++/**
++ * Draw `glyphs` like a student would and return the stored form of the
++ * drawing (encodeStrokes output), plus the stroke log and final elements.
++ */
++export function synthesizeHandwriting(glyphs: GlyphPaths[], options: HandwritingOptions = {}) {
++  const opts = { ...DEFAULTS, ...options };
++  const rand = prng(opts.seed);
++  const log = createStrokeLog(opts.startedAt);
++  const done: ReturnType<typeof freedraw>[] = [];
++  let now = opts.startedAt + 400 + Math.round(rand() * 300);
++  let previousGlyph = 0;
++
++  for (const stroke of planStrokes(glyphs, opts)) {
++    if (stroke.glyph !== previousGlyph) now += 350 + Math.round(rand() * 300);
++    previousGlyph = stroke.glyph;
++
++    // Hand speed varies a little per stroke; samples arrive once per frame.
++    // Even a tiny tick (a dakuten) takes a hand at least ~6 frames.
++    const length = stroke.points.reduce(
++      (sum, p, k) => (k ? sum + Math.hypot(p[0] - stroke.points[k - 1][0], p[1] - stroke.points[k - 1][1]) : 0),
++      0,
++    );
++    const step = Math.min((opts.speed * (0.8 + rand() * 0.4) * FRAME_MS) / 1000, length / 6);
++    const path = resample(stroke.points, step).map(
++      ([x, y]): Point => [x + gaussian(rand) * opts.tremor, y + gaussian(rand) * opts.tremor],
++    );
++    for (let k = 1; k <= path.length; k++) {
++      const element = freedraw(stroke.id, path.slice(0, k), k);
++      updateStrokeLog(log, [...done, element], now);
++      now += FRAME_MS + Math.round(rand() * 4);
++    }
++    done.push(freedraw(stroke.id, path, path.length));
++    now += 220 + Math.round(rand() * 280); // pen up, move to the next stroke
++  }
++
++  return { strokes: encodeStrokes(log), log, elements: done, endedAt: now };
++}
++
++/** The correct drawing with no tremor, as a stroke-order reference. */
++export function referenceSummary(glyphs: GlyphPaths[], options: HandwritingOptions = {}) {
++  const opts = { ...DEFAULTS, ...options, order: undefined, reversed: undefined };
++  const elements = planStrokes(glyphs, opts).map((s) => freedraw(s.id, s.points, 1));
++  return summarizeScene(elements);
++}
+diff --git a/amplify/seed/seed.ts b/amplify/seed/seed.ts
+index 62c0fe9..394f776 100644
+--- a/amplify/seed/seed.ts
++++ b/amplify/seed/seed.ts
+@@ -97,6 +97,14 @@ import {
+   type ThothNlpExerciseFixture,
+ } from "../../scripts/thoth/nlpExtractionFixture";
+ import { buildCallResponseScript } from "../../src/utils/callResponse/buildCallResponseScript";
++import {
++  biologyAIScenario,
++  japaneseVocabScenario,
++  seedGradeResponses,
++  VOCAB_BLOCK_KEY,
++  AI_BLOCK_KEY,
++  type SeedResponsesContext,
++} from "./studentResponses";
+ 
+ const seedDir = dirname(fileURLToPath(import.meta.url));
+ const mocksDir = resolve(seedDir, "../../test/mocks");
+@@ -806,6 +814,16 @@ const japaneseUnitContent = {
+         answer: "Hello (daytime)",
+         choices: ["Hello (daytime)", "Good morning", "Good evening", "Goodbye"],
+       },
++      // Word recall: the definition is shown and the student types, says or
++      // writes the word. Seeded answers for it are GradeResponse items.
++      {
++        type: "answer",
++        version: 1,
++        wordIDs: [words[0].id, words[1].id, words[2].id],
++        requestDefinition: false,
++        allowedInput: ["text", "audio", "writing"],
++        promptMethod: ["text"],
++      },
+     ],
+   },
+ };
+@@ -1439,6 +1457,63 @@ const sampleGradeData = {
+   },
+ };
+ 
++// Student answers as GradeResponse items: typed text, real recordings
++// (test/mocks/student-responses) and handwriting synthesized from KanjiVG
++// stroke paths. See ./studentResponses.ts. Each student's items and
++// recordings are written while signed in as that student (owner auth and the
++// private/{identityId}/ storage path both require it).
++const responseAssetsDir = resolve(mocksDir, "student-responses");
++const arigatouGlyphs = JSON.parse(
++  await readFile(resolve(responseAssetsDir, "kanjivg-arigatou.json"), "utf8"),
++).glyphs;
++const vocabWords = words.slice(0, 3).map((w) => ({
++  id: w.id,
++  phrase: w.phrase ?? "",
++  definition: w.definition ?? "",
++}));
++const answeredDaysAgo = (days: number) =>
++  Date.now() - days * 24 * 60 * 60 * 1000;
++const responseStarts = {
++  student1Japanese: answeredDaysAgo(3),
++  student1Biology: answeredDaysAgo(2),
++  student2Japanese: answeredDaysAgo(6),
++  student4Japanese: answeredDaysAgo(1),
++};
++const student1Vocab = japaneseVocabScenario(
++  "strong",
++  vocabWords,
++  arigatouGlyphs,
++  responseStarts.student1Japanese,
++);
++const student2Vocab = japaneseVocabScenario(
++  "struggling",
++  vocabWords,
++  arigatouGlyphs,
++  responseStarts.student2Japanese,
++);
++const student4Vocab = japaneseVocabScenario(
++  "silent",
++  vocabWords,
++  arigatouGlyphs,
++  responseStarts.student4Japanese,
++);
++const student1Biology = biologyAIScenario(
++  [questions[1], questions[2]].map((q) => ({ id: q.id, prompt: q.prompt ?? "" })),
++  responseStarts.student1Biology,
++);
++const responsesContext = async (): Promise<SeedResponsesContext> => {
++  const { identityId } = await fetchAuthSession();
++  if (!identityId) throw new Error("Signed-in student has no identity ID");
++  return { client, uploadData, identityId, assetsDir: responseAssetsDir };
++};
++const gradeRef = (g: { id: string; unitID: string; sectionID?: string | null; instructorGroup?: string | null }) => ({
++  id: g.id,
++  unitID: g.unitID,
++  sectionID: g.sectionID ?? null,
++  instructorGroup: g.instructorGroup ?? null,
++});
++let seededResponseCount = 0;
++
+ // Grades require owner auth — must sign in as each student to create their own grades
+ await signOut();
+ 
+@@ -1451,6 +1526,9 @@ await signInUser({
+ });
+ const student1Session = await fetchAuthSession();
+ console.log(`  ✓ Signed in as student1 (sub: ${student1Session.userSub})`);
++// Grades record the owner's identity ID: instructors' signed URLs for
++// recordings are only issued under private/{identityId}/.
++const student1Context = await responsesContext();
+ 
+ const student1Grades = await Promise.all([
+   // Student 1 - Japanese unit 0 (completed, 100%)
+@@ -1461,9 +1539,13 @@ const student1Grades = await Promise.all([
+     accuracy: 100,
+     complete: true,
+     engagedTimeMs: 240_000, // 4 min
+-    data: JSON.stringify(sampleGradeData),
++    data: JSON.stringify({
++      ...sampleGradeData,
++      [VOCAB_BLOCK_KEY]: student1Vocab.blockData,
++    }),
+     instructorGroup: "section-jpn101-instructors",
+     instructor: "instructor1@example.com",
++    identityId: student1Context.identityId,
+   }),
+   // Student 1 - Biology unit 1 (completed, 75%)
+   client.models.Grade.create({
+@@ -1483,8 +1565,37 @@ const student1Grades = await Promise.all([
+     }),
+     instructorGroup: "section-bio101-instructors",
+     instructor: "instructor1@example.com",
++    identityId: student1Context.identityId,
++  }),
++  // Student 1 - AI Biology exercise (completed, typed and spoken answers)
++  client.models.Grade.create({
++    unitID: units[3].id,
++    sectionID: sections[1].id,
++    percentComplete: 100,
++    accuracy: 94,
++    complete: true,
++    engagedTimeMs: 420_000, // 7 min, including a recording that had to be redone
++    data: JSON.stringify({ [AI_BLOCK_KEY]: student1Biology.blockData }),
++    instructorGroup: "section-bio101-instructors",
++    instructor: "instructor1@example.com",
++    identityId: student1Context.identityId,
+   }),
+ ]);
++{
++  const [japanese, , biology] = unwrap(student1Grades, "Grade");
++  seededResponseCount += await seedGradeResponses(
++    student1Context,
++    gradeRef(japanese),
++    student1Vocab,
++    responseStarts.student1Japanese,
++  );
++  seededResponseCount += await seedGradeResponses(
++    student1Context,
++    gradeRef(biology),
++    student1Biology,
++    responseStarts.student1Biology,
++  );
++}
+ 
+ await signOut();
+ 
+@@ -1495,6 +1606,7 @@ await signInUser({
+   password: passwordFor(TEST_USERS.student2.username),
+   signInFlow: "Password",
+ });
++const student2Context = await responsesContext();
+ 
+ const student2Grades = await Promise.all([
+   // Student 2 - Japanese unit 0 — THREE attempts (demonstrates the
+@@ -1516,9 +1628,11 @@ const student2Grades = await Promise.all([
+         userAnswer: "Hi",
+         feedback: "First attempt — review basic greetings.",
+       },
++      [VOCAB_BLOCK_KEY]: student2Vocab.blockData,
+     }),
+     instructorGroup: "section-jpn101-instructors",
+     instructor: "instructor1@example.com",
++    identityId: student2Context.identityId,
+   }),
+   client.models.Grade.create({
+     unitID: units[0].id,
+@@ -1538,6 +1652,7 @@ const student2Grades = await Promise.all([
+     }),
+     instructorGroup: "section-jpn101-instructors",
+     instructor: "instructor1@example.com",
++    identityId: student2Context.identityId,
+   }),
+   client.models.Grade.create({
+     unitID: units[0].id,
+@@ -1557,8 +1672,17 @@ const student2Grades = await Promise.all([
+     }),
+     instructorGroup: "section-jpn101-instructors",
+     instructor: "instructor1@example.com",
++    identityId: student2Context.identityId,
+   }),
+ ]);
++// First attempt: a misspelling, a drawing in the wrong stroke order, and a
++// low-confidence spoken answer (see japaneseVocabScenario "struggling").
++seededResponseCount += await seedGradeResponses(
++  student2Context,
++  gradeRef(unwrap(student2Grades, "Grade")[0]),
++  student2Vocab,
++  responseStarts.student2Japanese,
++);
+ 
+ await signOut();
+ 
+@@ -1569,6 +1693,7 @@ await signInUser({
+   password: passwordFor(TEST_USERS.student3.username),
+   signInFlow: "Password",
+ });
++const student3IdentityId = (await responsesContext()).identityId;
+ 
+ const student3Grades = await Promise.all([
+   // Student 3 - Japanese unit 0 (completed, 92%)
+@@ -1589,6 +1714,7 @@ const student3Grades = await Promise.all([
+     }),
+     instructorGroup: "section-jpn101-instructors",
+     instructor: "instructor1@example.com",
++    identityId: student3IdentityId,
+   }),
+   // Student 3 - Biology unit 1 (completed, 88%)
+   client.models.Grade.create({
+@@ -1608,6 +1734,7 @@ const student3Grades = await Promise.all([
+     }),
+     instructorGroup: "section-bio101-instructors",
+     instructor: "instructor1@example.com",
++    identityId: student3IdentityId,
+   }),
+ ]);
+ 
+@@ -1620,6 +1747,7 @@ await signInUser({
+   password: passwordFor(TEST_USERS.student4.username),
+   signInFlow: "Password",
+ });
++const student4Context = await responsesContext();
+ 
+ const student4Grades = await Promise.all([
+   // Student 4 - Japanese unit 0 (completed, 52% — at-risk)
+@@ -1638,11 +1766,20 @@ const student4Grades = await Promise.all([
+         feedback:
+           "Review basic greetings and pronunciation. Consider extra practice.",
+       },
++      [VOCAB_BLOCK_KEY]: student4Vocab.blockData,
+     }),
+     instructorGroup: "section-jpn101-instructors",
+     instructor: "instructor1@example.com",
++    identityId: student4Context.identityId,
+   }),
+ ]);
++// A misspelling and a recording with no speech in it (empty transcript).
++seededResponseCount += await seedGradeResponses(
++  student4Context,
++  gradeRef(unwrap(student4Grades, "Grade")[0]),
++  student4Vocab,
++  responseStarts.student4Japanese,
++);
+ 
+ await signOut();
+ 
+@@ -1662,6 +1799,9 @@ const gradesResponse = [
+ ];
+ const grades = unwrap(gradesResponse, "Grade");
+ console.log(`✅ Created ${grades.length} grade submissions`);
++console.log(
++  `✅ Seeded ${seededResponseCount} student answers (GradeResponse) with recordings and handwriting`,
++);
+ 
+ // ========================================================================
+ // ========================================================================
+diff --git a/amplify/seed/studentResponses.ts b/amplify/seed/studentResponses.ts
+new file mode 100644
+index 0000000..7f84560
+--- /dev/null
++++ b/amplify/seed/studentResponses.ts
+@@ -0,0 +1,331 @@
++/**
++ * Seeded student answers: GradeResponse items plus the grade block data that
++ * goes with them, built the same way the app builds them.
++ *
++ * Each scenario is a list of steps a student took (typed an answer, recorded
++ * one, drew one, retried after a failure). replayAnswerSteps() turns the steps
++ * into response records with buildResponse/addResponse, exactly as the answer
++ * components do, and seedGradeResponses() uploads the recordings to the
++ * student's private user-submissions folder and writes one GradeResponse per
++ * question with toGradeResponseInput. Grader results use the shapes the real
++ * graders return (gradeVocabularyWord, transcribeAudio, verifySketchImage,
++ * /api/grade-ai), so needsReview comes out the way it would in production.
++ *
++ * Assets live in test/mocks/student-responses (see its README):
++ *  - recordings encoded like the app records speech (16 kbps Opus WebM, or
++ *    24 kbps AAC MP4 for Safari), from scripts/seed/generate-response-audio.mjs
++ *  - KanjiVG stroke paths for ありがとう, drawn by ./handwriting.ts
++ */
++
++import { readFile } from "node:fs/promises";
++import { resolve } from "node:path";
++import {
++  addResponse,
++  buildResponse,
++  INPUT_METHOD,
++  type ResponseRecord,
++} from "../../src/utils/studentResponses";
++import {
++  gradeResponseId,
++  toGradeResponseInput,
++  type GradeLike,
++} from "../../src/utils/gradeResponses";
++import { synthesizeHandwriting, type GlyphPaths } from "./handwriting";
++
++/** Block keys used in the seeded grades' data and GradeResponse items. */
++export const VOCAB_BLOCK_KEY = "vocab-recall-1";
++export const AI_BLOCK_KEY = "custom-ai-1";
++
++/**
++ * What test/mocks/student-responses/biology-chloroplast-answer.webm says.
++ * It is a re-encode of test/mocks/biology-spoken-answer.wav; keep in sync
++ * with ANSWER in scripts/demos/generate-spoken-answer.mjs.
++ */
++export const BIOLOGY_SPOKEN_ANSWER =
++  "Chloroplasts are the organelles in plant cells where photosynthesis takes place. " +
++  "They contain chlorophyll, a green pigment that absorbs light energy from the sun. " +
++  "That energy is used to convert carbon dioxide and water into glucose, " +
++  "releasing oxygen as a by-product.";
++
++const CONTENT_TYPES: Record<string, string> = {
++  webm: "audio/webm",
++  m4a: "audio/mp4",
++};
++
++export interface SeedWord {
++  id: string;
++  phrase: string;
++  definition: string;
++}
++
++export interface SeedQuestion {
++  id: string;
++  prompt: string;
++}
++
++type ResponseInput = Omit<Parameters<typeof buildResponse>[0], "now" | "audioPath">;
++
++/** One thing the student did, in order. */
++export interface AnswerStep {
++  questionKey: string;
++  /** Minutes after the student started the unit */
++  atMinute: number;
++  /**
++   * A recording saved before this step (AudioWaveformPlayer uploads it, then
++   * the component records the path). `nodeKey` is the folder the app uses.
++   */
++  audio?: { asset: string; nodeKey: string };
++  /** Adds to the current attempt (the transcript after the recording) */
++  sameAttempt?: boolean;
++  record: ResponseInput;
++}
++
++export interface Scenario {
++  blockKey: string;
++  steps: AnswerStep[];
++  /** What the component saves in grade.data[blockKey] for these answers */
++  blockData: Record<string, unknown>;
++}
++
++/** The S3 key uploadStudentSubmission would use for this recording. */
++export function submissionPath(
++  identityId: string,
++  gradeId: string,
++  nodeKey: string,
++  at: number,
++  asset: string,
++) {
++  const ext = asset.split(".").pop();
++  return `private/${identityId}/user-submissions/${gradeId}/${nodeKey}/${gradeId}_${nodeKey}_${at}.${ext}`;
++}
++
++/**
++ * Turn steps into one response record per question, the way the answer
++ * components do: each step is a buildResponse record added with addResponse.
++ * `audioPaths[i]` is the uploaded key for step i's recording.
++ */
++export function replayAnswerSteps(
++  steps: AnswerStep[],
++  { startedAt, audioPaths = {} }: { startedAt: number; audioPaths?: Record<number, string> },
++): Record<string, ResponseRecord> {
++  let responses: Record<string, ResponseRecord> = {};
++  steps.forEach((step, i) => {
++    const record = buildResponse({
++      ...step.record,
++      ...(audioPaths[i] ? { audioPath: audioPaths[i] } : {}),
++      now: startedAt + step.atMinute * 60_000,
++    });
++    responses = addResponse(responses, step.questionKey, record, {
++      sameAttempt: step.sameAttempt,
++    });
++  });
++  return responses;
++}
++
++// ---------------------------------------------------------------------------
++// Scenarios
++// ---------------------------------------------------------------------------
++
++/**
++ * Word recall for the Japanese unit's vocabulary block: the definition is
++ * shown and the student gives the word (typed, spoken or handwritten).
++ * Question keys are the word's index, as AnswerComponent keys them.
++ *
++ *  - "strong": all three right; ありがとう drawn in the correct stroke order.
++ *  - "struggling": こんにちわ (a near-miss spelling), ありがとう drawn with あ's
++ *    first two strokes swapped and と's second stroke backwards (the image
++ *    grader still accepts it), and the casual さよなら, which the grader
++ *    rejects with a middling score (flagged for review).
++ *  - "silent": two typed answers (one misspelled) and a recording with no
++ *    speech in it (empty transcript, flagged for review).
++ */
++export function japaneseVocabScenario(
++  kind: "strong" | "struggling" | "silent",
++  words: SeedWord[],
++  glyphs: GlyphPaths[],
++  startedAt: number,
++): Scenario {
++  const [hello, thanks, goodbye] = words;
++  const audioKey = (word: SeedWord) => `${VOCAB_BLOCK_KEY}-${word.id}`;
++  const vocab = (studentWord: string, word: SeedWord) =>
++    studentWord === word.phrase
++      ? { answer: true, verdict: "correct", score: 100, reason: `Correct: ${word.phrase}.` }
++      : null;
++  const steps: AnswerStep[] = [];
++  const results: Record<string, any> = {};
++
++  if (kind === "strong") {
++    results["0"] = vocab(hello.phrase, hello);
++    steps.push({ questionKey: "0", atMinute: 1, record: { inputMethod: INPUT_METHOD.text, prompt: hello.definition, text: hello.phrase, result: results["0"] } });
++
++    const drawing = synthesizeHandwriting(glyphs, { seed: 11, startedAt: startedAt + 2 * 60_000 });
++    results["1"] = { answer: true, reason: "The drawing clearly shows ありがとう.", accuracy: 94 };
++    steps.push({ questionKey: "1", atMinute: 3, record: { inputMethod: INPUT_METHOD.drawing, prompt: thanks.definition, strokes: drawing.strokes, result: results["1"] } });
++
++    results["2"] = { answer: true, reason: "That matches さようなら.", transcript: "さようなら", score: 96 };
++    steps.push(
++      { questionKey: "2", atMinute: 4, audio: { asset: "sayonara-chrome.webm", nodeKey: audioKey(goodbye) }, record: { inputMethod: INPUT_METHOD.audio, prompt: goodbye.definition } },
++      { questionKey: "2", atMinute: 4, sameAttempt: true, record: { inputMethod: INPUT_METHOD.audio, prompt: goodbye.definition, transcript: "さようなら", result: results["2"] } },
++    );
++  }
++
++  if (kind === "struggling") {
++    results["0"] = {
++      answer: false,
++      verdict: "misspelled",
++      score: 0,
++      reason: "Close: it is spelled こんにちは. The last character is は, read as \"wa\" here.",
++    };
++    steps.push({ questionKey: "0", atMinute: 2, record: { inputMethod: INPUT_METHOD.text, prompt: hello.definition, text: "こんにちわ", result: results["0"] } });
++
++    const drawing = synthesizeHandwriting(glyphs, {
++      seed: 23,
++      startedAt: startedAt + 3 * 60_000,
++      order: { 0: [1, 0, 2] }, // あ: vertical stroke before the horizontal one
++      reversed: ["3:1"], // と: the long curve drawn from the bottom up
++      speed: 260,
++      tremor: 0.6,
++    });
++    results["1"] = { answer: true, reason: "Readable ありがとう.", accuracy: 81 };
++    steps.push({ questionKey: "1", atMinute: 5, record: { inputMethod: INPUT_METHOD.drawing, prompt: thanks.definition, strokes: drawing.strokes, result: results["1"] } });
++
++    results["2"] = {
++      answer: false,
++      reason: "さよなら is the casual form; the word on this card is さようなら.",
++      transcript: "さよなら",
++      score: 60,
++    };
++    steps.push(
++      { questionKey: "2", atMinute: 7, audio: { asset: "sayonara-casual-safari.m4a", nodeKey: audioKey(goodbye) }, record: { inputMethod: INPUT_METHOD.audio, prompt: goodbye.definition } },
++      { questionKey: "2", atMinute: 7, sameAttempt: true, record: { inputMethod: INPUT_METHOD.audio, prompt: goodbye.definition, transcript: "さよなら", result: results["2"] } },
++    );
++  }
++
++  if (kind === "silent") {
++    results["0"] = vocab(hello.phrase, hello);
++    steps.push({ questionKey: "0", atMinute: 3, record: { inputMethod: INPUT_METHOD.text, prompt: hello.definition, text: hello.phrase, result: results["0"] } });
++
++    results["1"] = {
++      answer: false,
++      verdict: "misspelled",
++      score: 0,
++      reason: "Close: it is spelled ありがとう, with う at the end.",
++    };
++    steps.push({ questionKey: "1", atMinute: 6, record: { inputMethod: INPUT_METHOD.text, prompt: thanks.definition, text: "ありがと", result: results["1"] } });
++
++    results["2"] = { answer: false, reason: "We couldn't hear an answer in the recording.", transcript: "", score: 0 };
++    steps.push(
++      { questionKey: "2", atMinute: 9, audio: { asset: "quiet-room.webm", nodeKey: audioKey(goodbye) }, record: { inputMethod: INPUT_METHOD.audio, prompt: goodbye.definition } },
++      { questionKey: "2", atMinute: 9, sameAttempt: true, record: { inputMethod: INPUT_METHOD.audio, prompt: goodbye.definition, transcript: "", result: results["2"] } },
++    );
++  }
++
++  const correctCount = Object.values(results).filter((r) => r?.answer === true).length;
++  return {
++    blockKey: VOCAB_BLOCK_KEY,
++    steps,
++    // AnswerComponent's block data
++    blockData: {
++      complete: true,
++      accuracy: Math.floor((correctCount / words.length) * 100),
++      totalWords: words.length,
++      correctCount,
++      answeredCount: words.length,
++      feedback: results,
++    },
++  };
++}
++
++/**
++ * The AI biology exercise (custom-ai, text and audio). The typed answer is
++ * graded straight away; the first recording fails to transcribe (a timeout),
++ * so the student records again and that attempt is graded. The failed one
++ * stays in the item's history.
++ */
++export function biologyAIScenario(
++  [mainProduct, organelle]: SeedQuestion[],
++  startedAt: number,
++): Scenario {
++  const audioKey = `custom-ai-${organelle.id}`;
++  const typed = { correct: true, score: 92, feedback: "Correct: glucose, with oxygen released as a by-product." };
++  const spoken = { correct: true, score: 95, feedback: "Correct: chloroplasts, with a clear account of what happens inside them." };
++  const steps: AnswerStep[] = [
++    { questionKey: mainProduct.id, atMinute: 2, record: { inputMethod: INPUT_METHOD.text, prompt: mainProduct.prompt, text: "Glucose and oxygen", result: typed } },
++    { questionKey: organelle.id, atMinute: 4, audio: { asset: "biology-first-try.webm", nodeKey: audioKey }, record: { inputMethod: INPUT_METHOD.audio, prompt: organelle.prompt } },
++    { questionKey: organelle.id, atMinute: 4, sameAttempt: true, record: { inputMethod: INPUT_METHOD.audio, prompt: organelle.prompt, result: { error: "Transcription failed: the request timed out" } } },
++    { questionKey: organelle.id, atMinute: 6, audio: { asset: "biology-chloroplast-answer.webm", nodeKey: audioKey }, record: { inputMethod: INPUT_METHOD.audio, prompt: organelle.prompt } },
++    { questionKey: organelle.id, atMinute: 6, sameAttempt: true, record: { inputMethod: INPUT_METHOD.audio, prompt: organelle.prompt, transcript: BIOLOGY_SPOKEN_ANSWER, result: spoken } },
++  ];
++  const avg = (typed.score + spoken.score) / 2;
++  return {
++    blockKey: AI_BLOCK_KEY,
++    steps,
++    // CustomAIComponent's block data
++    blockData: {
++      complete: true,
++      userResponse: "Glucose and oxygen",
++      feedback: typed.feedback,
++      accuracy: avg / 100,
++      score: avg,
++      results: {
++        [mainProduct.id]: { answer: true, score: typed.score, reason: typed.feedback },
++        [organelle.id]: { answer: true, score: spoken.score, reason: spoken.feedback },
++      },
++    },
++  };
++}
++
++// ---------------------------------------------------------------------------
++// Writing
++// ---------------------------------------------------------------------------
++
++export interface SeedResponsesContext {
++  /** Amplify data client, signed in as the student who owns the grade */
++  client: any;
++  /** aws-amplify/storage uploadData */
++  uploadData: (input: { path: string; data: any; options?: { contentType?: string } }) => { result: Promise<unknown> };
++  /** The student's Cognito identity ID (private/{identityId}/...) */
++  identityId: string;
++  /** Folder holding the recordings (test/mocks/student-responses) */
++  assetsDir: string;
++}
++
++/**
++ * Upload a scenario's recordings and write its GradeResponse items.
++ * Must run while signed in as the grade's owner. Returns the items written.
++ */
++export async function seedGradeResponses(
++  ctx: SeedResponsesContext,
++  grade: GradeLike,
++  scenario: Scenario,
++  startedAt: number,
++): Promise<number> {
++  const audioPaths: Record<number, string> = {};
++  for (const [i, step] of scenario.steps.entries()) {
++    if (!step.audio) continue;
++    const at = startedAt + step.atMinute * 60_000;
++    const path = submissionPath(ctx.identityId, grade.id, step.audio.nodeKey, at, step.audio.asset);
++    const data = await readFile(resolve(ctx.assetsDir, step.audio.asset));
++    const ext = step.audio.asset.split(".").pop() || "";
++    await ctx.uploadData({
++      path,
++      data,
++      options: { contentType: CONTENT_TYPES[ext] ?? "application/octet-stream" },
++    }).result;
++    audioPaths[i] = path;
++  }
++
++  const records = replayAnswerSteps(scenario.steps, { startedAt, audioPaths });
++  let written = 0;
++  for (const [questionKey, record] of Object.entries(records)) {
++    const { errors } = await ctx.client.models.GradeResponse.create({
++      id: gradeResponseId(grade.id, scenario.blockKey, questionKey),
++      ...toGradeResponseInput(record, { grade, blockKey: scenario.blockKey, questionKey }),
++    });
++    if (errors?.length) {
++      throw new Error(`GradeResponse ${questionKey}: ${errors[0]?.message ?? "create failed"}`);
++    }
++    written++;
++  }
++  return written;
++}
+diff --git a/scripts/seed/generate-response-audio.mjs b/scripts/seed/generate-response-audio.mjs
+new file mode 100644
+index 0000000..bb288ab
+--- /dev/null
++++ b/scripts/seed/generate-response-audio.mjs
+@@ -0,0 +1,101 @@
++#!/usr/bin/env node
++/**
++ * Generates the student answer recordings the seed uploads
++ * (test/mocks/student-responses/*.webm|*.m4a).
++ *
++ * Each clip is encoded the way the app records a spoken answer (see
++ * speechRecorderOptions in src/utils/audioRecordingFormat.ts): mono Opus at
++ * 16 kbps in WebM (Chrome, Firefox) or mono AAC at 24 kbps in MP4 (Safari).
++ *
++ * Speech comes from espeak-ng by default, so the clips can be regenerated
++ * offline. Pass --tts openai for natural voices (gpt-4o-mini-tts; needs
++ * OPENAI_API_KEY). The biology answer reuses test/mocks/biology-spoken-answer.wav
++ * (see scripts/demos/generate-spoken-answer.mjs), whose wording is known.
++ *
++ * Requires ffmpeg (with libopus) and, for the default engine, espeak-ng.
++ *
++ *   node scripts/seed/generate-response-audio.mjs [--tts espeak|openai] [--force]
++ */
++import { execFileSync } from "node:child_process";
++import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { dirname, join, resolve } from "node:path";
++import { fileURLToPath } from "node:url";
++
++const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
++const outDir = resolve(root, "test/mocks/student-responses");
++
++/** Every clip, what it says (the seeded transcript), and its format. */
++export const CLIPS = [
++  { file: "sayonara-chrome.webm", lang: "ja", text: "さようなら", format: "webm" },
++  { file: "sayonara-casual-safari.m4a", lang: "ja", text: "さよなら", format: "m4a" },
++  { file: "biology-first-try.webm", lang: "en", text: "Um, it happens in the...", format: "webm" },
++  { file: "biology-chloroplast-answer.webm", source: "test/mocks/biology-spoken-answer.wav", format: "webm" },
++  { file: "quiet-room.webm", noise: 1.6, format: "webm" },
++];
++
++const ENCODE = {
++  webm: ["-ac", "1", "-ar", "48000", "-c:a", "libopus", "-b:a", "16k", "-application", "voip"],
++  m4a: ["-ac", "1", "-ar", "24000", "-c:a", "aac", "-b:a", "24k", "-movflags", "+faststart"],
++};
++
++function readEnvKey(name) {
++  if (process.env[name]) return process.env[name];
++  const path = resolve(root, ".env.local");
++  if (!existsSync(path)) return undefined;
++  const line = readFileSync(path, "utf8").split("\n").find((l) => l.startsWith(`${name}=`));
++  return line?.slice(name.length + 1).trim();
++}
++
++async function speak(clip, engine, wavPath) {
++  if (engine === "openai") {
++    const apiKey = readEnvKey("OPENAI_API_KEY");
++    if (!apiKey) throw new Error("OPENAI_API_KEY is not set");
++    const response = await fetch("https://api.openai.com/v1/audio/speech", {
++      method: "POST",
++      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
++      body: JSON.stringify({ model: "gpt-4o-mini-tts", voice: "nova", input: clip.text, response_format: "wav" }),
++    });
++    if (!response.ok) throw new Error(`TTS failed: ${response.status} ${await response.text()}`);
++    writeFileSync(wavPath, Buffer.from(await response.arrayBuffer()));
++    return;
++  }
++  const voice = clip.lang === "ja" ? "ja+f3" : "en-us+f3";
++  execFileSync("espeak-ng", ["-v", voice, "-s", "135", "-w", wavPath, clip.text]);
++}
++
++async function main() {
++  const args = process.argv.slice(2);
++  const force = args.includes("--force");
++  const engine = args.includes("--tts") ? args[args.indexOf("--tts") + 1] : "espeak";
++  const work = mkdtempSync(join(tmpdir(), "hs-audio-"));
++
++  for (const clip of CLIPS) {
++    const out = join(outDir, clip.file);
++    if (existsSync(out) && !force) {
++      console.log(`skip ${clip.file} (exists; --force to regenerate)`);
++      continue;
++    }
++    let input;
++    if (clip.source) {
++      input = ["-i", resolve(root, clip.source)];
++    } else if (clip.noise) {
++      // A recording where the student said nothing: quiet room tone.
++      input = ["-f", "lavfi", "-i", `anoisesrc=color=pink:amplitude=0.004:duration=${clip.noise}:seed=7`];
++    } else {
++      const wav = join(work, `${clip.file}.wav`);
++      await speak(clip, engine, wav);
++      // A short lead-in and tail, like a real recording.
++      input = ["-i", wav, "-af", "adelay=250|250,apad=pad_dur=0.3"];
++    }
++    execFileSync("ffmpeg", ["-loglevel", "error", "-y", ...input, ...ENCODE[clip.format], out]);
++    console.log(`wrote ${clip.file}`);
++  }
++}
++
++if (process.argv[1] === fileURLToPath(import.meta.url)) {
++  main().catch((error) => {
++    console.error(error);
++    process.exit(1);
++  });
++}
+diff --git a/test/mocks/student-responses/README.md b/test/mocks/student-responses/README.md
+new file mode 100644
+index 0000000..6b1275b
+--- /dev/null
++++ b/test/mocks/student-responses/README.md
+@@ -0,0 +1,47 @@
++# Seeded student answers
++
++Assets the sandbox seed uses to create `GradeResponse` items (see
++`amplify/seed/studentResponses.ts`). Recordings are uploaded to each student's
++private `user-submissions` folder; the drawing is stored as strokes on the item.
++
++## Recordings
++
++Encoded the way the app records a spoken answer (`speechRecorderOptions` in
++`src/utils/audioRecordingFormat.ts`): mono Opus at 16 kbps in WebM, as Chrome
++and Firefox record, or mono AAC at 24 kbps in MP4, as Safari records.
++
++| File | Says (seeded transcript) | Format | Used for |
++| --- | --- | --- | --- |
++| `sayonara-chrome.webm` | さようなら | Opus 16 kbps | student1, correct spoken answer |
++| `sayonara-casual-safari.m4a` | さよなら | AAC 24 kbps | student2, casual form, flagged for review |
++| `quiet-room.webm` | (nothing; room tone) | Opus 16 kbps | student4, empty transcript, flagged for review |
++| `biology-first-try.webm` | "Um, it happens in the..." | Opus 16 kbps | student1, first attempt whose transcription timed out |
++| `biology-chloroplast-answer.webm` | the chloroplast answer in `scripts/demos/generate-spoken-answer.mjs` | Opus 16 kbps | student1, second attempt, graded |
++
++The Japanese and "first try" clips are synthesized speech (espeak-ng). The
++chloroplast answer is a re-encode of `test/mocks/biology-spoken-answer.wav`
++(OpenAI TTS). Regenerate with:
++
++```bash
++node scripts/seed/generate-response-audio.mjs --force            # espeak-ng + ffmpeg
++node scripts/seed/generate-response-audio.mjs --force --tts openai  # natural voices; needs OPENAI_API_KEY
++```
++
++If you change what a clip says, change its transcript in
++`amplify/seed/studentResponses.ts` too.
++
++## Handwriting
++
++`kanjivg-arigatou.json` holds the stroke paths, in stroke order, for the
++hiragana in ありがとう. `amplify/seed/handwriting.ts` draws them like a student
++would (pointer samples every ~16 ms, a little tremor, pauses between strokes)
++through the app's own `updateStrokeLog`, so the seeded strokes are the same data
++a real submission stores. student1 draws it in the correct order; student2 draws
++あ's first two strokes the other way round and と's long stroke backwards, which
++`compareStrokeOrder` reports.
++
++Stroke data from [KanjiVG](https://kanjivg.tagaini.net), copyright (C) Ulrich
++Apel, used under the
++[Creative Commons Attribution-Share Alike 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
++licence. The paths are copied unchanged; `kanjivg-arigatou.json` is shared under
++the same licence.
+diff --git a/test/mocks/student-responses/biology-chloroplast-answer.webm b/test/mocks/student-responses/biology-chloroplast-answer.webm
+new file mode 100644
+index 0000000000000000000000000000000000000000..8a08db4947fc3ed0876e9c842f24e1fb3ec0be14
+GIT binary patch
+literal 38842
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/test/mocks/student-responses/biology-first-try.webm b/test/mocks/student-responses/biology-first-try.webm
+new file mode 100644
+index 0000000000000000000000000000000000000000..b7c0c64fca1adbc7fc0934c5046c0a99628bf228
+GIT binary patch
+literal 5936
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/test/mocks/student-responses/kanjivg-arigatou.json b/test/mocks/student-responses/kanjivg-arigatou.json
+new file mode 100644
+index 0000000..fbd5379
+--- /dev/null
++++ b/test/mocks/student-responses/kanjivg-arigatou.json
+@@ -0,0 +1,62 @@
++{
++  "description": "Stroke paths, in stroke order, for the hiragana in ありがとう. Used by amplify/seed/handwriting.ts to synthesize a student's drawing.",
++  "attribution": "Stroke data from KanjiVG (https://kanjivg.tagaini.net), copyright (C) 2009-2024 Ulrich Apel, used under the Creative Commons Attribution-Share Alike 3.0 licence (https://creativecommons.org/licenses/by-sa/3.0/). Paths are copied unchanged from the KanjiVG repository; only the surrounding JSON is ours, and it is shared under the same licence.",
++  "license": "CC BY-SA 3.0",
++  "viewBox": [
++    0,
++    0,
++    109,
++    109
++  ],
++  "glyphs": [
++    {
++      "char": "あ",
++      "codepoint": "U+3042",
++      "source": "kanji/03042.svg",
++      "strokes": [
++        "M31.01,33c0.88,0.88,2.75,1.82,5.25,1.75c8.62-0.25,20-2.12,29.5-4.25c1.51-0.34,4.62-0.88,6.62-0.5",
++        "M49.76,17.62c0.88,1,1.82,3.26,1.38,5.25c-3.75,16.75-6.25,38.13-5.13,53.63c0.41,5.7,1.88,10.88,3.38,13.62",
++        "M65.63,44.12c0.75,1.12,1.16,4.39,0.5,6.12c-4.62,12.26-11.24,23.76-25.37,35.76c-6.86,5.83-15.88,3.75-16.25-8.38c-0.34-10.87,13.38-23.12,32.38-26.74c12.42-2.37,27,1.38,30.5,12.75c4.05,13.18-3.76,26.37-20.88,30.49"
++      ]
++    },
++    {
++      "char": "り",
++      "codepoint": "U+308A",
++      "source": "kanji/0308a.svg",
++      "strokes": [
++        "M38.75,25.25c1.25,1.5,2.24,4.03,1.62,6.62c-2.88,12.13-6.29,29.65-4.25,42.38c2,12.5,1.75-0.75,5.62-6.25",
++        "M69.37,18.75c2.25,2.12,2.88,4.12,2.88,6.5c0,2.38,0,26.38,0,35.75c0,16.5-5,25.75-12.62,33.12"
++      ]
++    },
++    {
++      "char": "が",
++      "codepoint": "U+304C",
++      "source": "kanji/0304c.svg",
++      "strokes": [
++        "M24.62,38.62c1.88,1.62,4.65,2.33,8.62,1c25.5-8.5,29.5-4.13,29.5,7.62c0,9.38-1.24,17.46-4.25,25.25c-7.62,19.76-10.87,17.39-16.12,10.89",
++        "M48.5,17.5c1,1.38,1.29,4.7,0.5,7.12c-5,15.25-18.02,40.93-19.62,43.88c-3.12,5.75-6.38,11.88-9.38,16.25",
++        "M77.37,31.62c7.5,6.88,13.25,15.75,15,24.88",
++        "M80.5,18.25c2.75,1.75,6,5.38,7.75,8.5",
++        "M86.87,13.38c3.06,1.57,6.68,4.82,8.62,7.62"
++      ]
++    },
++    {
++      "char": "と",
++      "codepoint": "U+3068",
++      "source": "kanji/03068.svg",
++      "strokes": [
++        "M35.5,18.38c1.74,0.74,3.62,2.62,4.12,5.37c0.5,2.75,4.75,25,5.38,28.12",
++        "M78.12,25.5c0.25,1.88,0.04,4.09-2.25,5.75c-6.37,4.63-13.22,8.49-22.75,15.25c-12.88,9.12-21.62,18.38-21.62,27.5c0,10.12,8.5,13.88,26.88,13.88c6.25,0,14.75-0.12,21.62-1.25"
++      ]
++    },
++    {
++      "char": "う",
++      "codepoint": "U+3046",
++      "source": "kanji/03046.svg",
++      "strokes": [
++        "M42,15.5c5.62,2.12,9.62,3,12.88,3c8.27,0,8,1.12-0.38,5.5",
++        "M33,42.38c2.12,1.12,4.12,2.88,8.5,1.38c4.38-1.5,12.75-7.12,18.5-7c5.75,0.12,10.25,5,10.25,18c0,15.49-8.25,30.24-24.37,41.24"
++      ]
++    }
++  ]
++}
+diff --git a/test/mocks/student-responses/quiet-room.webm b/test/mocks/student-responses/quiet-room.webm
+new file mode 100644
+index 0000000000000000000000000000000000000000..21b8a2527da677d54649575dfdd0296b846d8654
+GIT binary patch
+literal 3487
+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
+Y|01Qgr8WRmbK(X-uSKGttpd!y0Uom>=>Px#
+
+literal 0
+HcmV?d00001
+
+diff --git a/test/mocks/student-responses/sayonara-casual-safari.m4a b/test/mocks/student-responses/sayonara-casual-safari.m4a
+new file mode 100644
+index 0000000000000000000000000000000000000000..da52ac97ac4b5fb28478d6ba9b683115c2999b06
+GIT binary patch
+literal 5456
+zcmb7IXIPU-*PaIuP+2-sr6`D?5=umR6BJQFML>~m5RnofASFP8bQMLBCY=>2(slvq
+zBq&8uq)8JsbkIl%Ef7+^E3EtN`o7<v@4jZPIdjfEXYO<6`Skz*ByRWz`<#axN&~<G
+zn5#Pq>E(_>ssg}T=!Hby1^{?^-M)zczkqcf0QLm{0p|DzzihyN1OYJkhxvbj1pt;l
+ze?Mmr0Dzsp$IhLs|04d(&c5((-;VSDcdx7~!XE_ykZ|=x`TxuX?bHL<erjep<Arc{
+z1^`HVA^x*=dprOos#a|~Cy(7kc>4XV2Zapq{@Z545*gr)Fm?7uc)Bt<(3+RK_YD95
+zFUsqeq_T*={1OO1S7w|EW=UKDexA~Q*-#zI-^CLEa0}&+`uj1M99u6RI8*4~Xa2T$
+znFdoT06^Upg<uv8Sg}~F9Do2D7K;@&5ZVbcIp=wIVX@d<0-V+}fE|m)LM+VEQT{t^
+zVuHC>+-c8_G8R>4`%wO<>pRiE)H2l^`Dx=({-}_jF(#OP=5=iUJ)u1SfE)loJ^&yK
+z0FVLzcme=O{OM2oxsL(>JO%)y0ss<z#)AL=_W%HQ0RR{PKpX%d9sqy^06h4~V{(&z
+z^6mq$Gh_Z+$1mChQU2GF|J24h000m}x%nWNMfxE<nJ>ZY3B+LRbi&2WhspjK`FAH=
+z0ucVp_p$YI-C3EC`S(ZTg>d(C_VHn6{9hb%|Le<?EA~e+W$Z^d?;K_(2Irh_-%wXp
+zQc+h@QC0>3aNh89bp?Pg+6&?A|CNOqzpk#Vq^6>zqO1y7lnuBc5owNJrvV2flJQKB
+zr-Hae4zH*stZ|GjIpWrcBnoOWEG%|$+)8?u{zO`t&!edB%5s{fi~S?TnDSu+9#%*Y
+z{XKD-lyul_f;U1UD#%!hGb(*r{!Ov@c~8b8jt&{ojod$6*qqsgFLw;QRTk@!FLHtk
+zky@PPqe1SD>m+IRF3Ph-Ztrw<Bj2}H0ry`W)ji0TrftdnjVoIUQF?Rr_!$;rVZ=RY
+z(>&oJaV3IrNzc5mTm5I*e%QXX#&eD_*{;gVF05xuYI%6p9L877e(WDO@y*MPCaFx(
+zoUG$h=zTLTePOSRk%G2L`TXFsd?DDm-ZzRj&P8{5(>$y_jvnZ0{~eaJnXNb8q~G~c
+z>dZ3avX(S2qn{PDnH<of6Xq6>>231yZiY3v`_}iOqu)Mn96^@kKCUhhIS9pn9ZCL8
+zh!D`%);8LzTXRP(vEd9Up|zZ6uhE<mI`VsF64eKH2c(_TjCk!5q>@rE)F0|?CQ>T(
+zan`iQ4$}0HNjbYX<gRtL=*q&X_e)L02XztDmiD{W<{IG`OF=LtpgSXP>0&k%r+lXC
+zU4NyEUEDZi3s0Ik&_WOYOmn-tow-S&5))7_R+oB)g)#>>x@(eIFP4HfpHrbV5@Yx<
+ztYncLba(Rb#iFS(OFVueT$!~}XS*{dF<D#|X>ZlqXU*?h82kM8A6Zx8Se9C0yQ5Rl
+zc4FV9os#V@DL3$K9MiV5tw}Pm+8W%_a?2ReT)C_E0Ku2VF_C{4^)`I=_&xXu?qjdC
+z+<LCf>v#y~4ess?(}A?$&)xVH>uC+d;i)x7#n?jnuvSYTq1I6!gG+X!9j9lv5TwdJ
+zw))f`Y3#~<a7U%*u%l8`M(x`}i-Z{Gqb(759&Y&vdUwQo`M!8+pJabX$Ufrn6C@Pc
+z?Mr6pI6`!CCP*T9?_=_X;a;)p(=KKZ&Q{*}#O}JXsr2<6Ke4AB`{pPTv6<UBF>EN^
+zCvBg{a?I^V!<Sl>?_nV=_#^Lrm9)Dba1{?p6kj40xln$?EJ@y;U|I2iG1b!^l(Qhp
+zGNFdF=l`LDS7^sK#jjm~h{5mg_J4O0YtUqAI@TzAJw%n`yrG7j^Tu{q#Kzn2@kOR&
+z8(=Y>v=Y@c$!;{-d}?`lSs*WCV$a>!15uo4;-YQ2>E%mNrU<zE!C<au{=16uF6U9o
+z;pmU~=GtZBkUBhttqMgLS}n7{;G~AfTEf>!IX0o2bFi=*ZmLMS*_}VjGQ%!Lf1=bB
+zjJJJs;AUh-WVW`v=Cr)&(<Qq!)*PRMKh({D2m9lR=<79kN``tlf<$(E#f-jGD3wxI
+zNYUXi#=E2N>-EhZZu>eDdoyBR$cMknU@NXFsQOeL++@pTgdW_~XtHiE^eS@dyN898
+z;K^-MhC&p#Z<ueCu<#tAue8R&K@{xTa0W4_f03#$#dk&AS}vzu<ad3?slB7uMy{1&
+ziKVeIy#oDUbcKWB$12N<Wwa(OUUaPd(Y$msu%%p2PC#CIcYEvCP3rlNXAQa|YAwW_
+z_`<#WpTmTzApTD$G>mEvT(2rPJaO#JAA77;3$)t1cSQu4nwr%?s_^Hst^5a#^1{(e
+z7+gy;Wqs~!HwjmY>kPCzvyJXXP=g2cd@h%q?M;^PCCnPeE;-6hYBVBw8Zmjq>OV?-
+z%j1kfTNR?%wpWa=VeKyRvL8U+bQ65`VLGinD)_*jsn*q!TEya>ffgyzzV#pU!zLVx
+z&R_YpwFAFgXl%aitJ6(J`<2`nrFo8DysXe`UZA^XuEf=MTZ~hrTx1+Ff@e)nsYi8@
+zar>TbWuEisd03$vFg85q7;m*|R!AUpd8)WsY17E+Hom?Ahc101g)QD^uO*-tiu@5g
+zCmRozaUS5}pjy6RUC4z5iP?f=={dEwXIiI6;+<wkGlb1fH0AZzbuU@H>`%`qFkWFu
+z)vOnaXfz%@w37TIK>1dW#p%RvHI@=%{@Eo1ubWD?>wD)^EjQ{QYdBW%WQoMvJeAsd
+zDwUx>ydIuP5SX&mn48NAZ|Pbmj#czI2A&>BtcQIXkM_`gm&|IWz|en?S$RFuH&1kR
+z7K7}7i<P%IzZA)n+4JN`hYmWi=HjO>WO}&MNfyOxx=+p;d^^Tr@YyP9P2@8@N1$+i
+z_hwd^pz;3lmQEENi8PCkQ^5nLLwd8@svmop*AZ*<AVqk}^!3B3##9Qufr1MpI2MWy
+zH<mY}Q8>+Q(p6eur$Z*DNpC~2SkdebWpCu=Cod|JPMCy6o8jhW;VtFS-}f+hi)|d=
+zkDd9<QqS6!LmY^YGug)>Fege@MvQ{$mSq7-?X`lOPO3+zjT$DSZO`!TE~_OaYT4P8
+z{D6;*9i!pUQFzL9q-4~|Jbt~exI!@+qnU~h524}2-*pjQ25(NT_lyxp1mz_HjbYVm
+zD_eZz(0E!Ib;brBp-5-EetA29L7*Z|e8`3MQMJ8=SEdq?hdM-uMDUX$v)+RWuX8za
+zs3kBzd{7s_vAK<*8f+YHr*V&>RPi4@RL=y-&E2m(W!?UiJF1Z$(9N~q@wX<(9FB##
+zoJow#Q)!^ngI1|w#Oxq~{UW7nSZ!<d7CnO&xKy#WiL&aovmNiY$~;`wf8mQv?6bjW
+z?s$b9*p$1V$4Yfd`KdB!g0+M<YeOzXxbCWq^W%hZXf*fMJ%f*Nh+<Z?B8vXyR4(q=
+zn2;dl9Qhj0XQdJDC6v`{Ew5K6Mw+)?WKM@TG^u8L2yzLJ&ZgC^_&}%N*dvw?qKt6F
+zIR`?a&1BPgTSv+A?QN>#w{Xe^At4-hfjHuPe)>aT=bxf#eNOcplKgjY7)n}d<Cw@(
+zN6FXnxY1focY!<FUB@-GBMaLH%ZB`0^IJSm?smXBU9&xLYXY8_V<ab#w={*-x_`7G
+zt3Z=~wWTW3Vg9Lv<<q`#_aE=wLsxyC?LUZzj>41M&x`Uk)3f#Ga=OEDPhV`1haV2N
+zbxH=mAMU)nQN-Hw^>cM396;=Nu*+_Cw&l{$SkIp}XLFojwb;YY*eXRoL1Ry(RyQEx
+zqD8=XU=TVS-Nbrl%RpGV*vY^Tu|0Fie_yz~z@T~g!$=9hn!fr<CA#yy>MkfxF4K)1
+zd+1^0>f;e0Nl#K=bbJ6Ef@e=I9K=ZtcT(vN`dJLgFSHw9n^x!aC1^7iwS~l04F*rc
+zg_nHkK`^d&y>T~`MH6;MTiUGArVk$f7R0+}+Q6Z<sh8bW+~a&~(w0N^`Rs#Ata398
+z`_|(_--eERMadnHsGyoK$EnzvT&e1YaNa&s4M-i1h51@XndI~75%h3GYA}`YoF0Iy
+zs2S{jQBmR1j_Jn~HmTzXj3X@1O3&t3#mNq}HK-D&bpAXZ&cl79>UukkOXiTBy(U*R
+z<-N4ck?`xnv2a*dgJ^*UBE68H;K;F;#g0v^2~Hus=7Z%7E{?7&vJ>kp<VqA$n)L0f
+z3dM%*zO+tlhWjw39C1<k-AJZ4&OzTCGqBp(L+BwlY>>Zct$SfK`y1&`siDJC^XtUR
+z!X|;|9yiYH+EWSJ#F*}-FlM{7Tcq@&->cxB>?<N0W7p6y3l-i%F<w5>oF8fXp5SaG
+zYe7J@hI)DPt-Ui})^@-1F!<5%Av-SYdA3!)^OJxMJ%4#YVvN%hxwUaf8UC18O-0Zm
+zPkKIsywuUqBPEIPK7pQ0g6ZJU));fWmJvo^ZMJk%%1F#RG<5nYTHjW7W951Fh=%nW
+ztl6bjv)g@LE0q;f7~@DZ)RCNp9|+wtmYk2SPT)P6rZ7P^nZEZPvrjoS&J`bgKtGN%
+zsFDFF*LSZz7l`S@Lt^lhHk7Eiv5cG4nEu#WkCa4M-Fl!+kKhM=M=x&_RUZ?Mq?Hk#
+z$d(Cz&S<@wF5QxTG|*FcjKcQf`xf-DLUqrE7wc*@7x{}&?JF&Qak9-tDvk461xG<x
+zQX#2P-lh0ZB;alqmmij@N`S_?tpR|w^?imzNLyir43kqMkBh8!A(=WJ@Cs@24&?Lc
+zwP4H{m>m6qEgELBw7+4NJp6qkli{GpIIjQh6*UTWH+(T`PA8cE)!Fr^`N_E~Yh2EY
+ze8Hwrdb^rNC#J*T74d3an}dq0VT@UR%G$wUb}v=?(yJ$ITw|}mB9+L0QmP!2vlW)z
+zBOYFh$YV*VInWWq=~}9zC&g=aK?4$lKjwl<HyRoC>9u^_YWskkTIiUvBTdC0$CS8+
+z4iArYO8xjT*=kxACB$cK0<XQdUeIJ{zEPXeJ^qGmWUFZ(X&3xWIeFds5?zFgOVSi~
+z-#6&2<z^e5#jzDOfs}RZ+^h8cv@mHmhSQ2Fy-WYTAytzhQOV=u6!q#cCJ+*X$4Ltn
+z!;Fmi^as|+jEWC*0(oh3V?E#i5$5<%v6M`r>p4_>F5M+(t0;H*eXg4;mp}Ane)N<U
+z-FEL1ab*A22x3wYbrbuVevW@MfAi**tDt#YvlfG!R0RP;;fF7Qy{CPPH)jn1OJ@h2
+zt1L#(0BIpVUj5BQ{PHq<o^8cBRb#qF<T79V9}YWe1Xc1`P%<}-E!O5Xwrgl13`v~c
+zXHqI*xGOa5`>e&%`ohu&+?Cm`T~6^QJ03PEABz^H{sH$dVy%2Jvauef#O`<pPT@`o
+zGxhwfOwzL^xRYIU;BK04WLi1$%(1?JOSkTCiho(MhOsr+9AyhB;G!HoQhIr6ICjGL
+zh*t2i8X^Wd5VBCR{Qwey$4LtY>$05cjdR>$h))qQu+ElQ)Zl6WvKUu!Z7O{(iy$nq
+zxd+XX%GXy~{6lL|*#j1frj*|~nt)xZzsl2^NxCC|mD#7|#8HOT9#W$=-mlD6dreAX
+zfc^b=_WeQZdk=Ik(_PE_5>1X_!Cvj#4I*1|?dZ9akk%y<yQ)@#CWYdW_4LlIWk?Vn
+zXCUNj(90N0e^D_u7MnwHpy3=B=(?1dg(Y<IuxPqgNjJ+=56{}0#)3#o?T9dGo8PJa
+zkKXsP-%^gJnCka)-%?~fJ&y(YCWc>a17pEC`0Z1){hk|#6eK>%vU^v(#0!26$e`U<
+z5k5QaXFFE1G5j{~t+mjz&1;RQHnq7XV@jC<vf3lzm0_#B;&?(3Q<5}4igS@MIyGrS
+zTEj_@Q3*5}m6G%D>E=3-nBb;4xR86ruuMnS++FMTE9Gq+fz_ySK0Y3khgyAv_KUxd
+z9Md^z`suS#cj)Alle#l503I_bHm7R56p7J;-Ct;{M_T5}<fPW!go%3nh|hS*Zoi=T
+zJosc}fpc%wbGf{RSZ6)LqgR#a4?9u>rP-FvFiW-Kbo~%VDyEinyoZ3)-6AazVGlH2
+z=fB($k}<eyz1EUUNv=Axl<R-)#+8guhJ7Jb4wc%6-Hc8-RCYht>e?@!XeQQ+;udf4
+zzJ&ENpJB&K2~1vJLz;$3A8|ccFHoh+e^NENR$GlrvmFt`KXkRPV*<Vs5TV0C5s6Uk
+z<-<e#%(k3Kt7HT>+iiVEEzlG#hSwMt86}$}`Qt+woo3xEudD{tq!f}qy--(mL?FXf
+zRJ4NxDT!R4Y^!?Nk;!<VyVVe{{~#OBexN7$+}jW92=U`B)JuR>d-WsW+`RQLvvfD-
+z{tVmS<Sw}1e*XFphXGG^S+2qyo(rnI2tRRp2AoOzR4&q04yf=rtm^WkaJSmxf&hx|
+z)cv6>L>D!zabvY)olxDymENL;o+C5Sw+A&(ChK?NMfKD|5u3`QYCL|TG#b8V(ZJ}@
+z@;*lA>jkU?a3hmt@*qZ}#M|EA9#t;JhD|_v)BDL$fTM{ZB_;J+EaTxhAoZHv4yd+L
+U4X5eStiq)6U;m^0`d{UL09iS7i2wiq
+
+literal 0
+HcmV?d00001
+
+diff --git a/test/mocks/student-responses/sayonara-chrome.webm b/test/mocks/student-responses/sayonara-chrome.webm
+new file mode 100644
+index 0000000000000000000000000000000000000000..dd3e128db4f42437134956476d6ed833c56b4c87
+GIT binary patch
+literal 4102
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/test/unit/gradeResponses.test.ts b/test/unit/gradeResponses.test.ts
+index e423002..9bce1b3 100644
+--- a/test/unit/gradeResponses.test.ts
++++ b/test/unit/gradeResponses.test.ts
+@@ -73,7 +73,7 @@ describe("GradeResponse mapping", () => {
+     const item = JSON.parse(JSON.stringify({ id: "x", ...input }));
+     const back = fromGradeResponse(item)!;
+     expect(back).toMatchObject({ inputMethod: "drawing", verdict: "correct", answer: true, attempts: 2 });
+-    expect(back.history[0]).toMatchObject({ inputMethod: "audio", transcript: "hai", answer: false });
++    expect(back.history![0]).toMatchObject({ inputMethod: "audio", transcript: "hai", answer: false });
+     expect(decodeStrokes(back.strokes)!.strokes).toHaveLength(1);
+     expect("audioPath" in back).toBe(false);
+   });
+diff --git a/test/unit/seedStudentResponses.test.ts b/test/unit/seedStudentResponses.test.ts
+new file mode 100644
+index 0000000..c4558ba
+--- /dev/null
++++ b/test/unit/seedStudentResponses.test.ts
+@@ -0,0 +1,193 @@
++import { readFileSync } from "node:fs";
++import { resolve } from "node:path";
++import { describe, expect, it, vi } from "vitest";
++import { referenceSummary, samplePath, synthesizeHandwriting } from "../../amplify/seed/handwriting";
++import {
++  BIOLOGY_SPOKEN_ANSWER,
++  biologyAIScenario,
++  japaneseVocabScenario,
++  replayAnswerSteps,
++  seedGradeResponses,
++  submissionPath,
++  VOCAB_BLOCK_KEY,
++} from "../../amplify/seed/studentResponses";
++import {
++  compareStrokeOrder,
++  decodeStrokes,
++  STROKE_DATA_MAX_BYTES,
++  summarizeStrokes,
++} from "../../src/utils/strokeLog";
++
++const ROOT = resolve(__dirname, "../..");
++const ASSETS = resolve(ROOT, "test/mocks/student-responses");
++const kanjivg = JSON.parse(readFileSync(resolve(ASSETS, "kanjivg-arigatou.json"), "utf8"));
++const glyphs = kanjivg.glyphs;
++const START = Date.UTC(2026, 10, 10, 17, 0, 0);
++const words = [
++  { id: "w-hello", phrase: "こんにちは", definition: "Hello (daytime greeting)" },
++  { id: "w-thanks", phrase: "ありがとう", definition: "Thank you" },
++  { id: "w-bye", phrase: "さようなら", definition: "Goodbye" },
++];
++
++describe("KanjiVG asset", () => {
++  it("has ありがとう in stroke order with attribution", () => {
++    expect(glyphs.map((g: any) => g.char).join("")).toBe("ありがとう");
++    expect(glyphs.map((g: any) => g.strokes.length)).toEqual([3, 2, 5, 2, 2]);
++    expect(kanjivg.license).toBe("CC BY-SA 3.0");
++    expect(kanjivg.attribution).toContain("KanjiVG");
++  });
++});
++
++describe("samplePath", () => {
++  it("follows lines and relative curves", () => {
++    expect(samplePath("M0,0 L10,0")).toEqual([[0, 0], [10, 0]]);
++    const curve = samplePath("M0,0c0,10,10,10,10,0", 4);
++    expect(curve[0]).toEqual([0, 0]);
++    expect(curve[curve.length - 1]).toEqual([10, 0]);
++    expect(curve[2][1]).toBeCloseTo(7.5);
++  });
++
++  it("samples every KanjiVG stroke", () => {
++    for (const g of glyphs) for (const d of g.strokes) expect(samplePath(d).length).toBeGreaterThan(10);
++  });
++});
++
++describe("synthesizeHandwriting", () => {
++  const reference = referenceSummary(glyphs);
++
++  it("draws ありがとう in the correct stroke order", () => {
++    const { strokes } = synthesizeHandwriting(glyphs, { seed: 11, startedAt: START });
++    expect(strokes.strokes).toHaveLength(14);
++    expect(strokes.tolerance).toBe(0.5);
++    expect(JSON.stringify(strokes).length).toBeLessThan(STROKE_DATA_MAX_BYTES);
++    const result = compareStrokeOrder(summarizeStrokes(decodeStrokes(strokes)), reference);
++    expect(result.problems).toEqual([]);
++    expect(result.ok).toBe(true);
++  });
++
++  it("records hand-like timing", () => {
++    const { strokes } = synthesizeHandwriting(glyphs, { seed: 11, startedAt: START });
++    const durations = strokes.strokes.map((s) => s.durationMs ?? 0);
++    expect(Math.min(...durations)).toBeGreaterThan(80);
++    expect(strokes.strokes.every((s, i) => i === 0 || (s.startMs ?? 0) > (strokes.strokes[i - 1].startMs ?? 0))).toBe(true);
++    expect(strokes.strokes.every((s) => (s.times?.length ?? 0) > 0)).toBe(true);
++  });
++
++  it("is deterministic for a seed", () => {
++    const a = synthesizeHandwriting(glyphs, { seed: 5, startedAt: START }).strokes;
++    const b = synthesizeHandwriting(glyphs, { seed: 5, startedAt: START }).strokes;
++    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
++  });
++
++  it("makes the requested stroke-order mistakes detectable", () => {
++    const { strokes } = synthesizeHandwriting(glyphs, {
++      seed: 23,
++      startedAt: START,
++      order: { 0: [1, 0, 2] },
++      reversed: ["3:1"],
++    });
++    const result = compareStrokeOrder(summarizeStrokes(decodeStrokes(strokes)), reference);
++    expect(result.ok).toBe(false);
++    expect(result.strokes[0]).toMatchObject({ match: 2, inOrder: false });
++    expect(result.strokes[1]).toMatchObject({ match: 1, inOrder: false });
++    // と's second stroke is the 12th stroke drawn.
++    expect(result.strokes[11]).toMatchObject({ match: 12, inOrder: true, reversed: true });
++    expect(result.strokes.filter((s) => !s.inOrder || s.reversed)).toHaveLength(3);
++  });
++});
++
++describe("scenarios", () => {
++  it("strong: everything correct, nothing flagged", () => {
++    const scenario = japaneseVocabScenario("strong", words, glyphs, START);
++    const records = replayAnswerSteps(scenario.steps, { startedAt: START, audioPaths: { 2: "p/a.webm" } });
++    expect(Object.keys(records)).toEqual(["0", "1", "2"]);
++    expect(records["0"]).toMatchObject({ inputMethod: "text", text: "こんにちは", verdict: "correct", needsReview: false });
++    expect(records["1"]).toMatchObject({ inputMethod: "drawing", verdict: "correct", needsReview: false });
++    expect(records["2"]).toMatchObject({ inputMethod: "audio", audioPath: "p/a.webm", transcript: "さようなら", attempts: 1, needsReview: false });
++    expect(scenario.blockData).toMatchObject({ complete: true, accuracy: 100, correctCount: 3 });
++  });
++
++  it("struggling: misspelling and low-confidence audio are flagged", () => {
++    const scenario = japaneseVocabScenario("struggling", words, glyphs, START);
++    const records = replayAnswerSteps(scenario.steps, { startedAt: START });
++    expect(records["0"]).toMatchObject({ text: "こんにちわ", verdict: "misspelled", needsReview: true });
++    expect(records["1"]).toMatchObject({ verdict: "correct", needsReview: false });
++    expect(records["2"]).toMatchObject({ transcript: "さよなら", verdict: "incorrect", score: 60, needsReview: true });
++    expect(scenario.blockData).toMatchObject({ accuracy: 33, correctCount: 1 });
++  });
++
++  it("silent: an empty transcript is flagged", () => {
++    const records = replayAnswerSteps(japaneseVocabScenario("silent", words, glyphs, START).steps, { startedAt: START });
++    expect(records["2"]).toMatchObject({ inputMethod: "audio", verdict: "incorrect", needsReview: true });
++    expect(records["2"].transcript).toBe("");
++    expect(records["1"]).toMatchObject({ text: "ありがと", verdict: "misspelled" });
++  });
++
++  it("biology: the failed recording stays in history", () => {
++    const questions = [
++      { id: "q-product", prompt: "What is the main product of photosynthesis?" },
++      { id: "q-organelle", prompt: "In which organelle does photosynthesis occur?" },
++    ];
++    const scenario = biologyAIScenario(questions, START);
++    const records = replayAnswerSteps(scenario.steps, { startedAt: START, audioPaths: { 1: "p/first.webm", 3: "p/second.webm" } });
++    const spoken = records["q-organelle"];
++    expect(spoken).toMatchObject({ attempts: 2, audioPath: "p/second.webm", transcript: BIOLOGY_SPOKEN_ANSWER, verdict: "correct", score: 95 });
++    expect(spoken.history).toHaveLength(1);
++    expect(spoken.history![0]).toMatchObject({ audioPath: "p/first.webm", verdict: "error", needsReview: true });
++    expect(scenario.blockData).toMatchObject({ complete: true, accuracy: 0.935 });
++  });
++
++  it("uses the generator script's wording for the biology recording", () => {
++    const script = readFileSync(resolve(ROOT, "scripts/demos/generate-spoken-answer.mjs"), "utf8");
++    for (const sentence of BIOLOGY_SPOKEN_ANSWER.split(/(?<=\.) /)) {
++      expect(script.replace(/"\s*\+\s*"/g, "")).toContain(sentence.trim());
++    }
++  });
++});
++
++describe("recordings", () => {
++  it("are real WebM and MP4 files", () => {
++    const magic = (name: string) => readFileSync(resolve(ASSETS, name));
++    for (const name of ["sayonara-chrome.webm", "quiet-room.webm", "biology-first-try.webm", "biology-chloroplast-answer.webm"]) {
++      expect(magic(name).subarray(0, 4).toString("hex")).toBe("1a45dfa3");
++    }
++    expect(magic("sayonara-casual-safari.m4a").subarray(4, 8).toString()).toBe("ftyp");
++  });
++});
++
++describe("seedGradeResponses", () => {
++  it("uploads recordings to the owner's folder and writes one item per question", async () => {
++    const uploads: Array<{ path: string; contentType?: string; bytes: number }> = [];
++    const created: any[] = [];
++    const ctx = {
++      client: { models: { GradeResponse: { create: vi.fn(async (input) => (created.push(input), { data: input })) } } },
++      uploadData: vi.fn(({ path, data, options }) => {
++        uploads.push({ path, contentType: options?.contentType, bytes: data.length });
++        return { result: Promise.resolve({ path }) };
++      }),
++      identityId: "us-east-1:student-2",
++      assetsDir: ASSETS,
++    };
++    const grade = { id: "grade-2", unitID: "unit-0", sectionID: "jpn101" };
++    const scenario = japaneseVocabScenario("struggling", words, glyphs, START);
++    const written = await seedGradeResponses(ctx, grade, scenario, START);
++
++    expect(written).toBe(3);
++    expect(uploads).toHaveLength(1);
++    expect(uploads[0]).toMatchObject({
++      path: submissionPath("us-east-1:student-2", "grade-2", `${VOCAB_BLOCK_KEY}-w-bye`, START + 7 * 60_000, "sayonara-casual-safari.m4a"),
++      contentType: "audio/mp4",
++    });
++    expect(uploads[0].path.startsWith("private/us-east-1:student-2/user-submissions/grade-2/")).toBe(true);
++    expect(created.map((c) => c.id)).toEqual(["grade-2:vocab-recall-1:0", "grade-2:vocab-recall-1:1", "grade-2:vocab-recall-1:2"]);
++    expect(created[0]).toMatchObject({ inputMethod: "TEXT", verdict: "MISSPELLED", instructorGroup: "section-jpn101-instructors" });
++    expect(created[2]).toMatchObject({ inputMethod: "AUDIO", audioPath: uploads[0].path, transcript: "さよなら" });
++
++    // Strokes only use fields the ResponseStroke type defines.
++    const allowed = new Set(["order", "startMs", "durationMs", "points", "times", "restored", "erasedMs", "color", "width", "pointCount"]);
++    expect(Object.keys(created[1].strokes).sort()).toEqual(["startedAt", "strokes", "tolerance", "version"]);
++    for (const stroke of created[1].strokes.strokes) {
++      for (const key of Object.keys(stroke)) expect(allowed.has(key)).toBe(true);
++    }
++  });
++});
+diff --git a/test/unit/strokeLog.test.ts b/test/unit/strokeLog.test.ts
+index 382e723..ad05d21 100644
+--- a/test/unit/strokeLog.test.ts
++++ b/test/unit/strokeLog.test.ts
+@@ -256,7 +256,7 @@ describe("buildDrawingFile", () => {
+       questionID: "q1",
+       submittedAt: 5000,
+     });
+-    expect(file.homeworkSupply.strokeLog.strokes).toHaveLength(2);
++    expect(file.homeworkSupply.strokeLog!.strokes).toHaveLength(2);
+     expect(() => JSON.stringify(file)).not.toThrow();
+   });
+ });
+diff --git a/test/unit/studentResponses.test.ts b/test/unit/studentResponses.test.ts
+index 431f706..49ce913 100644
+--- a/test/unit/studentResponses.test.ts
++++ b/test/unit/studentResponses.test.ts
+@@ -95,7 +95,7 @@ describe("addResponse", () => {
+     map = addResponse(map, "q1", second);
+     expect(map.q1.text).toBe("b");
+     expect(map.q1.attempts).toBe(2);
+-    expect(map.q1.history.map((h: any) => h.text)).toEqual(["a"]);
++    expect(map.q1.history!.map((h: any) => h.text)).toEqual(["a"]);
+   });
+ 
+   it("keeps at most three earlier attempts and drops their stroke data", () => {

@@ -72,7 +72,7 @@ export class PlaylistNode extends DecoratorNode {
   static importJSON(serializedNode) {
     const node = $createPlaylistNode(serializedNode.fileIDs);
     // node.setFormat(serializedNode.format);
-    return node;
+    return node.updateFromJSON(serializedNode);
   }
 
   exportJSON() {

@@ -17,6 +17,9 @@ import { publishUnitHandler } from "../functions/publishUnit/resource";
 import { rebuildNgramIndexHandler } from "../functions/rebuildNgramIndex/resource";
 import { recycleBinHandler } from "../functions/recycleBin/resource";
 import { gradeRollupStreamHandler } from "../functions/gradeRollupStream/resource";
+import { collabSessionHandler } from "../functions/collabSession/resource";
+import { collabHistoryHandler } from "../functions/collabHistory/resource";
+import { collabCompactorHandler } from "../functions/collabCompactor/resource";
 
 /**
  * Amplify Gen 2 Data Schema
@@ -128,6 +131,30 @@ const CdnCookies = a.customType({
   policy: a.string().required(),
   signature: a.string().required(),
   keyPairId: a.string().required(),
+});
+
+const CollabSessionRoom = a.customType({
+  docKey: a.string().required(),
+  mode: a.string().required(),
+});
+
+const CollabSession = a.customType({
+  ticket: a.string().required(),
+  signature: a.string().required(),
+  expiresAt: a.integer().required(),
+  rooms: a.ref("CollabSessionRoom").array().required(),
+  endpoint: a.string().required(),
+  authorizerName: a.string().required(),
+  tokenKeyName: a.string().required(),
+});
+
+// Short-lived S3 GET URLs for binary collaboration history (no bytes in GraphQL).
+const CollabHistory = a.customType({
+  manifestUrl: a.string(),
+  checkpointUrl: a.string(),
+  segmentUrls: a.string().required().array().required(),
+  logUrls: a.string().required().array().required(),
+  expiresAt: a.float().required(),
 });
 
 // Consolidated types for DRY principles
@@ -675,6 +702,9 @@ const rawSchemaDefinition = {
   UnitMemoryEntry,
   SquadMember,
   SquadPostEntry,
+  CollabSessionRoom,
+  CollabSession,
+  CollabHistory,
   ChallengeContribution,
   CosmeticRewardEntry,
   SquadRecapEntry,
@@ -729,6 +759,7 @@ const rawSchemaDefinition = {
       description: a.string(),
       // S3-backed content versioning (content stored in S3, not DynamoDB)
       contentVersion: a.integer(),
+      draftContentHash: a.string(),
       publishedContentVersion: a.integer(),
       status: PublishedStatus,
       timeLimitSeconds: a.integer(),
@@ -1126,8 +1157,6 @@ const rawSchemaDefinition = {
       questionWords: a.hasMany("QuestionWord", ["questionID"]),
       questionFiles: a.hasMany("QuestionFile", ["questionID"]),
       documentQuestions: a.hasMany("DocumentQuestion", ["questionID"]),
-      // Yjs CRDT snapshot for conflict-free collaborative editing
-      yjsSnapshot: a.string(), // Base64-encoded Y.Doc state
       // Soft delete
       deletedAt: a.datetime(),
       deletedBy: a.string(),
@@ -1218,8 +1247,6 @@ const rawSchemaDefinition = {
       parsedContent: a.hasMany("ParsedContent", ["fileID"]),
       // Metadata for semantic search
       embedding: EmbeddingInfo,
-      // Yjs CRDT snapshot for conflict-free file metadata management
-      yjsSnapshot: a.string(), // Base64-encoded Y.Doc state
       // HLS transcoding — populated by MediaConvert pipeline
       hlsUrl: a.string(), // S3 path to .m3u8 manifest (e.g. protected/{identityId}/{fileId}/{fileId}.m3u8)
       transcodeStatus: a.string(), // PENDING | PROCESSING | COMPLETE | ERROR
@@ -1282,8 +1309,6 @@ const rawSchemaDefinition = {
       wordFiles: a.hasMany("WordFile", ["wordID"]),
       questionWords: a.hasMany("QuestionWord", ["wordID"]),
       documentWords: a.hasMany("DocumentWord", ["wordID"]),
-      // Yjs CRDT snapshot for conflict-free collaborative editing
-      yjsSnapshot: a.string(), // Base64-encoded Y.Doc state
       // Soft delete
       deletedAt: a.datetime(),
       deletedBy: a.string(),
@@ -1330,6 +1355,10 @@ const rawSchemaDefinition = {
       file: a.belongsTo("File", ["fileID"]),
       deletedAt: a.datetime(),
     })
+    .secondaryIndexes((index) => [
+      index("unitID").name("byUnitId"),
+      index("fileID").name("byFileId"),
+    ])
     .authorization((allow) => [
       allow.owner(),
       allow.group("Admins").to(["create", "read", "update", "delete"]),
@@ -1367,6 +1396,10 @@ const rawSchemaDefinition = {
       word: a.belongsTo("Word", ["wordID"]),
       deletedAt: a.datetime(),
     })
+    .secondaryIndexes((index) => [
+      index("unitID").name("byUnitId"),
+      index("wordID").name("byWordId"),
+    ])
     .authorization((allow) => [
       allow.owner(),
       allow.group("Admins").to(["create", "read", "update", "delete"]),
@@ -1404,6 +1437,10 @@ const rawSchemaDefinition = {
       unit: a.belongsTo("Unit", ["unitID"]),
       deletedAt: a.datetime(),
     })
+    .secondaryIndexes((index) => [
+      index("questionID").name("byQuestionId"),
+      index("unitID").name("byUnitId"),
+    ])
     .authorization((allow) => [
       allow.owner(),
       allow.group("Admins").to(["create", "read", "update", "delete"]),
@@ -1724,6 +1761,7 @@ const rawSchemaDefinition = {
           allow.authenticated().to(["read"]),
         ]),
     })
+    .secondaryIndexes((index) => [index("unitID").name("byUnitId")])
     .authorization((allow) => [
       allow.owner(),
       allow.group("Admins").to(["create", "read", "update", "delete"]),
@@ -1821,8 +1859,6 @@ const rawSchemaDefinition = {
       documentQuestions: a.hasMany("DocumentQuestion", ["documentID"]), // Generated comprehension questions
       // Metadata
       metadata: a.json(),
-      // Yjs CRDT snapshot for conflict-free document status management
-      yjsSnapshot: a.string(), // Base64-encoded Y.Doc state
       // Soft delete
       deletedAt: a.datetime(),
       deletedBy: a.string(),
@@ -3431,6 +3467,16 @@ const rawSchemaDefinition = {
     .handler(a.handler.function(moderationHandler)),
 
   // Section Management Mutations
+  openCollabSession: a
+    .mutation()
+    .arguments({
+      clientId: a.string().required(),
+      rooms: a.string().array().required(),
+    })
+    .returns(a.ref("CollabSession"))
+    .authorization((allow) => [allow.authenticated()])
+    .handler(a.handler.function(collabSessionHandler)),
+
   createSectionGroup: a
     .mutation()
     .arguments({
@@ -3531,6 +3577,18 @@ const rawSchemaDefinition = {
   // AppSync enforces that only Instructors and Admins can call this query.
   // The Lambda further validates the caller is an instructor of the grade's section
   // and that the submissionKey belongs to the grade owner (path traversal prevention).
+  getCollabHistory: a
+    .query()
+    .arguments({
+      docType: a.string().required(),
+      docId: a.string().required(),
+      haveCheckpoint: a.integer(),
+      haveLogTs: a.float(),
+    })
+    .returns(a.ref("CollabHistory"))
+    .authorization((allow) => [allow.authenticated()])
+    .handler(a.handler.function(collabHistoryHandler)),
+
   getStudentSubmissionUrl: a
     .query()
     .arguments({
@@ -3910,6 +3968,7 @@ const schema = a
     allow.resource(moderationHandler),
     allow.resource(recycleBinHandler),
     allow.resource(gradeRollupStreamHandler),
+    allow.resource(collabCompactorHandler).to(["query", "mutate"]),
     allow.resource(sectionHandler).to(["query", "mutate"]),
   ]);
 

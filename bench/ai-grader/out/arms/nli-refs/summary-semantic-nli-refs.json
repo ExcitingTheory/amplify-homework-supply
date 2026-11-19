@@ -1,0 +1,207 @@
+{
+ "arm": "nli-refs",
+ "predictionArm": "semantic-nli-refs",
+ "features": 45,
+ "trainRowsReal": 366,
+ "syntheticRows": 0,
+ "syntheticWeight": null,
+ "oofAccuracy": 0.8387978142076503,
+ "oofPassAccuracy": 0.9016393442622951,
+ "reviewThresholds": {
+  "0": 0.95,
+  "1": 0.95,
+  "2": 0.95,
+  "3": 0.95,
+  "4": 0.95
+ },
+ "featureImportance": [
+  {
+   "feature": "nli_r_entails_s",
+   "gain_share": 0.13660784888904057
+  },
+  {
+   "feature": "ref_nli_correct_max",
+   "gain_share": 0.13156312649703128
+  },
+  {
+   "feature": "ref_knn_score",
+   "gain_share": 0.1041039146019103
+  },
+  {
+   "feature": "nli_contra_rs",
+   "gain_share": 0.08460537858118986
+  },
+  {
+   "feature": "ref_nli_partial_max",
+   "gain_share": 0.07745639905220236
+  },
+  {
+   "feature": "len_tokens",
+   "gain_share": 0.05211451447500778
+  },
+  {
+   "feature": "nli_contra_sr",
+   "gain_share": 0.04059864017709229
+  },
+  {
+   "feature": "len_ratio",
+   "gain_share": 0.03542143200547662
+  },
+  {
+   "feature": "ref_margin_correct_wrong",
+   "gain_share": 0.03101755663895341
+  },
+  {
+   "feature": "ref_nli_contra_correct_max",
+   "gain_share": 0.027489804226691613
+  },
+  {
+   "feature": "lev_sim",
+   "gain_share": 0.024853796736721966
+  },
+  {
+   "feature": "jaro_winkler",
+   "gain_share": 0.023139009186976384
+  },
+  {
+   "feature": "clause_best",
+   "gain_share": 0.0178549665496431
+  },
+  {
+   "feature": "cos_sq",
+   "gain_share": 0.017252517992763193
+  },
+  {
+   "feature": "nli_neutral_sr",
+   "gain_share": 0.016743608470977635
+  },
+  {
+   "feature": "ref_cos_partial_max",
+   "gain_share": 0.01608036885571233
+  },
+  {
+   "feature": "ref_nli_wrong_max",
+   "gain_share": 0.014335074836578405
+  },
+  {
+   "feature": "ref_recall",
+   "gain_share": 0.013600588240836237
+  },
+  {
+   "feature": "ref_cos_correct_max",
+   "gain_share": 0.012845612846228588
+  },
+  {
+   "feature": "cos_sr_minus_sq",
+   "gain_share": 0.011847569167922905
+  },
+  {
+   "feature": "ref_concept_recall",
+   "gain_share": 0.011671648371358619
+  },
+  {
+   "feature": "clause_cov_mean",
+   "gain_share": 0.011430299063144815
+  },
+  {
+   "feature": "cos_sc",
+   "gain_share": 0.011126173045039656
+  },
+  {
+   "feature": "nli_s_entails_r",
+   "gain_share": 0.010132722312439627
+  },
+  {
+   "feature": "ref_cos_wrong_max",
+   "gain_share": 0.009990765906006699
+  },
+  {
+   "feature": "clause_cov_min",
+   "gain_share": 0.008868608340776662
+  },
+  {
+   "feature": "char3_jaccard",
+   "gain_share": 0.007970100979783875
+  },
+  {
+   "feature": "nli_clause_contra_max",
+   "gain_share": 0.007719634001385028
+  },
+  {
+   "feature": "nli_clause_entail_mean",
+   "gain_share": 0.0068435540920821145
+  },
+  {
+   "feature": "nli_clause_entail_min",
+   "gain_share": 0.006182654809444541
+  },
+  {
+   "feature": "cos_sr",
+   "gain_share": 0.005541494817178763
+  },
+  {
+   "feature": "tok_jaccard_demoted",
+   "gain_share": 0.004754671241403
+  },
+  {
+   "feature": "stu_precision",
+   "gain_share": 0.0022106634987702966
+  },
+  {
+   "feature": "type_custom_criteria",
+   "gain_share": 0.002132638715016968
+  },
+  {
+   "feature": "type_short_answer",
+   "gain_share": 0.0012287229652696977
+  },
+  {
+   "feature": "copy_question",
+   "gain_share": 0.0009181926693953884
+  },
+  {
+   "feature": "num_recall",
+   "gain_share": 0.0006594854669608739
+  },
+  {
+   "feature": "type_definition",
+   "gain_share": 0.0005479818196677096
+  },
+  {
+   "feature": "num_extra",
+   "gain_share": 0.00041166131282866945
+  },
+  {
+   "feature": "neg_mismatch",
+   "gain_share": 6.42227814361517e-05
+  },
+  {
+   "feature": "neg_reference",
+   "gain_share": 6.237576165410561e-05
+  },
+  {
+   "feature": "neg_student",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "injection",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "no_attempt",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "lang_ja",
+   "gain_share": 0.0
+  }
+ ],
+ "config": {
+  "embed": "Xenova/all-MiniLM-L6-v2",
+  "nli": "Xenova/nli-deberta-v3-xsmall",
+  "refs": "data/augment/references-gpt-4o.json",
+  "refModel": "gpt-4o",
+  "refFeatures": true,
+  "contrast": []
+ }
+}

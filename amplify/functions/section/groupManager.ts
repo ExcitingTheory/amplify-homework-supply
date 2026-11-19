@@ -12,23 +12,62 @@
 import {
   CognitoIdentityProviderClient,
   AdminAddUserToGroupCommand,
+  AdminGetUserCommand,
   AdminRemoveUserFromGroupCommand,
   CreateGroupCommand,
   DeleteGroupCommand,
   ListUsersInGroupCommand,
 } from "@aws-sdk/client-cognito-identity-provider";
 import { ListUsersCommand } from "@aws-sdk/client-cognito-identity-provider";
+import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import {
+  DynamoDBDocumentClient,
+  QueryCommand,
+  TransactWriteCommand,
+} from "@aws-sdk/lib-dynamodb";
+import {
+  CollabGroupMembershipStore,
+  type MembershipDynamoClient,
+} from "./groupMembership";
+
+const dynamoDbClient = DynamoDBDocumentClient.from(
+  new DynamoDBClient({ region: process.env.AWS_REGION || "us-east-1" }),
+);
+const membershipDynamoClient: MembershipDynamoClient = {
+  async query(input) {
+    return dynamoDbClient.send(new QueryCommand(input));
+  },
+  async transactWrite(input) {
+    await dynamoDbClient.send(new TransactWriteCommand(input));
+  },
+};
 
 export class GroupManager {
   private cognitoClient: CognitoIdentityProviderClient;
   private userPoolId: string;
+  private membershipStore: CollabGroupMembershipStore;
+  private revokeCollabAccess: (subs: string[]) => Promise<void>;
 
-  constructor(userPoolId: string, region: string) {
+  /**
+   * @param revokeCollabAccess - Re-checks and force-closes the users' live MQTT
+   *   collaboration connections after their group membership is removed.
+   */
+  constructor(
+    userPoolId: string,
+    region: string,
+    membershipTableName: string,
+    revokeCollabAccess: (subs: string[]) => Promise<void>,
+  ) {
     if (!userPoolId) {
       throw new Error("GroupManager requires userPoolId parameter");
     }
     this.userPoolId = userPoolId;
+    this.revokeCollabAccess = revokeCollabAccess;
     this.cognitoClient = new CognitoIdentityProviderClient({ region });
+    this.membershipStore = new CollabGroupMembershipStore(
+      membershipTableName,
+      membershipDynamoClient,
+    );
   }
 
   /**
@@ -98,22 +137,7 @@ export class GroupManager {
    */
   async addInstructor(username: string, sectionId: string): Promise<void> {
     const groupName = this.getInstructorGroupName(sectionId);
-
-    try {
-      await this.cognitoClient.send(
-        new AdminAddUserToGroupCommand({
-          GroupName: groupName,
-          UserPoolId: this.userPoolId,
-          Username: username,
-        }),
-      );
-      console.log(`[GroupManager] Added ${username} to ${groupName}`);
-    } catch (error: any) {
-      if (error.name === "UserNotFoundException") {
-        console.error(`[GroupManager] User not found: ${username}`);
-      }
-      throw error;
-    }
+    await this.addSectionGroupMember(username, groupName);
   }
 
   /**
@@ -123,8 +147,15 @@ export class GroupManager {
    */
   async addLearner(username: string, sectionId: string): Promise<void> {
     const groupName = this.getLearnerGroupName(sectionId);
+    await this.addSectionGroupMember(username, groupName);
+  }
 
+  private async addSectionGroupMember(
+    username: string,
+    groupName: string,
+  ): Promise<void> {
     try {
+      const sub = await this.getUserSub(username);
       await this.cognitoClient.send(
         new AdminAddUserToGroupCommand({
           GroupName: groupName,
@@ -132,6 +163,7 @@ export class GroupManager {
           Username: username,
         }),
       );
+      await this.membershipStore.add(sub, groupName);
       console.log(`[GroupManager] Added ${username} to ${groupName}`);
     } catch (error: any) {
       if (error.name === "UserNotFoundException") {
@@ -148,22 +180,7 @@ export class GroupManager {
    */
   async removeInstructor(username: string, sectionId: string): Promise<void> {
     const groupName = this.getInstructorGroupName(sectionId);
-
-    try {
-      await this.cognitoClient.send(
-        new AdminRemoveUserFromGroupCommand({
-          GroupName: groupName,
-          UserPoolId: this.userPoolId,
-          Username: username,
-        }),
-      );
-      console.log(`[GroupManager] Removed ${username} from ${groupName}`);
-    } catch (error: any) {
-      if (error.name === "UserNotFoundException") {
-        console.error(`[GroupManager] User not found: ${username}`);
-      }
-      throw error;
-    }
+    await this.removeSectionGroupMember(username, groupName);
   }
 
   /**
@@ -173,7 +190,18 @@ export class GroupManager {
    */
   async removeLearner(username: string, sectionId: string): Promise<void> {
     const groupName = this.getLearnerGroupName(sectionId);
+    await this.removeSectionGroupMember(username, groupName);
+  }
 
+  private async removeSectionGroupMember(
+    username: string,
+    groupName: string,
+  ): Promise<void> {
+    const sub = await this.getUserSub(username);
+    await this.membershipStore.remove(sub, groupName);
+
+    let removalFailed = false;
+    let removalError: unknown;
     try {
       await this.cognitoClient.send(
         new AdminRemoveUserFromGroupCommand({
@@ -183,12 +211,47 @@ export class GroupManager {
         }),
       );
       console.log(`[GroupManager] Removed ${username} from ${groupName}`);
-    } catch (error: any) {
-      if (error.name === "UserNotFoundException") {
+    } catch (error) {
+      removalFailed = true;
+      removalError = error;
+      if ((error as { name?: string })?.name === "UserNotFoundException") {
         console.error(`[GroupManager] User not found: ${username}`);
       }
-      throw error;
     }
+
+    let revocationFailed = false;
+    let revocationError: unknown;
+    try {
+      await this.revokeCollabAccess([sub]);
+    } catch (error) {
+      revocationFailed = true;
+      revocationError = error;
+    }
+
+    if (removalFailed && revocationFailed) {
+      throw new AggregateError(
+        [removalError, revocationError],
+        `Failed to remove ${username} from ${groupName} and revoke collaboration access`,
+      );
+    }
+    if (removalFailed) throw removalError;
+    if (revocationFailed) throw revocationError;
+  }
+
+  private async getUserSub(username: string): Promise<string> {
+    const user = await this.cognitoClient.send(
+      new AdminGetUserCommand({
+        UserPoolId: this.userPoolId,
+        Username: username,
+      }),
+    );
+    const sub = user.UserAttributes?.find(
+      (attribute) => attribute.Name === "sub",
+    )?.Value;
+    if (!sub) {
+      throw new Error(`Cognito user ${username} has no sub attribute`);
+    }
+    return sub;
   }
 
   /**
@@ -196,35 +259,45 @@ export class GroupManager {
    * @param sectionId - Section ID
    */
   async deleteGroups(sectionId: string): Promise<void> {
-    const instructorGroup = this.getInstructorGroupName(sectionId);
-    const learnerGroup = this.getLearnerGroupName(sectionId);
+    const removedSubs = new Set<string>();
+    const errors: unknown[] = [];
 
-    try {
-      await this.cognitoClient.send(
-        new DeleteGroupCommand({
-          GroupName: instructorGroup,
-          UserPoolId: this.userPoolId,
-        }),
-      );
-      console.log(`[GroupManager] Deleted group: ${instructorGroup}`);
-    } catch (error: any) {
-      if (error.name !== "GroupNotFoundException") {
-        throw error;
+    for (const groupName of [
+      this.getInstructorGroupName(sectionId),
+      this.getLearnerGroupName(sectionId),
+    ]) {
+      try {
+        await this.membershipStore.removeGroup(groupName, (subs) => {
+          subs.forEach((sub) => removedSubs.add(sub));
+        });
+      } catch (error) {
+        errors.push(error);
+        continue;
+      }
+      try {
+        await this.cognitoClient.send(
+          new DeleteGroupCommand({
+            GroupName: groupName,
+            UserPoolId: this.userPoolId,
+          }),
+        );
+        console.log(`[GroupManager] Deleted group: ${groupName}`);
+      } catch (error: any) {
+        if (error.name !== "GroupNotFoundException") errors.push(error);
       }
     }
 
-    try {
-      await this.cognitoClient.send(
-        new DeleteGroupCommand({
-          GroupName: learnerGroup,
-          UserPoolId: this.userPoolId,
-        }),
-      );
-      console.log(`[GroupManager] Deleted group: ${learnerGroup}`);
-    } catch (error: any) {
-      if (error.name !== "GroupNotFoundException") {
-        throw error;
+    if (removedSubs.size > 0) {
+      try {
+        await this.revokeCollabAccess([...removedSubs]);
+      } catch (error) {
+        errors.push(error);
       }
+    }
+
+    if (errors.length === 1) throw errors[0];
+    if (errors.length > 1) {
+      throw new AggregateError(errors, `Failed to delete section groups for ${sectionId}`);
     }
   }
 

@@ -1,0 +1,402 @@
+[
+ {
+  "id": "bio",
+  "language": "en",
+  "words": [
+   {
+    "id": "bio-photosynthesis",
+    "phrase": "photosynthesis",
+    "definition": "The process by which plants use sunlight, water, and carbon dioxide to make glucose and release oxygen."
+   },
+   {
+    "id": "bio-mitochondria",
+    "phrase": "mitochondria",
+    "definition": "Organelles that release energy from food through cellular respiration, producing ATP for the cell.",
+    "alternates": [
+     "mitochondrion"
+    ]
+   },
+   {
+    "id": "bio-chlorophyll",
+    "phrase": "chlorophyll",
+    "definition": "The green pigment in plants that absorbs light energy for photosynthesis."
+   },
+   {
+    "id": "bio-osmosis",
+    "phrase": "osmosis",
+    "definition": "The movement of water across a semipermeable membrane from an area of lower solute concentration to an area of higher solute concentration."
+   },
+   {
+    "id": "bio-enzyme",
+    "phrase": "enzyme",
+    "definition": "A protein that speeds up chemical reactions in living things without being used up."
+   },
+   {
+    "id": "bio-chromosome",
+    "phrase": "chromosome",
+    "definition": "A threadlike structure of DNA and protein that carries genetic information."
+   },
+   {
+    "id": "bio-homeostasis",
+    "phrase": "homeostasis",
+    "definition": "The process by which an organism keeps its internal conditions stable."
+   },
+   {
+    "id": "bio-ecosystem",
+    "phrase": "ecosystem",
+    "definition": "A community of living things interacting with each other and their physical environment."
+   },
+   {
+    "id": "bio-cytoplasm",
+    "phrase": "cytoplasm",
+    "definition": "The jelly-like fluid inside a cell that surrounds the organelles."
+   },
+   {
+    "id": "bio-herbivore",
+    "phrase": "herbivore",
+    "definition": "An animal that eats only plants."
+   },
+   {
+    "id": "bio-mutation",
+    "phrase": "mutation",
+    "definition": "A change in the DNA sequence of an organism."
+   },
+   {
+    "id": "bio-respiration",
+    "phrase": "respiration",
+    "definition": "The process in which cells break down glucose with oxygen to release energy.",
+    "alternates": [
+     "cellular respiration"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "earth",
+  "language": "en",
+  "words": [
+   {
+    "id": "earth-erosion",
+    "phrase": "erosion",
+    "definition": "The wearing away and moving of rock and soil by water, wind, or ice."
+   },
+   {
+    "id": "earth-evaporation",
+    "phrase": "evaporation",
+    "definition": "The change of liquid water into water vapor."
+   },
+   {
+    "id": "earth-condensation",
+    "phrase": "condensation",
+    "definition": "The change of water vapor into liquid water."
+   },
+   {
+    "id": "earth-sediment",
+    "phrase": "sediment",
+    "definition": "Small pieces of rock, sand, and other material carried and deposited by water, wind, or ice."
+   },
+   {
+    "id": "earth-magma",
+    "phrase": "magma",
+    "definition": "Molten rock beneath Earth's surface."
+   },
+   {
+    "id": "earth-igneous",
+    "phrase": "igneous",
+    "definition": "A type of rock formed when molten rock cools and hardens."
+   },
+   {
+    "id": "earth-tectonic-plate",
+    "phrase": "tectonic plate",
+    "definition": "One of the large moving pieces of Earth's lithosphere.",
+    "alternates": [
+     "tectonic plates"
+    ]
+   },
+   {
+    "id": "earth-atmosphere",
+    "phrase": "atmosphere",
+    "definition": "The layer of gases surrounding Earth."
+   },
+   {
+    "id": "earth-precipitation",
+    "phrase": "precipitation",
+    "definition": "Water that falls from clouds as rain, snow, sleet, or hail."
+   },
+   {
+    "id": "earth-fossil",
+    "phrase": "fossil",
+    "definition": "The preserved remains or traces of an organism that lived long ago."
+   }
+  ]
+ },
+ {
+  "id": "civics",
+  "language": "en",
+  "words": [
+   {
+    "id": "civics-amendment",
+    "phrase": "amendment",
+    "definition": "A formal change or addition to the Constitution."
+   },
+   {
+    "id": "civics-democracy",
+    "phrase": "democracy",
+    "definition": "A system of government in which the people hold power, usually by voting."
+   },
+   {
+    "id": "civics-federalism",
+    "phrase": "federalism",
+    "definition": "The division of power between the national government and the state governments."
+   },
+   {
+    "id": "civics-veto",
+    "phrase": "veto",
+    "definition": "The power of the president or a governor to reject a bill passed by the legislature."
+   },
+   {
+    "id": "civics-boycott",
+    "phrase": "boycott",
+    "definition": "Refusing to buy or use goods or services as a form of protest."
+   },
+   {
+    "id": "civics-abolitionist",
+    "phrase": "abolitionist",
+    "definition": "A person who worked to end slavery."
+   },
+   {
+    "id": "civics-tariff",
+    "phrase": "tariff",
+    "definition": "A tax on imported goods."
+   },
+   {
+    "id": "civics-constitution",
+    "phrase": "constitution",
+    "definition": "A written plan that sets up a government and its basic laws."
+   },
+   {
+    "id": "civics-suffrage",
+    "phrase": "suffrage",
+    "definition": "The right to vote."
+   },
+   {
+    "id": "civics-legislature",
+    "phrase": "legislature",
+    "definition": "A group of elected people with the power to make laws."
+   }
+  ]
+ },
+ {
+  "id": "geometry",
+  "language": "en",
+  "words": [
+   {
+    "id": "geo-hypotenuse",
+    "phrase": "hypotenuse",
+    "definition": "The longest side of a right triangle, opposite the right angle."
+   },
+   {
+    "id": "geo-perimeter",
+    "phrase": "perimeter",
+    "definition": "The total distance around the outside of a shape."
+   },
+   {
+    "id": "geo-circumference",
+    "phrase": "circumference",
+    "definition": "The distance around a circle."
+   },
+   {
+    "id": "geo-parallel",
+    "phrase": "parallel",
+    "definition": "Describes lines in the same plane that never meet."
+   },
+   {
+    "id": "geo-diameter",
+    "phrase": "diameter",
+    "definition": "A straight line through the center of a circle from one side to the other."
+   },
+   {
+    "id": "geo-isosceles",
+    "phrase": "isosceles",
+    "definition": "Describes a triangle with at least two sides of equal length."
+   },
+   {
+    "id": "geo-perpendicular",
+    "phrase": "perpendicular",
+    "definition": "Describes lines that meet at a right angle."
+   },
+   {
+    "id": "geo-vertex",
+    "phrase": "vertex",
+    "definition": "The point where two or more lines or edges meet."
+   }
+  ]
+ },
+ {
+  "id": "ela",
+  "language": "en",
+  "words": [
+   {
+    "id": "ela-metaphor",
+    "phrase": "metaphor",
+    "definition": "A comparison between two unlike things without using like or as."
+   },
+   {
+    "id": "ela-simile",
+    "phrase": "simile",
+    "definition": "A comparison between two unlike things using like or as."
+   },
+   {
+    "id": "ela-alliteration",
+    "phrase": "alliteration",
+    "definition": "The repetition of the same beginning consonant sound in nearby words."
+   },
+   {
+    "id": "ela-protagonist",
+    "phrase": "protagonist",
+    "definition": "The main character of a story."
+   },
+   {
+    "id": "ela-antagonist",
+    "phrase": "antagonist",
+    "definition": "The character or force that opposes the main character."
+   },
+   {
+    "id": "ela-foreshadowing",
+    "phrase": "foreshadowing",
+    "definition": "Hints or clues about what will happen later in a story."
+   },
+   {
+    "id": "ela-onomatopoeia",
+    "phrase": "onomatopoeia",
+    "definition": "A word that imitates the sound it describes."
+   },
+   {
+    "id": "ela-personification",
+    "phrase": "personification",
+    "definition": "Giving human qualities to something that is not human."
+   },
+   {
+    "id": "ela-hyperbole",
+    "phrase": "hyperbole",
+    "definition": "Extreme exaggeration used for emphasis."
+   },
+   {
+    "id": "ela-theme",
+    "phrase": "theme",
+    "definition": "The central message or lesson of a story."
+   }
+  ]
+ },
+ {
+  "id": "ja1",
+  "language": "ja",
+  "words": [
+   {
+    "id": "ja-gakkou",
+    "phrase": "学校",
+    "definition": "school",
+    "reading": "がっこう",
+    "romaji": "gakkou"
+   },
+   {
+    "id": "ja-sensei",
+    "phrase": "先生",
+    "definition": "teacher",
+    "reading": "せんせい",
+    "romaji": "sensei"
+   },
+   {
+    "id": "ja-gakusei",
+    "phrase": "学生",
+    "definition": "student",
+    "reading": "がくせい",
+    "romaji": "gakusei"
+   },
+   {
+    "id": "ja-benkyou",
+    "phrase": "勉強",
+    "definition": "study; studying",
+    "reading": "べんきょう",
+    "romaji": "benkyou"
+   },
+   {
+    "id": "ja-hon",
+    "phrase": "本",
+    "definition": "book",
+    "reading": "ほん",
+    "romaji": "hon"
+   },
+   {
+    "id": "ja-mizu",
+    "phrase": "水",
+    "definition": "water",
+    "reading": "みず",
+    "romaji": "mizu"
+   },
+   {
+    "id": "ja-tomodachi",
+    "phrase": "友達",
+    "definition": "friend",
+    "reading": "ともだち",
+    "romaji": "tomodachi"
+   },
+   {
+    "id": "ja-densha",
+    "phrase": "電車",
+    "definition": "train",
+    "reading": "でんしゃ",
+    "romaji": "densha"
+   },
+   {
+    "id": "ja-taberu",
+    "phrase": "食べる",
+    "definition": "to eat",
+    "reading": "たべる",
+    "romaji": "taberu"
+   },
+   {
+    "id": "ja-ookii",
+    "phrase": "大きい",
+    "definition": "big",
+    "reading": "おおきい",
+    "romaji": "ookii"
+   },
+   {
+    "id": "ja-tokei",
+    "phrase": "時計",
+    "definition": "clock; watch",
+    "reading": "とけい",
+    "romaji": "tokei"
+   },
+   {
+    "id": "ja-kitte",
+    "phrase": "切手",
+    "definition": "postage stamp",
+    "reading": "きって",
+    "romaji": "kitte"
+   },
+   {
+    "id": "ja-byouin",
+    "phrase": "病院",
+    "definition": "hospital",
+    "reading": "びょういん",
+    "romaji": "byouin"
+   },
+   {
+    "id": "ja-biyouin",
+    "phrase": "美容院",
+    "definition": "beauty salon",
+    "reading": "びよういん",
+    "romaji": "biyouin"
+   },
+   {
+    "id": "ja-kinou",
+    "phrase": "昨日",
+    "definition": "yesterday",
+    "reading": "きのう",
+    "romaji": "kinou"
+   }
+  ]
+ }
+]

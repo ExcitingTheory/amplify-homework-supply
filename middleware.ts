@@ -6,7 +6,7 @@ const LOCALES = ["en", "es", "fr", "de", "ja", "zh"] as const;
 const DEFAULT_LOCALE = "en";
 const LOCALE_COOKIE = "NEXT_LOCALE";
 
-const PUBLIC_ROUTES = ["/privacy", "/offline"];
+const PUBLIC_ROUTES = ["/privacy", "/offline", "/storybook-rewards"];
 
 function isPublicRoute(pathname: string): boolean {
   return PUBLIC_ROUTES.includes(pathname);

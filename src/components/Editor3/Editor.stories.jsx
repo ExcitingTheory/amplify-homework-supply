@@ -8,6 +8,7 @@ import {
 } from "storybook/test";
 import AppBar from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
+import "./theme.css";
 import Editor from "./index";
 import { Workbook } from "./Workbook";
 import CodeActionMenuPlugin from "./plugins/CodeActionMenuPlugin";
@@ -869,10 +870,14 @@ export const LessonReadingFlow = {
         expect(style.fontSize).toBe(paragraphStyle.fontSize);
         expect(style.lineHeight).toBe(paragraphStyle.lineHeight);
         expect(style.marginLeft).toBe("0px");
-        expect(Math.abs(bounds.width - (
+        const expectedCardWidth = (
           content.clientWidth - parseFloat(rootStyle.paddingLeft) -
             parseFloat(rootStyle.paddingRight)
-        ))).toBeLessThanOrEqual(2);
+        );
+        expect(
+          Math.abs(bounds.width - expectedCardWidth),
+          `${card.getAttribute("data-block-type")}: card width ${bounds.width}, computed width ${style.width}, box sizing ${style.boxSizing}, padding ${style.paddingLeft}/${style.paddingRight}; parent ${card.parentElement?.tagName}.${card.parentElement?.className} width ${card.parentElement?.getBoundingClientRect().width}; expected ${expectedCardWidth}; content client width ${content.clientWidth}, bounds width ${content.getBoundingClientRect().width}, padding ${rootStyle.paddingLeft}/${rootStyle.paddingRight}`,
+        ).toBeLessThanOrEqual(2);
       }
       const paragraphs = content.querySelectorAll(":scope > p");
       expect(getComputedStyle(paragraphs[paragraphs.length - 2]).textAlign).toBe("center");
@@ -904,7 +909,11 @@ async function checkGutterControls({ canvasElement, userEvent }) {
   });
   for (const control of [insert, link, handle]) {
     const bounds = control.getBoundingClientRect();
-    expect(bounds.width).toBeCloseTo(28, 0);
+    const style = getComputedStyle(control);
+    expect(
+      bounds.width,
+      `${control.className}: bounds ${bounds.width}x${bounds.height}, computed ${style.width}x${style.height}, display ${style.display}, connected ${control.isConnected}, root ${control.getRootNode().constructor.name}`,
+    ).toBeCloseTo(28, 0);
     expect(bounds.height).toBeCloseTo(28, 0);
   }
   const icon = insert.querySelector("svg").getBoundingClientRect();

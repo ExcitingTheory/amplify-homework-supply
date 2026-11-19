@@ -10,17 +10,24 @@ import {
   CognitoUserPoolsAuthorizer,
   Cors,
 } from "aws-cdk-lib/aws-apigateway";
-import { Policy, PolicyStatement, ServicePrincipal } from "aws-cdk-lib/aws-iam";
+import { Policy, PolicyStatement, Role, ServicePrincipal } from "aws-cdk-lib/aws-iam";
 import { CfnDataSource } from "aws-cdk-lib/aws-appsync";
+import * as iot from "aws-cdk-lib/aws-iot";
+import * as customResources from "aws-cdk-lib/custom-resources";
 import * as events from "aws-cdk-lib/aws-events";
 import * as targets from "aws-cdk-lib/aws-events-targets";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as sfn from "aws-cdk-lib/aws-stepfunctions";
 import { Construct } from "constructs";
 import * as tasks from "aws-cdk-lib/aws-stepfunctions-tasks";
-import { Alarm, ComparisonOperator } from "aws-cdk-lib/aws-cloudwatch";
+import {
+  Alarm,
+  ComparisonOperator,
+  Metric,
+} from "aws-cdk-lib/aws-cloudwatch";
 import { CfnBucket } from "aws-cdk-lib/aws-s3";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
+import * as kms from "aws-cdk-lib/aws-kms";
 import { Stream, StreamEncryption } from "aws-cdk-lib/aws-kinesis";
 import { KinesisEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
 import { StartingPosition } from "aws-cdk-lib/aws-lambda";
@@ -42,10 +49,6 @@ import { moderationHandler } from "./functions/moderation/resource";
 import { mediaConvertHandler } from "./functions/mediaConvert/resource";
 import { imageProcessHandler } from "./functions/imageProcess/resource";
 import { documentThumbnailHandler } from "./functions/documentThumbnail/resource";
-import {
-  websocketHandler,
-  WebSocketApiConstruct,
-} from "./custom/websocket/resource";
 import { MediaConvertConstruct } from "./custom/mediaConvert/resource";
 import { MediaCDNConstruct } from "./custom/mediaCDN/resource";
 import {
@@ -53,6 +56,7 @@ import {
   modelNameFromStackId,
 } from "./custom/dataStackWaveOrder/resource";
 import { CfKeyRotationConstruct } from "./custom/cfKeyRotation/resource";
+import { CollabTicketPublicKey } from "./custom/collabIot/publicKey";
 import { ApplySyncConfigConstruct } from "./custom/applySyncConfig/resource";
 import { gamificationHandler } from "./functions/gamification/resource";
 import { peerReviewAIHandler } from "./functions/peerReviewAI/resource";
@@ -65,6 +69,15 @@ import { analyticsAggregatorHandler } from "./functions/analyticsAggregator/reso
 import { publishUnitHandler } from "./functions/publishUnit/resource";
 import { rebuildNgramIndexHandler } from "./functions/rebuildNgramIndex/resource";
 import { collaboratorHandler } from "./functions/collaborator/resource";
+import { collabSessionHandler } from "./functions/collabSession/resource";
+import { collabIotAuthorizerHandler } from "./functions/collabIotAuthorizer/resource";
+import { collabCompactorHandler } from "./functions/collabCompactor/resource";
+import { collabBotHandler } from "./functions/collabBot/resource";
+import { collabHistoryHandler } from "./functions/collabHistory/resource";
+import { collabPresenceHandler } from "./functions/collabPresence/resource";
+import { collabRevokerHandler } from "./functions/collabRevoker/resource";
+import { collabGroupReconcileHandler } from "./functions/collabGroupReconcile/resource";
+import { collabMigrateHandler } from "./functions/collabMigrate/resource";
 import { recycleBinHandler } from "./functions/recycleBin/resource";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import {
@@ -99,7 +112,6 @@ export const backend = defineBackend({
   mediaConvertHandler,
   imageProcessHandler,
   documentThumbnailHandler,
-  websocketHandler,
   gamificationHandler,
   peerReviewAIHandler,
   generatePracticeDrillHandler,
@@ -112,10 +124,131 @@ export const backend = defineBackend({
   rebuildNgramIndexHandler,
   collaboratorHandler,
   recycleBinHandler,
+  collabSessionHandler,
+  collabIotAuthorizerHandler,
+  collabCompactorHandler,
+  collabBotHandler,
+  collabHistoryHandler,
+  collabPresenceHandler,
+  collabRevokerHandler,
+  collabGroupReconcileHandler,
+  collabMigrateHandler,
 });
 
 const dataStack = backend.data.resources.cfnResources.cfnGraphqlApi.stack;
 const apiId = backend.data.resources.cfnResources.cfnGraphqlApi.attrApiId;
+const collabTicketSigningKey = new kms.Key(
+  dataStack,
+  "CollabTicketSigningKey",
+  {
+    description: "Signs short-lived MQTT collaboration tickets",
+    keySpec: kms.KeySpec.RSA_2048,
+    keyUsage: kms.KeyUsage.SIGN_VERIFY,
+    removalPolicy: cdk.RemovalPolicy.RETAIN,
+  },
+);
+const collabTicketSigningKey2 = new kms.Key(
+  dataStack,
+  "CollabTicketSigningKey2",
+  {
+    description: "Rotated signer for short-lived MQTT collaboration tickets",
+    keySpec: kms.KeySpec.RSA_2048,
+    keyUsage: kms.KeyUsage.SIGN_VERIFY,
+    removalPolicy: cdk.RemovalPolicy.RETAIN,
+  },
+);
+new kms.Alias(dataStack, "CollabTicketSigningKeyAlias", {
+  aliasName: `alias/hs-collab-ticket-${dataStack.stackName}`,
+  targetKey: collabTicketSigningKey,
+});
+new kms.Alias(dataStack, "CollabTicketSigningKey2Alias", {
+  aliasName: `alias/hs-collab-ticket-next-${dataStack.stackName}`,
+  targetKey: collabTicketSigningKey2,
+});
+const collabTicketKeyIds = ["k1", "k2"] as const;
+type CollabTicketKeyId = (typeof collabTicketKeyIds)[number];
+const isCollabTicketKeyId = (value: string): value is CollabTicketKeyId =>
+  value === "k1" || value === "k2";
+const collabTicketKeys: Record<CollabTicketKeyId, kms.Key> = {
+  k1: collabTicketSigningKey,
+  k2: collabTicketSigningKey2,
+};
+const activeTicketKeyCandidate =
+  process.env.AMPLIFY_COLLAB_ACTIVE_TICKET_KEY || "k1";
+const previousTicketKeyCandidate =
+  process.env.AMPLIFY_COLLAB_PREVIOUS_TICKET_KEY || undefined;
+if (
+  !isCollabTicketKeyId(activeTicketKeyCandidate) ||
+  (previousTicketKeyCandidate !== undefined &&
+    (!isCollabTicketKeyId(previousTicketKeyCandidate) ||
+      previousTicketKeyCandidate === activeTicketKeyCandidate))
+) {
+  throw new Error("Invalid collaboration ticket key rotation configuration");
+}
+const activeCollabTicketKeyId = activeTicketKeyCandidate;
+const previousCollabTicketKeyId = previousTicketKeyCandidate;
+const collabIotEndpointResource = new customResources.AwsCustomResource(
+  dataStack,
+  "CollabIotDataEndpoint",
+  {
+    onUpdate: {
+      service: "iot",
+      action: "DescribeEndpoint",
+      parameters: { endpointType: "iot:Data-ATS" },
+      physicalResourceId:
+        customResources.PhysicalResourceId.of("collab-iot-data-ats"),
+    },
+    policy: customResources.AwsCustomResourcePolicy.fromSdkCalls({
+      resources: customResources.AwsCustomResourcePolicy.ANY_RESOURCE,
+    }),
+  },
+);
+const collabTicketPublicKeys: Record<string, string> = {};
+for (const keyId of [
+  activeCollabTicketKeyId,
+  previousCollabTicketKeyId,
+].filter((value): value is CollabTicketKeyId => value !== undefined)) {
+  collabTicketPublicKeys[keyId] = new CollabTicketPublicKey(
+    dataStack,
+    `CollabTicketPublicKey${keyId.toUpperCase()}`,
+    { keyArn: collabTicketKeys[keyId].keyArn },
+  ).publicKeyPem;
+}
+const collabIotAuthorizerName = `hsCollab${cdk.Names.uniqueResourceName(
+  dataStack,
+  { maxLength: 120, separator: "" },
+)}`;
+const collabIotAuthorizer = new iot.CfnAuthorizer(
+  dataStack,
+  "CollabIotAuthorizer",
+  {
+    authorizerName: collabIotAuthorizerName,
+    authorizerFunctionArn:
+      backend.collabIotAuthorizerHandler.resources.lambda.functionArn,
+    signingDisabled: false,
+    status: "ACTIVE",
+    tokenKeyName: "hs-ticket",
+    tokenSigningPublicKeys: collabTicketPublicKeys,
+  },
+);
+backend.addOutput({
+  custom: {
+    COLLAB_MQTT: {
+      endpoint: collabIotEndpointResource.getResponseField("endpointAddress"),
+      authorizerName: collabIotAuthorizerName,
+      region: dataStack.region,
+      env: dataStack.stackName,
+    },
+  },
+});
+backend.collabIotAuthorizerHandler.resources.lambda.addPermission(
+  "AllowIotCoreCustomAuthorizer",
+  {
+    principal: new ServicePrincipal("iot.amazonaws.com"),
+    sourceArn: collabIotAuthorizer.attrArn,
+    sourceAccount: dataStack.account,
+  },
+);
 const documentAnalysisLimiterTable = new dynamodb.Table(
   dataStack,
   "DocumentAnalysisProviderRateLimiter",
@@ -131,6 +264,131 @@ const documentAnalysisLimiterTable = new dynamodb.Table(
     removalPolicy: cdk.RemovalPolicy.RETAIN,
   },
 );
+// Duplicate membership rows support strongly consistent lookups by user and by group.
+const collabGroupMembershipTable = new dynamodb.Table(
+  dataStack,
+  "CollabGroupMembership",
+  {
+    partitionKey: {
+      name: "pk",
+      type: dynamodb.AttributeType.STRING,
+    },
+    sortKey: {
+      name: "sk",
+      type: dynamodb.AttributeType.STRING,
+    },
+    billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+    encryption: dynamodb.TableEncryption.AWS_MANAGED,
+    pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+    removalPolicy: cdk.RemovalPolicy.RETAIN,
+  },
+);
+backend.addOutput({
+  custom: {
+    COLLAB_GROUP_MEMBERSHIP_TABLE_NAME: collabGroupMembershipTable.tableName,
+  },
+});
+const collabGroupReconcileLambda =
+  backend.collabGroupReconcileHandler.resources.lambda;
+backend.collabGroupReconcileHandler.addEnvironment(
+  "USER_POOL_ID",
+  backend.auth.resources.userPool.userPoolId,
+);
+backend.collabGroupReconcileHandler.addEnvironment(
+  "COLLAB_GROUP_MEMBERSHIP_TABLE_NAME",
+  collabGroupMembershipTable.tableName,
+);
+collabGroupMembershipTable.grant(
+  collabGroupReconcileLambda,
+  "dynamodb:Query",
+  "dynamodb:TransactWriteItems",
+);
+collabGroupReconcileLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["cognito-idp:ListGroups", "cognito-idp:ListUsersInGroup"],
+    resources: [backend.auth.resources.userPool.userPoolArn],
+  }),
+);
+const collabConnectionsTable = new dynamodb.Table(
+  dataStack,
+  "CollabConnections",
+  {
+    partitionKey: {
+      name: "clientId",
+      type: dynamodb.AttributeType.STRING,
+    },
+    sortKey: {
+      name: "docKey",
+      type: dynamodb.AttributeType.STRING,
+    },
+    billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+    encryption: dynamodb.TableEncryption.AWS_MANAGED,
+    pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+    timeToLiveAttribute: "ttl",
+    removalPolicy: cdk.RemovalPolicy.RETAIN,
+  },
+);
+collabConnectionsTable.addGlobalSecondaryIndex({
+  indexName: "bySub",
+  partitionKey: {
+    name: "sub",
+    type: dynamodb.AttributeType.STRING,
+  },
+  sortKey: {
+    name: "clientId",
+    type: dynamodb.AttributeType.STRING,
+  },
+  projectionType: dynamodb.ProjectionType.ALL,
+});
+collabConnectionsTable.addGlobalSecondaryIndex({
+  indexName: "byDocKey",
+  partitionKey: {
+    name: "docKey",
+    type: dynamodb.AttributeType.STRING,
+  },
+  sortKey: {
+    name: "clientId",
+    type: dynamodb.AttributeType.STRING,
+  },
+  projectionType: dynamodb.ProjectionType.ALL,
+});
+const collabTicketJtiTable = new dynamodb.Table(
+  dataStack,
+  "CollabTicketJti",
+  {
+    partitionKey: {
+      name: "jti",
+      type: dynamodb.AttributeType.STRING,
+    },
+    billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+    encryption: dynamodb.TableEncryption.AWS_MANAGED,
+    pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+    timeToLiveAttribute: "expiresAt",
+    removalPolicy: cdk.RemovalPolicy.RETAIN,
+  },
+);
+const collabBotIdempotencyTable = new dynamodb.Table(
+  dataStack,
+  "CollabBotIdempotency",
+  {
+    partitionKey: {
+      name: "id",
+      type: dynamodb.AttributeType.STRING,
+    },
+    billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+    encryption: dynamodb.TableEncryption.AWS_MANAGED,
+    pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+    timeToLiveAttribute: "expiresAt",
+    removalPolicy: cdk.RemovalPolicy.RETAIN,
+  },
+);
+const collabTicketJtiAuthorizerLambda =
+  backend.collabIotAuthorizerHandler.resources.lambda;
+backend.collabIotAuthorizerHandler.addEnvironment(
+  "COLLAB_TICKET_JTI_TABLE_NAME",
+  collabTicketJtiTable.tableName,
+);
+collabTicketJtiTable.grant(collabTicketJtiAuthorizerLambda, "dynamodb:PutItem");
 
 // Tag every resource in every stack of this app (Tags.of on the App root
 // cascades to all child stacks/constructs) so deployed AWS resources can be
@@ -406,6 +664,732 @@ const cognitoPolicy = new Policy(
 );
 
 backend.sectionHandler.resources.lambda.role?.attachInlinePolicy(cognitoPolicy);
+collabGroupMembershipTable.grant(
+  backend.sectionHandler.resources.lambda,
+  "dynamodb:Query",
+  "dynamodb:TransactWriteItems",
+);
+backend.sectionHandler.addEnvironment(
+  "COLLAB_GROUP_MEMBERSHIP_TABLE_NAME",
+  collabGroupMembershipTable.tableName,
+);
+
+const collabSessionLambda = backend.collabSessionHandler.resources.lambda;
+const collabIotAuthorizerLambda =
+  backend.collabIotAuthorizerHandler.resources.lambda;
+const collabSessionFunction = backend.collabSessionHandler;
+const collabIotAuthorizerFunction = backend.collabIotAuthorizerHandler;
+collabSessionFunction.addEnvironment(
+  "COLLAB_TICKET_KEY_ARN",
+  collabTicketKeys[activeCollabTicketKeyId].keyArn,
+);
+collabSessionFunction.addEnvironment("COLLAB_ENV", dataStack.stackName);
+collabSessionFunction.addEnvironment(
+  "COLLAB_IOT_ENDPOINT",
+  collabIotEndpointResource.getResponseField("endpointAddress"),
+);
+collabSessionFunction.addEnvironment(
+  "COLLAB_IOT_AUTHORIZER_NAME",
+  collabIotAuthorizerName,
+);
+collabSessionFunction.addEnvironment("COLLAB_IOT_TOKEN_KEY_NAME", "hs-ticket");
+collabIotAuthorizerFunction.addEnvironment("COLLAB_ENV", dataStack.stackName);
+collabIotAuthorizerFunction.addEnvironment(
+  "COLLAB_IOT_REGION",
+  dataStack.region,
+);
+collabIotAuthorizerFunction.addEnvironment(
+  "COLLAB_IOT_ACCOUNT_ID",
+  dataStack.account,
+);
+collabIotAuthorizerFunction.addEnvironment(
+  "COLLAB_IOT_TOKEN_KEY_NAME",
+  "hs-ticket",
+);
+collabSessionFunction.addEnvironment(
+  "COLLAB_GROUP_MEMBERSHIP_TABLE_NAME",
+  collabGroupMembershipTable.tableName,
+);
+collabTicketKeys[activeCollabTicketKeyId].grantSign(collabSessionLambda);
+
+const collabAccessTables = [
+  ["COLLAB_UNIT_TABLE_NAME", backend.data.resources.tables["Unit"]],
+  [
+    "COLLAB_COLLABORATOR_ACCESS_TABLE_NAME",
+    backend.data.resources.tables["CollaboratorAccess"],
+  ],
+  ["COLLAB_WORD_TABLE_NAME", backend.data.resources.tables["Word"]],
+  ["COLLAB_QUESTION_TABLE_NAME", backend.data.resources.tables["Question"]],
+  ["COLLAB_FILE_TABLE_NAME", backend.data.resources.tables["File"]],
+  ["COLLAB_DOCUMENT_TABLE_NAME", backend.data.resources.tables["Document"]],
+  [
+    "COLLAB_PARSED_CONTENT_TABLE_NAME",
+    backend.data.resources.tables["ParsedContent"],
+  ],
+  ["COLLAB_UNIT_WORD_TABLE_NAME", backend.data.resources.tables["UnitWord"]],
+  [
+    "COLLAB_QUESTION_UNIT_TABLE_NAME",
+    backend.data.resources.tables["QuestionUnit"],
+  ],
+  ["COLLAB_UNIT_FILE_TABLE_NAME", backend.data.resources.tables["UnitFile"]],
+  ["COLLAB_GRADE_TABLE_NAME", backend.data.resources.tables["Grade"]],
+  [
+    "COLLAB_PRACTICE_SESSION_TABLE_NAME",
+    backend.data.resources.tables["PracticeSession"],
+  ],
+  [
+    "COLLAB_HOMEWORK_ROOM_TABLE_NAME",
+    backend.data.resources.tables["HomeworkRoom"],
+  ],
+  ["COLLAB_SQUAD_TABLE_NAME", backend.data.resources.tables["Squad"]],
+] as const;
+const collabAccessTableResources: string[] = [];
+for (const [environmentName, table] of collabAccessTables) {
+  if (!table) {
+    continue;
+  }
+  for (const fn of [collabSessionFunction, collabIotAuthorizerFunction]) {
+    fn.addEnvironment(environmentName, table.tableName);
+  }
+  collabAccessTableResources.push(table.tableArn, `${table.tableArn}/index/*`);
+}
+if (collabAccessTableResources.length > 0) {
+  for (const lambda of [collabSessionLambda, collabIotAuthorizerLambda]) {
+    lambda.addToRolePolicy(
+      new PolicyStatement({
+        actions: ["dynamodb:GetItem", "dynamodb:Query"],
+        resources: collabAccessTableResources,
+      }),
+    );
+  }
+}
+collabGroupMembershipTable.grant(collabSessionLambda, "dynamodb:Query");
+collabGroupMembershipTable.grant(collabIotAuthorizerLambda, "dynamodb:Query");
+collabIotAuthorizerFunction.addEnvironment(
+  "COLLAB_GROUP_MEMBERSHIP_TABLE_NAME",
+  collabGroupMembershipTable.tableName,
+);
+collabConnectionsTable.grant(
+  collabIotAuthorizerLambda,
+  "dynamodb:Query",
+  "dynamodb:BatchWriteItem",
+);
+collabIotAuthorizerFunction.addEnvironment(
+  "COLLAB_CONNECTIONS_TABLE_NAME",
+  collabConnectionsTable.tableName,
+);
+
+// ---------------------------------------------------------------------------
+// Collaboration history (plan §5): `p` payloads are written to S3 untouched by
+// an IoT rule, compacted by collabCompactor, and read through presigned URLs
+// from getCollabHistory. No rule action that needs base64 ever sees payloads.
+// ---------------------------------------------------------------------------
+const collabEnv = dataStack.stackName;
+const collabBucket = backend.storage.resources.bucket;
+const collabBucketObjects = collabBucket.arnForObjects("collab/*");
+const collabUnitDraftObjects = collabBucket.arnForObjects(
+  "protected/*/units/*/draft.json",
+);
+const collabIotEndpoint =
+  collabIotEndpointResource.getResponseField("endpointAddress");
+
+const collabRuleErrorLogGroup = new logs.LogGroup(
+  dataStack,
+  "CollabIotRuleErrors",
+  { retention: logs.RetentionDays.ONE_MONTH },
+);
+const collabPersistRuleRole = new Role(dataStack, "CollabPersistRuleRole", {
+  assumedBy: new ServicePrincipal("iot.amazonaws.com"),
+});
+collabPersistRuleRole.addToPolicy(
+  new PolicyStatement({
+    actions: ["s3:PutObject"],
+    resources: [collabBucket.arnForObjects(`collab/${collabEnv}/*/*/log/*`)],
+  }),
+);
+collabRuleErrorLogGroup.grantWrite(collabPersistRuleRole);
+const collabRuleErrorAction: iot.CfnTopicRule.ActionProperty = {
+  cloudwatchLogs: {
+    logGroupName: collabRuleErrorLogGroup.logGroupName,
+    roleArn: collabPersistRuleRole.roleArn,
+  },
+};
+new iot.CfnTopicRule(dataStack, "CollabPersistRule", {
+  topicRulePayload: {
+    description: "Writes raw collaboration persist batches to S3 (no base64)",
+    awsIotSqlVersion: "2016-03-23",
+    sql: `SELECT * FROM 'hs/${collabEnv}/d/+/+/p'`,
+    ruleDisabled: false,
+    actions: [
+      {
+        s3: {
+          bucketName: collabBucket.bucketName,
+          key:
+            `collab/${collabEnv}/` +
+            "${topic(4)}/${topic(5)}/log/${timestamp()}-${clientid()}-${newuuid()}.ybin",
+          roleArn: collabPersistRuleRole.roleArn,
+        },
+      },
+    ],
+    errorAction: collabRuleErrorAction,
+  },
+});
+
+const collabPresenceLambda = backend.collabPresenceHandler.resources.lambda;
+const collabPresenceRule = new iot.CfnTopicRule(dataStack, "CollabPresenceRule", {
+  topicRulePayload: {
+    description: "Removes CollabConnections rows when an MQTT client disconnects",
+    awsIotSqlVersion: "2016-03-23",
+    sql: "SELECT * FROM '$aws/events/presence/disconnected/+'",
+    ruleDisabled: false,
+    // The lifecycle event is JSON and carries no document bytes.
+    actions: [{ lambda: { functionArn: collabPresenceLambda.functionArn } }],
+    errorAction: collabRuleErrorAction,
+  },
+});
+collabPresenceLambda.addPermission("AllowCollabPresenceRule", {
+  principal: new ServicePrincipal("iot.amazonaws.com"),
+  sourceArn: collabPresenceRule.attrArn,
+  sourceAccount: dataStack.account,
+});
+backend.collabPresenceHandler.addEnvironment(
+  "COLLAB_CONNECTIONS_TABLE_NAME",
+  collabConnectionsTable.tableName,
+);
+collabConnectionsTable.grant(
+  collabPresenceLambda,
+  "dynamodb:Query",
+  "dynamodb:BatchWriteItem",
+  "dynamodb:DeleteItem",
+);
+
+// S3 event bodies contain keys only. Separate queues fan out to compaction and
+// chat-bot processing so each consumer receives every log event.
+const collabCompactorDlq = new Queue(dataStack, "CollabCompactorDlq", {
+  retentionPeriod: cdk.Duration.days(14),
+});
+const collabCompactorQueue = new Queue(dataStack, "CollabCompactorQueue", {
+  visibilityTimeout: cdk.Duration.minutes(12),
+  deadLetterQueue: { queue: collabCompactorDlq, maxReceiveCount: 8 },
+});
+const collabBotDlq = new Queue(dataStack, "CollabBotDlq", {
+  retentionPeriod: cdk.Duration.days(14),
+});
+const collabBotQueue = new Queue(dataStack, "CollabBotQueue", {
+  visibilityTimeout: cdk.Duration.minutes(30),
+  deadLetterQueue: { queue: collabBotDlq, maxReceiveCount: 8 },
+});
+new events.Rule(dataStack, "CollabLogCreatedRule", {
+  description: "Queues collaboration log objects for compaction and bot work",
+  eventPattern: {
+    source: ["aws.s3"],
+    detailType: ["Object Created"],
+    detail: {
+      bucket: { name: [collabBucket.bucketName] },
+      object: {
+        key: events.Match.wildcard(`collab/${collabEnv}/*/*/log/*.ybin`),
+      },
+    },
+  },
+  targets: [
+    new targets.SqsQueue(collabCompactorQueue),
+    new targets.SqsQueue(collabBotQueue),
+  ],
+});
+const collabCompactorLambda = backend.collabCompactorHandler.resources.lambda;
+collabCompactorLambda.addEventSource(
+  new SqsEventSource(collabCompactorQueue, {
+    batchSize: 100,
+    maxBatchingWindow: cdk.Duration.seconds(2),
+    reportBatchItemFailures: true,
+  }),
+);
+backend.collabCompactorHandler.addEnvironment("COLLAB_ENV", collabEnv);
+backend.collabCompactorHandler.addEnvironment(
+  "COLLAB_BUCKET_NAME",
+  collabBucket.bucketName,
+);
+backend.collabCompactorHandler.addEnvironment(
+  "COLLAB_IOT_ENDPOINT",
+  collabIotEndpoint,
+);
+backend.collabCompactorHandler.addEnvironment(
+  "API_ENDPOINT",
+  backend.data.resources.cfnResources.cfnGraphqlApi.attrGraphQlUrl,
+);
+collabCompactorLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+    resources: [collabBucketObjects],
+  }),
+);
+collabCompactorLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["s3:PutObject"],
+    resources: [collabUnitDraftObjects],
+  }),
+);
+collabCompactorLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["s3:ListBucket"],
+    resources: [collabBucket.bucketArn],
+    conditions: { StringLike: { "s3:prefix": ["collab/*"] } },
+  }),
+);
+collabCompactorLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["iot:Publish"],
+    resources: [
+      `arn:aws:iot:${dataStack.region}:${dataStack.account}:topic/hs/${collabEnv}/d/*`,
+      `arn:aws:iot:${dataStack.region}:${dataStack.account}:topic/hs/${collabEnv}/c/*`,
+    ],
+  }),
+);
+collabCompactorLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["appsync:GraphQL"],
+    resources: [
+      `${backend.data.resources.cfnResources.cfnGraphqlApi.attrArn}/*`,
+    ],
+  }),
+);
+
+const collabMigrationLambda = backend.collabMigrateHandler.resources.lambda;
+backend.collabMigrateHandler.addEnvironment("COLLAB_ENV", collabEnv);
+backend.collabMigrateHandler.addEnvironment(
+  "COLLAB_BUCKET_NAME",
+  collabBucket.bucketName,
+);
+backend.collabMigrateHandler.addEnvironment(
+  "COLLAB_MIGRATION_TABLES",
+  JSON.stringify({
+    Unit: backend.data.resources.tables["Unit"].tableName,
+    Word: backend.data.resources.tables["Word"].tableName,
+    Question: backend.data.resources.tables["Question"].tableName,
+    File: backend.data.resources.tables["File"].tableName,
+    Grade: backend.data.resources.tables["Grade"].tableName,
+    Document: backend.data.resources.tables["Document"].tableName,
+    ParsedContent: backend.data.resources.tables["ParsedContent"].tableName,
+  }),
+);
+collabMigrationLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["dynamodb:Scan"],
+    resources: [
+      backend.data.resources.tables["Unit"].tableArn,
+      backend.data.resources.tables["Word"].tableArn,
+      backend.data.resources.tables["Question"].tableArn,
+      backend.data.resources.tables["File"].tableArn,
+      backend.data.resources.tables["Grade"].tableArn,
+      backend.data.resources.tables["Document"].tableArn,
+      backend.data.resources.tables["ParsedContent"].tableArn,
+    ],
+  }),
+);
+collabMigrationLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["s3:GetObject"],
+    resources: [
+      collabBucket.arnForObjects("protected/*/units/*/yjs-snapshot.bin"),
+      collabBucket.arnForObjects("protected/*/units/*/draft.json"),
+      collabBucket.arnForObjects("protected/units/*/published.json"),
+      collabBucket.arnForObjects("private/*/words/*/yjs-snapshot.bin"),
+      collabBucket.arnForObjects("private/*/questions/*/yjs-snapshot.bin"),
+      collabBucket.arnForObjects("private/*/files/*/yjs-snapshot.bin"),
+    ],
+  }),
+);
+collabMigrationLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["s3:GetObject", "s3:PutObject"],
+    resources: [collabBucketObjects],
+  }),
+);
+
+const collabBotLambda = backend.collabBotHandler.resources.lambda;
+collabBotLambda.addEventSource(
+  new SqsEventSource(collabBotQueue, {
+    batchSize: 10,
+    maxBatchingWindow: cdk.Duration.seconds(2),
+    reportBatchItemFailures: true,
+  }),
+);
+backend.collabBotHandler.addEnvironment("COLLAB_ENV", collabEnv);
+backend.collabBotHandler.addEnvironment(
+  "COLLAB_BUCKET_NAME",
+  collabBucket.bucketName,
+);
+backend.collabBotHandler.addEnvironment("COLLAB_IOT_ENDPOINT", collabIotEndpoint);
+backend.collabBotHandler.addEnvironment(
+  "COLLAB_BOT_IDEMPOTENCY_TABLE_NAME",
+  collabBotIdempotencyTable.tableName,
+);
+collabBotIdempotencyTable.grant(
+  collabBotLambda,
+  "dynamodb:PutItem",
+  "dynamodb:UpdateItem",
+  "dynamodb:DeleteItem",
+);
+collabBotLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["s3:GetObject", "s3:PutObject"],
+    resources: [collabBucketObjects],
+  }),
+);
+collabBotLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["s3:ListBucket"],
+    resources: [collabBucket.bucketArn],
+    conditions: { StringLike: { "s3:prefix": ["collab/*"] } },
+  }),
+);
+collabBotLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["iot:Publish"],
+    resources: [
+      `arn:aws:iot:${dataStack.region}:${dataStack.account}:topic/hs/${collabEnv}/d/chat/*/u`,
+      `arn:aws:iot:${dataStack.region}:${dataStack.account}:topic/hs/${collabEnv}/d/ichat/*/u`,
+    ],
+  }),
+);
+
+const collabHistoryLambda = backend.collabHistoryHandler.resources.lambda;
+backend.collabHistoryHandler.addEnvironment("COLLAB_ENV", collabEnv);
+backend.collabHistoryHandler.addEnvironment(
+  "COLLAB_BUCKET_NAME",
+  collabBucket.bucketName,
+);
+backend.collabHistoryHandler.addEnvironment(
+  "COLLAB_GROUP_MEMBERSHIP_TABLE_NAME",
+  collabGroupMembershipTable.tableName,
+);
+collabGroupMembershipTable.grant(collabHistoryLambda, "dynamodb:Query");
+for (const [environmentName, table] of collabAccessTables) {
+  if (table) backend.collabHistoryHandler.addEnvironment(environmentName, table.tableName);
+}
+if (collabAccessTableResources.length > 0) {
+  collabHistoryLambda.addToRolePolicy(
+    new PolicyStatement({
+      actions: ["dynamodb:GetItem", "dynamodb:Query"],
+      resources: collabAccessTableResources,
+    }),
+  );
+}
+// collabRevoker (plan §4.5): stream-driven and synchronous revocation.
+const collabRevokerLambda = backend.collabRevokerHandler.resources.lambda;
+backend.collabRevokerHandler.addEnvironment("COLLAB_ENV", collabEnv);
+backend.collabRevokerHandler.addEnvironment("COLLAB_IOT_ENDPOINT", collabIotEndpoint);
+backend.collabRevokerHandler.addEnvironment(
+  "COLLAB_CONNECTIONS_TABLE_NAME",
+  collabConnectionsTable.tableName,
+);
+backend.collabRevokerHandler.addEnvironment(
+  "COLLAB_GROUP_MEMBERSHIP_TABLE_NAME",
+  collabGroupMembershipTable.tableName,
+);
+for (const [environmentName, table] of collabAccessTables) {
+  if (table) backend.collabRevokerHandler.addEnvironment(environmentName, table.tableName);
+}
+if (collabAccessTableResources.length > 0) {
+  collabRevokerLambda.addToRolePolicy(
+    new PolicyStatement({
+      actions: ["dynamodb:GetItem", "dynamodb:Query"],
+      resources: collabAccessTableResources,
+    }),
+  );
+}
+collabConnectionsTable.grant(collabRevokerLambda, "dynamodb:Query");
+collabGroupMembershipTable.grant(collabRevokerLambda, "dynamodb:Query");
+collabRevokerLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["iot:DeleteConnection"],
+    resources: [`arn:aws:iot:${dataStack.region}:${dataStack.account}:client/*`],
+  }),
+);
+collabRevokerLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["iot:Publish"],
+    resources: [
+      `arn:aws:iot:${dataStack.region}:${dataStack.account}:topic/hs/${collabEnv}/c/*`,
+    ],
+  }),
+);
+
+const collabStreamTables = [
+  ["Unit", "unit"],
+  ["CollaboratorAccess", "collaboratorAccess"],
+  ["Word", "word"],
+  ["Question", "question"],
+  ["File", "file"],
+  ["UnitWord", "unitWord"],
+  ["QuestionUnit", "questionUnit"],
+  ["UnitFile", "unitFile"],
+  ["Grade", "grade"],
+  ["PracticeSession", "practiceSession"],
+  ["HomeworkRoom", "homeworkRoom"],
+  ["Squad", "squad"],
+] as const;
+const collabStreamTableKinds: Record<string, string> = {};
+const collabRevokerDlq = new Queue(dataStack, "CollabRevokerStreamDlq", {
+  retentionPeriod: cdk.Duration.days(14),
+});
+for (const [modelName, kind] of collabStreamTables) {
+  const table = backend.data.resources.tables[modelName];
+  if (!table) continue;
+  collabStreamTableKinds[table.tableName] = kind;
+  collabRevokerLambda.addEventSource(
+    new DynamoEventSource(table, {
+      startingPosition: lambda.StartingPosition.LATEST,
+      batchSize: 100,
+      maxBatchingWindow: cdk.Duration.seconds(1),
+      retryAttempts: 5,
+      bisectBatchOnError: true,
+      onFailure: new SqsDlq(collabRevokerDlq),
+      filters: [
+        lambda.FilterCriteria.filter({
+          eventName: lambda.FilterRule.or("MODIFY", "REMOVE"),
+        }),
+      ],
+    }),
+  );
+  table.grantStreamRead(collabRevokerLambda);
+}
+backend.collabRevokerHandler.addEnvironment(
+  "COLLAB_STREAM_TABLES",
+  dataStack.toJsonString(collabStreamTableKinds),
+);
+backend.addOutput({
+  custom: {
+    COLLAB_REVOKER_FUNCTION_NAME: collabRevokerLambda.functionName,
+  },
+});
+
+// groupManager invokes the revoker synchronously after membership removal.
+backend.sectionHandler.addEnvironment(
+  "COLLAB_REVOKER_FUNCTION_NAME",
+  collabRevokerLambda.functionName,
+);
+collabRevokerLambda.grantInvoke(backend.sectionHandler.resources.lambda);
+backend.collabGroupReconcileHandler.addEnvironment(
+  "COLLAB_REVOKER_FUNCTION_NAME",
+  collabRevokerLambda.functionName,
+);
+collabRevokerLambda.grantInvoke(collabGroupReconcileLambda);
+new events.Rule(dataStack, "CollabGroupReconcileSchedule", {
+  description: "Reconciles collaboration groups against Cognito",
+  schedule: events.Schedule.rate(cdk.Duration.days(1)),
+  targets: [new targets.LambdaFunction(collabGroupReconcileLambda)],
+});
+new Alarm(dataStack, "CollabGroupReconcileFailures", {
+  metric: collabGroupReconcileLambda.metricErrors({
+    period: cdk.Duration.minutes(5),
+  }),
+  threshold: 0,
+  evaluationPeriods: 1,
+  comparisonOperator: ComparisonOperator.GREATER_THAN_THRESHOLD,
+});
+const collabLambdaErrorSources = [
+  ["CollabSessionErrors", collabSessionLambda],
+  ["CollabAuthorizerErrors", collabIotAuthorizerLambda],
+  ["CollabHistoryErrors", collabHistoryLambda],
+  ["CollabCompactorErrors", collabCompactorLambda],
+  ["CollabMigrationErrors", collabMigrationLambda],
+  ["CollabBotErrors", collabBotLambda],
+  ["CollabRevokerErrors", collabRevokerLambda],
+  ["CollabGroupReconcileLambdaErrors", collabGroupReconcileLambda],
+] as const;
+for (const [alarmId, fn] of collabLambdaErrorSources) {
+  new Alarm(dataStack, alarmId, {
+    metric: fn.metricErrors({ period: cdk.Duration.minutes(5) }),
+    threshold: 0,
+    evaluationPeriods: 1,
+    comparisonOperator: ComparisonOperator.GREATER_THAN_THRESHOLD,
+  });
+}
+new Alarm(dataStack, "CollabSessionLambdaThrottles", {
+  metric: collabSessionLambda.metricThrottles({
+    period: cdk.Duration.minutes(5),
+  }),
+  threshold: 0,
+  evaluationPeriods: 1,
+  comparisonOperator: ComparisonOperator.GREATER_THAN_THRESHOLD,
+});
+const collabSessionLogGroup = new logs.LogGroup(
+  dataStack,
+  "CollabSessionLambdaLogGroup",
+  {
+    logGroupName: `/aws/lambda/${collabSessionLambda.functionName}`,
+    retention: logs.RetentionDays.ONE_MONTH,
+    removalPolicy: cdk.RemovalPolicy.RETAIN,
+  },
+);
+const collabKmsSignThrottles = new logs.MetricFilter(
+  dataStack,
+  "CollabKmsSignThrottlesMetric",
+  {
+    logGroup: collabSessionLogGroup,
+    filterPattern: logs.FilterPattern.literal('"KMS Sign throttled"'),
+    metricNamespace: "HomeworkSupply/Collaboration",
+    metricName: "KmsSignThrottles",
+    metricValue: "1",
+  },
+);
+new Alarm(dataStack, "CollabKmsSignThrottles", {
+  metric: collabKmsSignThrottles.metric({
+    statistic: "Sum",
+    period: cdk.Duration.minutes(5),
+  }),
+  threshold: 0,
+  evaluationPeriods: 1,
+  comparisonOperator: ComparisonOperator.GREATER_THAN_THRESHOLD,
+});
+new Alarm(dataStack, "CollabCompactorDlqDepth", {
+  metric: new Metric({
+    namespace: "AWS/SQS",
+    metricName: "ApproximateNumberOfMessagesVisible",
+    dimensionsMap: { QueueName: collabCompactorDlq.queueName },
+    statistic: "Maximum",
+    period: cdk.Duration.minutes(1),
+  }),
+  threshold: 0,
+  evaluationPeriods: 1,
+  comparisonOperator: ComparisonOperator.GREATER_THAN_THRESHOLD,
+});
+new Alarm(dataStack, "CollabBotDlqDepth", {
+  metric: new Metric({
+    namespace: "AWS/SQS",
+    metricName: "ApproximateNumberOfMessagesVisible",
+    dimensionsMap: { QueueName: collabBotDlq.queueName },
+    statistic: "Maximum",
+    period: cdk.Duration.minutes(1),
+  }),
+  threshold: 0,
+  evaluationPeriods: 1,
+  comparisonOperator: ComparisonOperator.GREATER_THAN_THRESHOLD,
+});
+const collabIotAlarmMetrics = [
+  {
+    id: "CollabIotAuthenticationFailures",
+    metricName: "Connection.AuthNError",
+    threshold: 10,
+  },
+  {
+    id: "CollabIotConnectionThrottles",
+    metricName: "Connect.Throttle",
+    threshold: 0,
+  },
+  {
+    id: "CollabIotPublishThrottles",
+    metricName: "PublishIn.Throttle",
+    threshold: 0,
+  },
+] as const;
+for (const { id, metricName, threshold } of collabIotAlarmMetrics) {
+  new Alarm(dataStack, id, {
+    metric: new Metric({
+      namespace: "AWS/IoT",
+      metricName,
+      dimensionsMap: { Protocol: "MQTT" },
+      statistic: "Sum",
+      period: cdk.Duration.minutes(5),
+    }),
+    threshold,
+    evaluationPeriods: 1,
+    comparisonOperator: ComparisonOperator.GREATER_THAN_THRESHOLD,
+  });
+}
+new logs.MetricFilter(dataStack, "CollabIotRuleActionErrorMetric", {
+  logGroup: collabRuleErrorLogGroup,
+  filterPattern: logs.FilterPattern.allEvents(),
+  metricNamespace: "HomeworkSupply/Collaboration",
+  metricName: "IotRuleActionErrors",
+});
+new Alarm(dataStack, "CollabIotRuleActionErrors", {
+  metric: new Metric({
+    namespace: "HomeworkSupply/Collaboration",
+    metricName: "IotRuleActionErrors",
+    statistic: "Sum",
+    period: cdk.Duration.minutes(5),
+  }),
+  threshold: 0,
+  evaluationPeriods: 1,
+  comparisonOperator: ComparisonOperator.GREATER_THAN_THRESHOLD,
+});
+const collabCompactorLogGroup = new logs.LogGroup(
+  dataStack,
+  "CollabCompactorLambdaLogGroup",
+  {
+    logGroupName: `/aws/lambda/${collabCompactorLambda.functionName}`,
+    retention: logs.RetentionDays.ONE_MONTH,
+    removalPolicy: cdk.RemovalPolicy.RETAIN,
+  },
+);
+const collabCompactorConflicts = new logs.MetricFilter(
+  dataStack,
+  "CollabCompactorConflictMetric",
+  {
+    logGroup: collabCompactorLogGroup,
+    filterPattern: logs.FilterPattern.literal(
+      '"Manifest conflict; retrying"',
+    ),
+    metricNamespace: "HomeworkSupply/Collaboration",
+    metricName: "CompactorManifestConflicts",
+  },
+);
+new Alarm(dataStack, "CollabCompactorManifestConflicts", {
+  metric: collabCompactorConflicts.metric({
+    statistic: "Sum",
+    period: cdk.Duration.minutes(5),
+  }),
+  threshold: 10,
+  evaluationPeriods: 1,
+  comparisonOperator: ComparisonOperator.GREATER_THAN_THRESHOLD,
+});
+const collabAuthorizerLogGroup = new logs.LogGroup(
+  dataStack,
+  "CollabAuthorizerLambdaLogGroup",
+  {
+    logGroupName: `/aws/lambda/${collabIotAuthorizerLambda.functionName}`,
+    retention: logs.RetentionDays.ONE_MONTH,
+    removalPolicy: cdk.RemovalPolicy.RETAIN,
+  },
+);
+const collabDuplicateTicketMetric = new logs.MetricFilter(
+  dataStack,
+  "CollabDuplicateTicketMetric",
+  {
+    logGroup: collabAuthorizerLogGroup,
+    filterPattern: logs.FilterPattern.literal(
+      '"DUPLICATE_COLLAB_TICKET_JTI"',
+    ),
+    metricNamespace: "HomeworkSupply/Collaboration",
+    metricName: "DuplicateTicketJti",
+  },
+);
+new Alarm(dataStack, "CollabDuplicateTicketJti", {
+  metric: collabDuplicateTicketMetric.metric({
+    statistic: "Sum",
+    period: cdk.Duration.minutes(5),
+  }),
+  threshold: 0,
+  evaluationPeriods: 1,
+  comparisonOperator: ComparisonOperator.GREATER_THAN_THRESHOLD,
+});
+
+// GetObject backs both the manifest read and the presigned URLs.
+collabHistoryLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["s3:GetObject"],
+    resources: [collabBucketObjects],
+  }),
+);
+collabHistoryLambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ["s3:ListBucket"],
+    resources: [collabBucket.bucketArn],
+    conditions: { StringLike: { "s3:prefix": ["collab/*"] } },
+  }),
+);
 
 // Grant Cognito permissions to collaborator handler for instructor search
 const collaboratorCognitoPolicy = new Policy(
@@ -1488,6 +2472,13 @@ cfnBucket.addPropertyOverride(
 );
 cfnBucket.addPropertyOverride("LifecycleConfiguration.Rules", [
   {
+    // Collaboration history is never deleted; it only moves to cheaper storage.
+    Id: "CollabHistoryInfrequentAccess",
+    Status: "Enabled",
+    Prefix: "collab/",
+    Transitions: [{ StorageClass: "STANDARD_IA", TransitionInDays: 30 }],
+  },
+  {
     Id: "DocumentAnalysisMapArtifactsExpiry",
     Status: "Enabled",
     Prefix: "document-analysis-map-output/",
@@ -1944,72 +2935,6 @@ backend.addOutput({
     },
   },
 });
-
-/**
- * WebSocket API for real-time collaboration
- *
- * Uses custom CDK construct for WebSocket infrastructure
- * Created on data stack since websocketHandler is also on data stack
- *
- * Requires Unit/HomeworkRoom/Section/Notification tables to exist, which
- * isn't guaranteed during an early bootstrap phase (see
- * filterSchemaForBootstrapPhase above) — skip wiring until a phase that
- * includes all of them (always true for the final, unfiltered deploy).
- */
-const unitTableForWebsocket = backend.data.resources.tables["Unit"];
-const homeworkRoomTableForWebsocket =
-  backend.data.resources.tables["HomeworkRoom"];
-const sectionTableForWebsocket = backend.data.resources.tables["Section"];
-const notificationTableForWebsocket =
-  backend.data.resources.tables["Notification"];
-
-if (
-  unitTableForWebsocket &&
-  homeworkRoomTableForWebsocket &&
-  sectionTableForWebsocket &&
-  notificationTableForWebsocket
-) {
-  const websocketApi = new WebSocketApiConstruct(dataStack, "WebSocketApi", {
-    unitTable: unitTableForWebsocket,
-    homeworkRoomTable: homeworkRoomTableForWebsocket,
-    sectionTable: sectionTableForWebsocket,
-    notificationTable: notificationTableForWebsocket,
-    websocketLambda: backend.websocketHandler.resources.lambda,
-  });
-
-  // Set environment variables for Lambda
-  backend.websocketHandler.addEnvironment(
-    "CONNECTIONS_TABLE_NAME",
-    websocketApi.connectionsTable.tableName,
-  );
-  backend.websocketHandler.addEnvironment(
-    "UNIT_TABLE_NAME",
-    unitTableForWebsocket.tableName,
-  );
-  backend.websocketHandler.addEnvironment(
-    "HOMEWORK_ROOM_TABLE_NAME",
-    homeworkRoomTableForWebsocket.tableName,
-  );
-  backend.websocketHandler.addEnvironment(
-    "SECTION_TABLE_NAME",
-    sectionTableForWebsocket.tableName,
-  );
-  backend.websocketHandler.addEnvironment(
-    "NOTIFICATION_TABLE_NAME",
-    notificationTableForWebsocket.tableName,
-  );
-
-  // Export WebSocket endpoint using CFN intrinsic functions to construct URL at deploy time
-  backend.addOutput({
-    custom: {
-      WEBSOCKET_API: {
-        apiId: websocketApi.api.apiId,
-        stageName: websocketApi.stage.stageName,
-        region: Stack.of(websocketApi).region,
-      },
-    },
-  });
-}
 
 // ==========================================================================
 // Gamification Handler — IAM + env config

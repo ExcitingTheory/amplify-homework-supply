@@ -5,8 +5,9 @@ import {
 } from "lexical";
 import {
   isCallResponseScript,
+  migrateCallResponseScript,
   type CallResponseScript,
-} from "../../../utils/callResponse/buildCallResponseScript";
+} from "../../../utils/callResponse/script";
 
 export class CallResponseNodeServer extends DecoratorNode<null> {
   __script: CallResponseScript;
@@ -20,13 +21,14 @@ export class CallResponseNodeServer extends DecoratorNode<null> {
   }
 
   static importJSON(serializedNode: SerializedLexicalNode): CallResponseNodeServer {
-    if (
-      !("script" in serializedNode) ||
-      !isCallResponseScript(serializedNode.script)
-    ) {
+    const script =
+      "script" in serializedNode
+        ? migrateCallResponseScript(serializedNode.script)
+        : undefined;
+    if (!isCallResponseScript(script)) {
       throw new Error("Invalid call-response node data");
     }
-    return new CallResponseNodeServer(serializedNode.script);
+    return new CallResponseNodeServer(script);
   }
 
   constructor(script: CallResponseScript, key?: NodeKey) {

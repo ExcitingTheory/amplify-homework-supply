@@ -4,32 +4,32 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import UnitContext from "../../../context/unitContext";
 import type { UnitContextValue } from "../../../context/unitContext";
 import CallResponsePlayer from "./CallResponsePlayer";
-import type { CallResponseScript } from "../../../utils/callResponse/buildCallResponseScript";
+import type { CallResponseScript } from "../../../utils/callResponse/script";
 
 const script: CallResponseScript = {
-  cardKey: "trump-i-the-magus",
-  title: "The Magus",
+  id: "planets",
+  title: "Planets",
   voices: { narrator: "alloy", answer: "nova" },
   cues: [
     {
-      id: "magus-number-prompt",
+      id: "planets-count-prompt",
       kind: "prompt",
-      text: "The Magus. Number?",
+      text: "Planets. How many orbit the Sun?",
     },
     {
-      id: "magus-number-response",
+      id: "planets-count-response",
       kind: "response",
-      expected: "I",
-      accept: ["one", "1"],
-      field: "number",
+      expected: "eight",
+      accept: ["8"],
+      field: "count",
       minMs: 2500,
       maxMs: 8000,
       silenceEndMs: 700,
     },
     {
-      id: "magus-number-answer",
+      id: "planets-count-answer",
       kind: "answer",
-      text: "Number: I.",
+      text: "Count: eight.",
     },
   ],
 };
@@ -176,7 +176,7 @@ function textSlide(text: string) {
 
 const slidedScript: CallResponseScript = {
   ...script,
-  cues: script.cues.map((cue) => ({ ...cue, slide: textSlide("The Magus") })),
+  cues: script.cues.map((cue) => ({ ...cue, slide: textSlide("Planets") })),
 };
 
 function lexicalState(children: unknown[]) {
@@ -203,7 +203,7 @@ const paragraphState = lexicalState([
       {
         type: "text",
         version: 1,
-        text: "Mercury rules Beth",
+        text: "Mercury is closest to the Sun",
         detail: 0,
         format: 0,
         mode: "normal",
@@ -263,7 +263,7 @@ const fakeMicStream = async () =>
 function ThreeCuePractice() {
   return (
     <UnitContext.Provider value={unitContext}>
-      <CallResponsePlayer blockId="magus-card" script={script} />
+      <CallResponsePlayer blockId="planets-block" script={script} />
     </UnitContext.Provider>
   );
 }
@@ -285,11 +285,11 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Idle: Story = {
-  args: { blockId: "magus-card", script },
+  args: { blockId: "planets-block", script },
 };
 
 export const ThreeCuePracticeStory: Story = {
-  args: { blockId: "magus-card", script },
+  args: { blockId: "planets-block", script },
   render: () => <ThreeCuePractice />,
   play: async ({ canvasElement }) => {
     const restore: Array<() => void> = [];
@@ -335,7 +335,7 @@ export const ThreeCuePracticeStory: Story = {
 };
 
 export const Arming: Story = {
-  args: { blockId: "magus-card", script },
+  args: { blockId: "planets-block", script },
   play: async ({ canvasElement }) => {
     await runWithFakeMic(
       () => new Promise<MediaStream>(() => undefined),
@@ -353,7 +353,7 @@ export const Arming: Story = {
 };
 
 export const PromptWithTextSlide: Story = {
-  args: { blockId: "magus-card", script: slidedScript },
+  args: { blockId: "planets-block", script: slidedScript },
   play: async ({ canvasElement }) => {
     await runWithFakeMic(fakeMicStream, async () => {
       const canvas = within(canvasElement);
@@ -361,9 +361,9 @@ export const PromptWithTextSlide: Story = {
         canvas.getByRole("button", { name: "Start call and response" }),
       );
       await expect(await canvas.findByTestId("call-response-slide")).toHaveTextContent(
-        "The Magus",
+        "Planets",
       );
-      await expect(canvas.getByText("The Magus. Number?")).toBeInTheDocument();
+      await expect(canvas.getByText("Planets. How many orbit the Sun?")).toBeInTheDocument();
       await expect(
         canvas.queryByRole("progressbar", { name: "Microphone activity" }),
       ).not.toBeInTheDocument();
@@ -372,7 +372,7 @@ export const PromptWithTextSlide: Story = {
 };
 
 export const ResponseWindow: Story = {
-  args: { blockId: "magus-card", script: slidedScript },
+  args: { blockId: "planets-block", script: slidedScript },
   play: async ({ canvasElement }) => {
     await runWithFakeMic(fakeMicStream, async () => {
       const canvas = within(canvasElement);
@@ -383,20 +383,20 @@ export const ResponseWindow: Story = {
         await canvas.findByRole("button", { name: "Continue" }),
       );
       await expect(
-        await canvas.findByText("Your response: number"),
+        await canvas.findByText("Your response: count"),
       ).toBeInTheDocument();
       await expect(
         canvas.getByRole("progressbar", { name: "Microphone activity" }),
       ).toBeInTheDocument();
       await expect(canvas.getByTestId("call-response-slide")).toHaveTextContent(
-        "The Magus",
+        "Planets",
       );
     });
   },
 };
 
 export const AnswerCue: Story = {
-  args: { blockId: "magus-card", script },
+  args: { blockId: "planets-block", script },
   play: async ({ canvasElement }) => {
     await runWithFakeMic(fakeMicStream, async () => {
       const canvas = within(canvasElement);
@@ -409,7 +409,7 @@ export const AnswerCue: Story = {
       await userEvent.click(
         await canvas.findByRole("button", { name: "Finish response" }),
       );
-      await expect(await canvas.findByText("Number: I.")).toBeInTheDocument();
+      await expect(await canvas.findByText("Count: eight.")).toBeInTheDocument();
       await expect(
         canvas.queryByRole("progressbar", { name: "Microphone activity" }),
       ).not.toBeInTheDocument();
@@ -418,7 +418,7 @@ export const AnswerCue: Story = {
 };
 
 export const PermissionDenied: Story = {
-  args: { blockId: "magus-card", script },
+  args: { blockId: "planets-block", script },
   play: async ({ canvasElement }) => {
     await runWithFakeMic(
       async () => {
@@ -443,7 +443,7 @@ export const PermissionDenied: Story = {
 };
 
 export const LexicalSlide: Story = {
-  args: { blockId: "magus-card", script: withSlide({ type: "lexical", state: paragraphState }) },
+  args: { blockId: "planets-block", script: withSlide({ type: "lexical", state: paragraphState }) },
   play: async ({ canvasElement }) => {
     await runWithFakeMic(fakeMicStream, async () => {
       const canvas = within(canvasElement);
@@ -451,7 +451,7 @@ export const LexicalSlide: Story = {
         canvas.getByRole("button", { name: "Start call and response" }),
       );
       await expect(
-        await canvas.findByText("Mercury rules Beth", {}, { timeout: 10_000 }),
+        await canvas.findByText("Mercury is closest to the Sun", {}, { timeout: 10_000 }),
       ).toBeInTheDocument();
     });
   },
@@ -461,7 +461,7 @@ const gradedSaveGrade = fn();
 
 export const GradedSlideDuringResponse: Story = {
   args: {
-    blockId: "magus-card",
+    blockId: "planets-block",
     script: withSlide({ type: "lexical", state: gradedQuizState, graded: true }, true),
   },
   decorators: [
@@ -484,19 +484,19 @@ export const GradedSlideDuringResponse: Story = {
         await canvas.findByRole("button", { name: "Continue" }),
       );
       await expect(
-        await canvas.findByText("Your response: number"),
+        await canvas.findByText("Your response: count"),
       ).toBeInTheDocument();
       await userEvent.click(
         await canvas.findByLabelText("Mercury", {}, { timeout: 10_000 }),
       );
       await waitFor(() => expect(gradedSaveGrade).toHaveBeenCalled());
       const saved = gradedSaveGrade.mock.calls.at(-1)?.[0] as {
-        "magus-card": {
+        "planets-block": {
           cues: Record<string, { slide?: { complete: boolean; accuracy: number } }>;
         };
       };
       await expect(
-        saved["magus-card"].cues["magus-number-response"]?.slide,
+        saved["planets-block"].cues["planets-count-response"]?.slide,
       ).toMatchObject({ complete: true, accuracy: 100 });
     });
   },

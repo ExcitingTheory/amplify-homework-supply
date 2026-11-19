@@ -93,6 +93,7 @@ export class ImageNode extends DecoratorNode {
     return { element };
   }
 
+  /** @returns {import("lexical").DOMConversionMap} */
   static importDOM() {
     return {
       img: () => ({

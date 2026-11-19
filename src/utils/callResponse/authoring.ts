@@ -1,6 +1,6 @@
 import type {
   CallResponseScript,
-} from "./buildCallResponseScript";
+} from "./script";
 import { computeResponseWindow } from "./responseWindow";
 
 export interface AuthoringQuestion {
@@ -31,7 +31,7 @@ export const TTS_VOICES = [
 
 function parseMetadata(
   metadata: string | null | undefined,
-): { field?: string; accept: string[]; card?: string } {
+): { field?: string; accept: string[] } {
   if (!metadata) return { accept: [] };
   try {
     const parsed: unknown = JSON.parse(metadata);
@@ -39,7 +39,6 @@ function parseMetadata(
     const record = parsed as Record<string, unknown>;
     return {
       field: typeof record.field === "string" ? record.field : undefined,
-      card: typeof record.card === "string" ? record.card : undefined,
       accept: Array.isArray(record.accept)
         ? record.accept.filter(
             (answer): answer is string => typeof answer === "string",
@@ -49,10 +48,6 @@ function parseMetadata(
   } catch {
     return { accept: [] };
   }
-}
-
-export function questionCardKey(question: AuthoringQuestion): string | null {
-  return parseMetadata(question.metadata).card ?? null;
 }
 
 /** Appends one prompt, response, and answer cue per question that has both parts. */
@@ -67,7 +62,7 @@ export function appendQuestionCues(
     const prompt = question.prompt?.trim();
     const answer = question.answer?.trim();
     if (!prompt || !answer) continue;
-    const baseId = `${script.cardKey}-q-${question.id}`;
+    const baseId = `${script.id}-q-${question.id}`;
     if (existingIds.has(`${baseId}-prompt`)) continue;
     const metadata = parseMetadata(question.metadata);
     cues.push(

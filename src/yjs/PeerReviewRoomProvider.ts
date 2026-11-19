@@ -12,6 +12,7 @@
 
 import * as Y from 'yjs'
 import { YjsDocProvider, YjsProviderConfig } from './YjsProvider'
+import type { CollabControlMessage } from './mqttCodec'
 
 // ============================================================================
 // Types
@@ -32,7 +33,6 @@ export interface PeerReviewRoomConfig extends Omit<YjsProviderConfig, 'docName'>
   roomId: string
   gradeId: string
   user: PeerReviewUser
-  wsUrl?: string
 }
 
 export interface RoomMessage {
@@ -68,7 +68,11 @@ export class PeerReviewRoomProvider extends YjsDocProvider {
   private messagesArray: Y.Array<RoomMessage>
   private retractedIds: Set<string> = new Set()
   private retractListeners: Set<(messageId: string) => void> = new Set()
-  private wsMessageHandler: ((event: MessageEvent) => void) | null = null
+  private controlHandler = (message: CollabControlMessage) => {
+    if (message.kind === 'retract') {
+      this.handleRetract(message.messageId)
+    }
+  }
 
   constructor(config: PeerReviewRoomConfig) {
     const docName = `review-${config.roomId}`
@@ -76,6 +80,7 @@ export class PeerReviewRoomProvider extends YjsDocProvider {
     super({
       ...config,
       docName,
+      collabDocKey: `review:${config.roomId}`,
     })
 
     this.roomId = config.roomId
@@ -102,48 +107,8 @@ export class PeerReviewRoomProvider extends YjsDocProvider {
     })
   }
 
-  /**
-   * Listen for server-sent JSON messages on the underlying WebSocket.
-   * y-websocket uses binary frames for Yjs protocol; our server sends
-   * JSON text frames for side-channel events (retract, chat confirmations).
-   */
   private setupRetractListener(): void {
-    const wsProvider = (this as any).wsProvider
-    if (!wsProvider) return
-
-    // y-websocket exposes the raw WebSocket as `ws` or via `websocket` getter
-    const attachListener = () => {
-      const ws: WebSocket | null = wsProvider.ws || wsProvider.websocket || null
-      if (!ws) return
-
-      this.wsMessageHandler = (event: MessageEvent) => {
-        // Only handle text frames (JSON); binary frames are Yjs protocol
-        if (typeof event.data !== 'string') return
-
-        try {
-          const msg = JSON.parse(event.data)
-          if (msg.action === 'retract' && msg.messageId) {
-            this.handleRetract(msg.messageId)
-          }
-        } catch {
-          // Not JSON — ignore (could be y-websocket internal text)
-        }
-      }
-
-      ws.addEventListener('message', this.wsMessageHandler)
-    }
-
-    // WebSocket might not be connected yet — listen for status changes
-    wsProvider.on('status', ({ status }: { status: string }) => {
-      if (status === 'connected') {
-        attachListener()
-      }
-    })
-
-    // If already connected, attach immediately
-    if (wsProvider.ws || wsProvider.websocket) {
-      attachListener()
-    }
+    this.on('control', this.controlHandler)
   }
 
   /**

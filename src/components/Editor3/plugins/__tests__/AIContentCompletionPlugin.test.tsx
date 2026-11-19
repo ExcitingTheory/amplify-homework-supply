@@ -19,6 +19,7 @@ import { HeadingNode, $isHeadingNode } from "@lexical/rich-text";
 import { AnswerNode } from "../AnswerPlugin";
 import { QuizNode } from "../QuizPlugin";
 import AIContentCompletionPlugin from "../AIContentCompletionPlugin";
+import { PROMPT_AI_COMPLETION_COMMAND } from "../../constants/aiCompletion";
 import UnitContext from "../../../../context/unitContext";
 import SettingsContext from "../../../../context/settingsContext";
 import DictionaryContext from "../../../../context/dictionaryContext";
@@ -67,6 +68,70 @@ afterEach(() => {
 });
 
 describe("AI ghost-text completion", () => {
+  it("uses a prompt and the selected block to render an inline completion", async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response("A tailored continuation."));
+    vi.stubGlobal("fetch", fetch);
+    let editor: LexicalEditor | undefined;
+    render(
+      <UnitContext.Provider value={{
+        unit: { id: "unit-1", name: "Plants" },
+        dictionary: {},
+        questionBank: {},
+        files: {},
+      }}>
+        <LexicalComposer initialConfig={{
+          namespace: "prompted-completion-test",
+          nodes: [AIContentSuggestionNode, AILoadingNode, HeadingNode],
+          editorState: () => {
+            $getRoot().append(
+              $createParagraphNode().append($createTextNode("First block")),
+              $createParagraphNode().append($createTextNode("Photosynthesis converts light")),
+            );
+          },
+          onError: (error) => { throw error; },
+        }}>
+          <RichTextPlugin contentEditable={<ContentEditable />} placeholder={null} ErrorBoundary={LexicalErrorBoundary} />
+          <AIContentCompletionPlugin />
+          <CaptureEditor onReady={(value) => { editor = value; }} />
+        </LexicalComposer>
+      </UnitContext.Provider>,
+    );
+
+    await waitFor(() => expect(editor).toBeDefined());
+    const targetKey = editor!.getEditorState().read(() =>
+      $getRoot().getLastChildOrThrow().getKey(),
+    );
+    await act(async () => {
+      expect(editor!.dispatchCommand(PROMPT_AI_COMPLETION_COMMAND, {
+        prompt: "Add a sentence about chlorophyll",
+        nodeKey: targetKey,
+      })).toBe(true);
+    });
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    const request = JSON.parse(fetch.mock.calls[0][1].body);
+    expect(request.prompt).toContain("Add a sentence about chlorophyll");
+    expect(request.prompt).toContain("Photosynthesis converts light");
+    const continuation = await screen.findByText("A tailored continuation.");
+    const preview = continuation.closest('[contenteditable="false"]');
+    expect(preview).toHaveStyle({
+      opacity: "0.55",
+      "font-style": "italic",
+    });
+    await act(async () => {
+      expect(editor!.dispatchCommand(KEY_TAB_COMMAND, new KeyboardEvent("keydown", {
+        key: "Tab",
+      }))).toBe(true);
+    });
+    await waitFor(() => {
+      expect(preview).not.toBeInTheDocument();
+      const accepted = screen.getByText(/Photosynthesis converts light A tailored continuation\./);
+      expect(accepted.closest('[contenteditable="false"]')).toBeNull();
+      expect(accepted.style.opacity).toBe("");
+      expect(accepted.style.fontStyle).toBe("");
+    });
+  });
+
   it("renders custom block previews when replacing loading and updating streamed ghost text", async () => {
     const word = { id: "word-1", phrase: "Chloroplast", definition: "A cell organelle" };
     let streamController: ReadableStreamDefaultController<Uint8Array>;

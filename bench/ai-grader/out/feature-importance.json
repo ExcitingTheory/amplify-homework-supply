@@ -1,0 +1,110 @@
+[
+ {
+  "feature": "len_ratio",
+  "gain_share": 0.09778756976442056
+ },
+ {
+  "feature": "clause_best",
+  "gain_share": 0.09088594057224512
+ },
+ {
+  "feature": "ref_recall",
+  "gain_share": 0.08978878874763688
+ },
+ {
+  "feature": "len_tokens",
+  "gain_share": 0.07809622453898324
+ },
+ {
+  "feature": "cos_sq",
+  "gain_share": 0.07471286801467365
+ },
+ {
+  "feature": "tok_jaccard_demoted",
+  "gain_share": 0.07452542946591202
+ },
+ {
+  "feature": "jaro_winkler",
+  "gain_share": 0.06949787183308662
+ },
+ {
+  "feature": "lev_sim",
+  "gain_share": 0.06445647033902188
+ },
+ {
+  "feature": "clause_cov_min",
+  "gain_share": 0.06280509069181155
+ },
+ {
+  "feature": "cos_sr_minus_sq",
+  "gain_share": 0.05582438707109243
+ },
+ {
+  "feature": "char3_jaccard",
+  "gain_share": 0.05418087541070559
+ },
+ {
+  "feature": "clause_cov_mean",
+  "gain_share": 0.05153268775138618
+ },
+ {
+  "feature": "cos_sr",
+  "gain_share": 0.04541513041676072
+ },
+ {
+  "feature": "stu_precision",
+  "gain_share": 0.025610706346160163
+ },
+ {
+  "feature": "cos_sc",
+  "gain_share": 0.023160401775726567
+ },
+ {
+  "feature": "copy_question",
+  "gain_share": 0.010802304913198722
+ },
+ {
+  "feature": "type_short_answer",
+  "gain_share": 0.009307870148877712
+ },
+ {
+  "feature": "neg_mismatch",
+  "gain_share": 0.006049643331965207
+ },
+ {
+  "feature": "type_definition",
+  "gain_share": 0.004921879621250735
+ },
+ {
+  "feature": "type_custom_criteria",
+  "gain_share": 0.003110952458387422
+ },
+ {
+  "feature": "num_recall",
+  "gain_share": 0.00292361286000931
+ },
+ {
+  "feature": "neg_student",
+  "gain_share": 0.0027198602586094942
+ },
+ {
+  "feature": "neg_reference",
+  "gain_share": 0.0011310181013161273
+ },
+ {
+  "feature": "num_extra",
+  "gain_share": 0.0007524155667620887
+ },
+ {
+  "feature": "injection",
+  "gain_share": 0.0
+ },
+ {
+  "feature": "no_attempt",
+  "gain_share": 0.0
+ },
+ {
+  "feature": "lang_ja",
+  "gain_share": 0.0
+ }
+]

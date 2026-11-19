@@ -203,6 +203,7 @@ function RetainedCompletion() {
       value={{
         ...context,
         unit: { ...context.unit, retryEnabled: false },
+        retryEnabled: false,
         name: "Advanced Japanese Vocabulary",
         grade: completedGrade,
         recentGrades: [completedGrade],

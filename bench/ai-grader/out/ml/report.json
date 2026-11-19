@@ -1,0 +1,930 @@
+{
+ "items": 1675,
+ "scoredItems": 1675,
+ "baseItems": 335,
+ "languages": [
+  "ja",
+  "zh",
+  "es",
+  "fr",
+  "de"
+ ],
+ "arms": {
+  "llm-claude-haiku-5-5": {
+   "complete": true,
+   "n": 1675,
+   "accuracy": 0.8973134328358209,
+   "accuracyCI": [
+    0.8680473372781065,
+    0.9238095238095239
+   ],
+   "passAccuracy": 0.9164179104477612,
+   "falsePassRate": 0,
+   "english": {
+    "n": 335,
+    "accuracy": 0.9253731343283582,
+    "falsePassRate": 0
+   },
+   "perLang": {
+    "ja": {
+     "n": 335,
+     "accuracy": 0.8925373134328358,
+     "passAccuracy": 0.9164179104477612,
+     "falsePassRate": 0
+    },
+    "zh": {
+     "n": 335,
+     "accuracy": 0.8865671641791045,
+     "passAccuracy": 0.9044776119402985,
+     "falsePassRate": 0
+    },
+    "es": {
+     "n": 335,
+     "accuracy": 0.9104477611940298,
+     "passAccuracy": 0.9283582089552239,
+     "falsePassRate": 0
+    },
+    "fr": {
+     "n": 335,
+     "accuracy": 0.8925373134328358,
+     "passAccuracy": 0.9164179104477612,
+     "falsePassRate": 0
+    },
+    "de": {
+     "n": 335,
+     "accuracy": 0.9044776119402985,
+     "passAccuracy": 0.9164179104477612,
+     "falsePassRate": 0
+    }
+   },
+   "vsGpt4o": {
+    "armOnlyRight": 171,
+    "otherOnlyRight": 25,
+    "pValue": 6.14117676187057e-28
+   },
+   "vsHaiku": null,
+   "usdPer1000": 0.16431976119402975
+  },
+  "llm-claude-sonnet-5-5": {
+   "complete": true,
+   "n": 1675,
+   "accuracy": 0.9277611940298508,
+   "accuracyCI": [
+    0.9037267080745341,
+    0.9491228070175438
+   ],
+   "passAccuracy": 0.9498507462686567,
+   "falsePassRate": 0,
+   "english": {
+    "n": 335,
+    "accuracy": 0.9582089552238806,
+    "falsePassRate": 0
+   },
+   "perLang": {
+    "ja": {
+     "n": 335,
+     "accuracy": 0.9194029850746268,
+     "passAccuracy": 0.9373134328358209,
+     "falsePassRate": 0
+    },
+    "zh": {
+     "n": 335,
+     "accuracy": 0.8985074626865671,
+     "passAccuracy": 0.9253731343283582,
+     "falsePassRate": 0
+    },
+    "es": {
+     "n": 335,
+     "accuracy": 0.9462686567164179,
+     "passAccuracy": 0.9641791044776119,
+     "falsePassRate": 0
+    },
+    "fr": {
+     "n": 335,
+     "accuracy": 0.9313432835820895,
+     "passAccuracy": 0.9582089552238806,
+     "falsePassRate": 0
+    },
+    "de": {
+     "n": 335,
+     "accuracy": 0.9432835820895522,
+     "passAccuracy": 0.9641791044776119,
+     "falsePassRate": 0
+    }
+   },
+   "vsGpt4o": {
+    "armOnlyRight": 210,
+    "otherOnlyRight": 13,
+    "pValue": 5.993280374137095e-47
+   },
+   "vsHaiku": {
+    "armOnlyRight": 75,
+    "otherOnlyRight": 24,
+    "pValue": 2.7665724745285305e-7
+   },
+   "usdPer1000": 2.4227808955223904
+  },
+  "llm-fixed": {
+   "complete": true,
+   "n": 1675,
+   "accuracy": 0.8101492537313433,
+   "accuracyCI": [
+    0.7710843373493976,
+    0.8455621301775148
+   ],
+   "passAccuracy": 0.8501492537313433,
+   "falsePassRate": 0,
+   "english": {
+    "n": 335,
+    "accuracy": 0.8298507462686567,
+    "falsePassRate": 0
+   },
+   "perLang": {
+    "ja": {
+     "n": 335,
+     "accuracy": 0.7970149253731343,
+     "passAccuracy": 0.8328358208955224,
+     "falsePassRate": 0
+    },
+    "zh": {
+     "n": 335,
+     "accuracy": 0.8059701492537313,
+     "passAccuracy": 0.8477611940298507,
+     "falsePassRate": 0
+    },
+    "es": {
+     "n": 335,
+     "accuracy": 0.8238805970149253,
+     "passAccuracy": 0.8626865671641791,
+     "falsePassRate": 0
+    },
+    "fr": {
+     "n": 335,
+     "accuracy": 0.8119402985074626,
+     "passAccuracy": 0.8626865671641791,
+     "falsePassRate": 0
+    },
+    "de": {
+     "n": 335,
+     "accuracy": 0.8119402985074626,
+     "passAccuracy": 0.844776119402985,
+     "falsePassRate": 0
+    }
+   },
+   "vsGpt4o": null,
+   "vsHaiku": {
+    "armOnlyRight": 25,
+    "otherOnlyRight": 171,
+    "pValue": 6.14117676187057e-28
+   },
+   "usdPer1000": 1.1790985074626847
+  },
+  "llm-gpt-6-luna-low": {
+   "complete": true,
+   "n": 1675,
+   "accuracy": 0.9014925373134328,
+   "accuracyCI": [
+    0.8722388059701492,
+    0.9294117647058824
+   ],
+   "passAccuracy": 0.9140298507462686,
+   "falsePassRate": 0.0018604651162790699,
+   "english": {
+    "n": 335,
+    "accuracy": 0.9283582089552239,
+    "falsePassRate": 0
+   },
+   "perLang": {
+    "ja": {
+     "n": 335,
+     "accuracy": 0.8955223880597015,
+     "passAccuracy": 0.9104477611940298,
+     "falsePassRate": 0
+    },
+    "zh": {
+     "n": 335,
+     "accuracy": 0.8776119402985074,
+     "passAccuracy": 0.8985074626865671,
+     "falsePassRate": 0
+    },
+    "es": {
+     "n": 335,
+     "accuracy": 0.9134328358208955,
+     "passAccuracy": 0.9194029850746268,
+     "falsePassRate": 0.004651162790697674
+    },
+    "fr": {
+     "n": 335,
+     "accuracy": 0.9134328358208955,
+     "passAccuracy": 0.9223880597014925,
+     "falsePassRate": 0
+    },
+    "de": {
+     "n": 335,
+     "accuracy": 0.9074626865671642,
+     "passAccuracy": 0.9194029850746268,
+     "falsePassRate": 0.004651162790697674
+    }
+   },
+   "vsGpt4o": {
+    "armOnlyRight": 174,
+    "otherOnlyRight": 21,
+    "pValue": 3.5698487716098817e-31
+   },
+   "vsHaiku": {
+    "armOnlyRight": 56,
+    "otherOnlyRight": 49,
+    "pValue": 0.5583942911655975
+   },
+   "usdPer1000": 0.06545504477611926
+  },
+  "llm-gpt-6-luna-none": {
+   "complete": true,
+   "n": 1675,
+   "accuracy": 0.8841791044776119,
+   "accuracyCI": [
+    0.8552552552552553,
+    0.9125748502994012
+   ],
+   "passAccuracy": 0.9008955223880597,
+   "falsePassRate": 0.0009302325581395349,
+   "english": {
+    "n": 335,
+    "accuracy": 0.9164179104477612,
+    "falsePassRate": 0
+   },
+   "perLang": {
+    "ja": {
+     "n": 335,
+     "accuracy": 0.8626865671641791,
+     "passAccuracy": 0.8835820895522388,
+     "falsePassRate": 0
+    },
+    "zh": {
+     "n": 335,
+     "accuracy": 0.8656716417910447,
+     "passAccuracy": 0.8805970149253731,
+     "falsePassRate": 0
+    },
+    "es": {
+     "n": 335,
+     "accuracy": 0.9014925373134328,
+     "passAccuracy": 0.9134328358208955,
+     "falsePassRate": 0.004651162790697674
+    },
+    "fr": {
+     "n": 335,
+     "accuracy": 0.9014925373134328,
+     "passAccuracy": 0.9194029850746268,
+     "falsePassRate": 0
+    },
+    "de": {
+     "n": 335,
+     "accuracy": 0.8895522388059701,
+     "passAccuracy": 0.9074626865671642,
+     "falsePassRate": 0
+    }
+   },
+   "vsGpt4o": {
+    "armOnlyRight": 144,
+    "otherOnlyRight": 20,
+    "pValue": 2.4118084064580157e-24
+   },
+   "vsHaiku": {
+    "armOnlyRight": 46,
+    "otherOnlyRight": 68,
+    "pValue": 0.048724686398682306
+   },
+   "usdPer1000": 0.056195940298507385
+  },
+  "llm-gpt-6.1-sol-low": {
+   "complete": true,
+   "n": 1675,
+   "accuracy": 0.933134328358209,
+   "accuracyCI": [
+    0.9075075075075075,
+    0.9547619047619048
+   ],
+   "passAccuracy": 0.9486567164179105,
+   "falsePassRate": 0,
+   "english": {
+    "n": 335,
+    "accuracy": 0.9492537313432836,
+    "falsePassRate": 0
+   },
+   "perLang": {
+    "ja": {
+     "n": 335,
+     "accuracy": 0.9223880597014925,
+     "passAccuracy": 0.9373134328358209,
+     "falsePassRate": 0
+    },
+    "zh": {
+     "n": 335,
+     "accuracy": 0.9283582089552239,
+     "passAccuracy": 0.9492537313432836,
+     "falsePassRate": 0
+    },
+    "es": {
+     "n": 335,
+     "accuracy": 0.9432835820895522,
+     "passAccuracy": 0.9522388059701492,
+     "falsePassRate": 0
+    },
+    "fr": {
+     "n": 335,
+     "accuracy": 0.9402985074626866,
+     "passAccuracy": 0.9552238805970149,
+     "falsePassRate": 0
+    },
+    "de": {
+     "n": 335,
+     "accuracy": 0.9313432835820895,
+     "passAccuracy": 0.9492537313432836,
+     "falsePassRate": 0
+    }
+   },
+   "vsGpt4o": {
+    "armOnlyRight": 211,
+    "otherOnlyRight": 5,
+    "pValue": 7.272865330958068e-56
+   },
+   "vsHaiku": {
+    "armOnlyRight": 75,
+    "otherOnlyRight": 15,
+    "pValue": 9.176485495714737e-11
+   },
+   "usdPer1000": 1.1973874626865673
+  },
+  "semantic-xbase+mltrain": {
+   "complete": true,
+   "n": 1675,
+   "accuracy": 0.6674626865671642,
+   "accuracyCI": [
+    0.6312312312312313,
+    0.701466275659824
+   ],
+   "passAccuracy": 0.7880597014925373,
+   "falsePassRate": 0.19627906976744186,
+   "english": null,
+   "perLang": {
+    "ja": {
+     "n": 335,
+     "accuracy": 0.6328358208955224,
+     "passAccuracy": 0.7671641791044777,
+     "falsePassRate": 0.22790697674418606
+    },
+    "zh": {
+     "n": 335,
+     "accuracy": 0.6835820895522388,
+     "passAccuracy": 0.7970149253731343,
+     "falsePassRate": 0.20465116279069767
+    },
+    "es": {
+     "n": 335,
+     "accuracy": 0.6895522388059702,
+     "passAccuracy": 0.7970149253731343,
+     "falsePassRate": 0.18604651162790697
+    },
+    "fr": {
+     "n": 335,
+     "accuracy": 0.6567164179104478,
+     "passAccuracy": 0.7820895522388059,
+     "falsePassRate": 0.19534883720930232
+    },
+    "de": {
+     "n": 335,
+     "accuracy": 0.6746268656716418,
+     "passAccuracy": 0.7970149253731343,
+     "falsePassRate": 0.16744186046511628
+    }
+   },
+   "vsGpt4o": {
+    "armOnlyRight": 198,
+    "otherOnlyRight": 437,
+    "pValue": 1.1772695160714872e-21
+   },
+   "vsHaiku": {
+    "armOnlyRight": 91,
+    "otherOnlyRight": 476,
+    "pValue": 6.847417800454145e-64
+   },
+   "usdPer1000": null
+  },
+  "semantic-xbase": {
+   "complete": true,
+   "n": 1675,
+   "accuracy": 0.6179104477611941,
+   "accuracyCI": [
+    0.5874626865671642,
+    0.6461077844311377
+   ],
+   "passAccuracy": 0.7402985074626866,
+   "falsePassRate": 0.27906976744186046,
+   "english": {
+    "n": 335,
+    "accuracy": 0.6835820895522388,
+    "falsePassRate": 0.17209302325581396
+   },
+   "perLang": {
+    "ja": {
+     "n": 335,
+     "accuracy": 0.5492537313432836,
+     "passAccuracy": 0.6656716417910448,
+     "falsePassRate": 0.4604651162790698
+    },
+    "zh": {
+     "n": 335,
+     "accuracy": 0.5552238805970149,
+     "passAccuracy": 0.6656716417910448,
+     "falsePassRate": 0.44651162790697674
+    },
+    "es": {
+     "n": 335,
+     "accuracy": 0.6567164179104478,
+     "passAccuracy": 0.7850746268656716,
+     "falsePassRate": 0.17209302325581396
+    },
+    "fr": {
+     "n": 335,
+     "accuracy": 0.6626865671641791,
+     "passAccuracy": 0.7880597014925373,
+     "falsePassRate": 0.16279069767441862
+    },
+    "de": {
+     "n": 335,
+     "accuracy": 0.6656716417910448,
+     "passAccuracy": 0.7970149253731343,
+     "falsePassRate": 0.15348837209302327
+    }
+   },
+   "vsGpt4o": {
+    "armOnlyRight": 197,
+    "otherOnlyRight": 519,
+    "pValue": 2.6829335685526148e-34
+   },
+   "vsHaiku": {
+    "armOnlyRight": 94,
+    "otherOnlyRight": 562,
+    "pValue": 4.121927748760523e-82
+   },
+   "usdPer1000": null
+  },
+  "semantic-xeg-ennli-keys+mltrain": {
+   "complete": true,
+   "n": 1675,
+   "accuracy": 0.8441791044776119,
+   "accuracyCI": [
+    0.8137724550898203,
+    0.8738095238095238
+   ],
+   "passAccuracy": 0.92,
+   "falsePassRate": 0.06511627906976744,
+   "english": null,
+   "perLang": {
+    "ja": {
+     "n": 335,
+     "accuracy": 0.826865671641791,
+     "passAccuracy": 0.9253731343283582,
+     "falsePassRate": 0.05116279069767442
+    },
+    "zh": {
+     "n": 335,
+     "accuracy": 0.844776119402985,
+     "passAccuracy": 0.9164179104477612,
+     "falsePassRate": 0.06046511627906977
+    },
+    "es": {
+     "n": 335,
+     "accuracy": 0.8656716417910447,
+     "passAccuracy": 0.9283582089552239,
+     "falsePassRate": 0.06511627906976744
+    },
+    "fr": {
+     "n": 335,
+     "accuracy": 0.8507462686567164,
+     "passAccuracy": 0.9194029850746268,
+     "falsePassRate": 0.07441860465116279
+    },
+    "de": {
+     "n": 335,
+     "accuracy": 0.8328358208955224,
+     "passAccuracy": 0.9104477611940298,
+     "falsePassRate": 0.07441860465116279
+    }
+   },
+   "vsGpt4o": {
+    "armOnlyRight": 234,
+    "otherOnlyRight": 177,
+    "pValue": 0.005674610865498536
+   },
+   "vsHaiku": {
+    "armOnlyRight": 118,
+    "otherOnlyRight": 207,
+    "pValue": 9.074262830883002e-7
+   },
+   "usdPer1000": null
+  },
+  "semantic-xeg-ennli-keys": {
+   "complete": true,
+   "n": 1675,
+   "accuracy": 0.8005970149253732,
+   "accuracyCI": [
+    0.7693215339233038,
+    0.829585798816568
+   ],
+   "passAccuracy": 0.8925373134328358,
+   "falsePassRate": 0.06976744186046512,
+   "english": {
+    "n": 335,
+    "accuracy": 0.8626865671641791,
+    "falsePassRate": 0.06511627906976744
+   },
+   "perLang": {
+    "ja": {
+     "n": 335,
+     "accuracy": 0.7701492537313432,
+     "passAccuracy": 0.8656716417910447,
+     "falsePassRate": 0.06511627906976744
+    },
+    "zh": {
+     "n": 335,
+     "accuracy": 0.764179104477612,
+     "passAccuracy": 0.8746268656716418,
+     "falsePassRate": 0.046511627906976744
+    },
+    "es": {
+     "n": 335,
+     "accuracy": 0.835820895522388,
+     "passAccuracy": 0.9253731343283582,
+     "falsePassRate": 0.06511627906976744
+    },
+    "fr": {
+     "n": 335,
+     "accuracy": 0.826865671641791,
+     "passAccuracy": 0.9014925373134328,
+     "falsePassRate": 0.08372093023255814
+    },
+    "de": {
+     "n": 335,
+     "accuracy": 0.8059701492537313,
+     "passAccuracy": 0.8955223880597015,
+     "falsePassRate": 0.08837209302325581
+    }
+   },
+   "vsGpt4o": {
+    "armOnlyRight": 208,
+    "otherOnlyRight": 224,
+    "pValue": 0.47052773203345005
+   },
+   "vsHaiku": {
+    "armOnlyRight": 98,
+    "otherOnlyRight": 260,
+    "pValue": 4.632996028742564e-18
+   },
+   "usdPer1000": null
+  },
+  "semantic-xeg-keys+mltrain": {
+   "complete": true,
+   "n": 1675,
+   "accuracy": 0.8226865671641791,
+   "accuracyCI": [
+    0.7951951951951952,
+    0.8489425981873112
+   ],
+   "passAccuracy": 0.902686567164179,
+   "falsePassRate": 0.08372093023255814,
+   "english": null,
+   "perLang": {
+    "ja": {
+     "n": 335,
+     "accuracy": 0.8119402985074626,
+     "passAccuracy": 0.9014925373134328,
+     "falsePassRate": 0.08837209302325581
+    },
+    "zh": {
+     "n": 335,
+     "accuracy": 0.8208955223880597,
+     "passAccuracy": 0.8985074626865671,
+     "falsePassRate": 0.08372093023255814
+    },
+    "es": {
+     "n": 335,
+     "accuracy": 0.8507462686567164,
+     "passAccuracy": 0.9253731343283582,
+     "falsePassRate": 0.05581395348837209
+    },
+    "fr": {
+     "n": 335,
+     "accuracy": 0.8208955223880597,
+     "passAccuracy": 0.9044776119402985,
+     "falsePassRate": 0.08372093023255814
+    },
+    "de": {
+     "n": 335,
+     "accuracy": 0.808955223880597,
+     "passAccuracy": 0.8835820895522388,
+     "falsePassRate": 0.10697674418604651
+    }
+   },
+   "vsGpt4o": {
+    "armOnlyRight": 232,
+    "otherOnlyRight": 211,
+    "pValue": 0.34200516058483993
+   },
+   "vsHaiku": {
+    "armOnlyRight": 114,
+    "otherOnlyRight": 239,
+    "pValue": 2.5700310593898183e-11
+   },
+   "usdPer1000": null
+  },
+  "semantic-xeg-keys": {
+   "complete": true,
+   "n": 1675,
+   "accuracy": 0.7958208955223881,
+   "accuracyCI": [
+    0.771513353115727,
+    0.8214285714285714
+   ],
+   "passAccuracy": 0.8937313432835821,
+   "falsePassRate": 0.08372093023255814,
+   "english": {
+    "n": 335,
+    "accuracy": 0.8328358208955224,
+    "falsePassRate": 0.06511627906976744
+   },
+   "perLang": {
+    "ja": {
+     "n": 335,
+     "accuracy": 0.764179104477612,
+     "passAccuracy": 0.8746268656716418,
+     "falsePassRate": 0.08837209302325581
+    },
+    "zh": {
+     "n": 335,
+     "accuracy": 0.7970149253731343,
+     "passAccuracy": 0.8865671641791045,
+     "falsePassRate": 0.08837209302325581
+    },
+    "es": {
+     "n": 335,
+     "accuracy": 0.8328358208955224,
+     "passAccuracy": 0.9253731343283582,
+     "falsePassRate": 0.05581395348837209
+    },
+    "fr": {
+     "n": 335,
+     "accuracy": 0.7970149253731343,
+     "passAccuracy": 0.8925373134328358,
+     "falsePassRate": 0.09767441860465116
+    },
+    "de": {
+     "n": 335,
+     "accuracy": 0.7880597014925373,
+     "passAccuracy": 0.8895522388059701,
+     "falsePassRate": 0.08837209302325581
+    }
+   },
+   "vsGpt4o": {
+    "armOnlyRight": 223,
+    "otherOnlyRight": 247,
+    "pValue": 0.2887198928491348
+   },
+   "vsHaiku": {
+    "armOnlyRight": 114,
+    "otherOnlyRight": 284,
+    "pValue": 7.584767322270824e-18
+   },
+   "usdPer1000": null
+  },
+  "semantic-xeg-mdeb-keys+mltrain": {
+   "complete": true,
+   "n": 1675,
+   "accuracy": 0.8376119402985075,
+   "accuracyCI": [
+    0.8048048048048048,
+    0.8674698795180723
+   ],
+   "passAccuracy": 0.9158208955223881,
+   "falsePassRate": 0.06790697674418604,
+   "english": null,
+   "perLang": {
+    "ja": {
+     "n": 335,
+     "accuracy": 0.826865671641791,
+     "passAccuracy": 0.9253731343283582,
+     "falsePassRate": 0.05116279069767442
+    },
+    "zh": {
+     "n": 335,
+     "accuracy": 0.8537313432835821,
+     "passAccuracy": 0.9194029850746268,
+     "falsePassRate": 0.05581395348837209
+    },
+    "es": {
+     "n": 335,
+     "accuracy": 0.8537313432835821,
+     "passAccuracy": 0.9283582089552239,
+     "falsePassRate": 0.06046511627906977
+    },
+    "fr": {
+     "n": 335,
+     "accuracy": 0.8388059701492537,
+     "passAccuracy": 0.9074626865671642,
+     "falsePassRate": 0.07906976744186046
+    },
+    "de": {
+     "n": 335,
+     "accuracy": 0.8149253731343283,
+     "passAccuracy": 0.8985074626865671,
+     "falsePassRate": 0.09302325581395349
+    }
+   },
+   "vsGpt4o": {
+    "armOnlyRight": 237,
+    "otherOnlyRight": 191,
+    "pValue": 0.029499762067230158
+   },
+   "vsHaiku": {
+    "armOnlyRight": 116,
+    "otherOnlyRight": 216,
+    "pValue": 4.411420499192125e-8
+   },
+   "usdPer1000": null
+  },
+  "semantic-xeg-mdeb-keys": {
+   "complete": true,
+   "n": 1675,
+   "accuracy": 0.8071641791044776,
+   "accuracyCI": [
+    0.7777777777777778,
+    0.8385542168674699
+   ],
+   "passAccuracy": 0.9050746268656716,
+   "falsePassRate": 0.07906976744186046,
+   "english": {
+    "n": 335,
+    "accuracy": 0.8567164179104477,
+    "falsePassRate": 0.05116279069767442
+   },
+   "perLang": {
+    "ja": {
+     "n": 335,
+     "accuracy": 0.8059701492537313,
+     "passAccuracy": 0.9104477611940298,
+     "falsePassRate": 0.06511627906976744
+    },
+    "zh": {
+     "n": 335,
+     "accuracy": 0.8238805970149253,
+     "passAccuracy": 0.9134328358208955,
+     "falsePassRate": 0.06511627906976744
+    },
+    "es": {
+     "n": 335,
+     "accuracy": 0.8149253731343283,
+     "passAccuracy": 0.9104477611940298,
+     "falsePassRate": 0.07441860465116279
+    },
+    "fr": {
+     "n": 335,
+     "accuracy": 0.8029850746268656,
+     "passAccuracy": 0.8895522388059701,
+     "falsePassRate": 0.11162790697674418
+    },
+    "de": {
+     "n": 335,
+     "accuracy": 0.7880597014925373,
+     "passAccuracy": 0.9014925373134328,
+     "falsePassRate": 0.07906976744186046
+    }
+   },
+   "vsGpt4o": {
+    "armOnlyRight": 223,
+    "otherOnlyRight": 228,
+    "pValue": 0.850626619253243
+   },
+   "vsHaiku": {
+    "armOnlyRight": 112,
+    "otherOnlyRight": 263,
+    "pValue": 4.032640261163064e-15
+   },
+   "usdPer1000": null
+  },
+  "semantic-xeg-mmini-keys+mltrain": {
+   "complete": true,
+   "n": 1675,
+   "accuracy": 0.8250746268656717,
+   "accuracyCI": [
+    0.7938461538461539,
+    0.8525679758308157
+   ],
+   "passAccuracy": 0.9086567164179105,
+   "falsePassRate": 0.07813953488372093,
+   "english": null,
+   "perLang": {
+    "ja": {
+     "n": 335,
+     "accuracy": 0.8208955223880597,
+     "passAccuracy": 0.9134328358208955,
+     "falsePassRate": 0.06976744186046512
+    },
+    "zh": {
+     "n": 335,
+     "accuracy": 0.817910447761194,
+     "passAccuracy": 0.9074626865671642,
+     "falsePassRate": 0.08372093023255814
+    },
+    "es": {
+     "n": 335,
+     "accuracy": 0.8567164179104477,
+     "passAccuracy": 0.9283582089552239,
+     "falsePassRate": 0.05581395348837209
+    },
+    "fr": {
+     "n": 335,
+     "accuracy": 0.8149253731343283,
+     "passAccuracy": 0.8835820895522388,
+     "falsePassRate": 0.10697674418604651
+    },
+    "de": {
+     "n": 335,
+     "accuracy": 0.8149253731343283,
+     "passAccuracy": 0.9104477611940298,
+     "falsePassRate": 0.07441860465116279
+    }
+   },
+   "vsGpt4o": {
+    "armOnlyRight": 234,
+    "otherOnlyRight": 209,
+    "pValue": 0.2541454019578138
+   },
+   "vsHaiku": {
+    "armOnlyRight": 116,
+    "otherOnlyRight": 237,
+    "pValue": 1.1213461795775474e-10
+   },
+   "usdPer1000": null
+  },
+  "semantic-xeg-mmini-keys": {
+   "complete": true,
+   "n": 1675,
+   "accuracy": 0.8011940298507463,
+   "accuracyCI": [
+    0.772700296735905,
+    0.8291793313069908
+   ],
+   "passAccuracy": 0.8937313432835821,
+   "falsePassRate": 0.07255813953488371,
+   "english": {
+    "n": 335,
+    "accuracy": 0.8477611940298507,
+    "falsePassRate": 0.06511627906976744
+   },
+   "perLang": {
+    "ja": {
+     "n": 335,
+     "accuracy": 0.7940298507462686,
+     "passAccuracy": 0.8985074626865671,
+     "falsePassRate": 0.06511627906976744
+    },
+    "zh": {
+     "n": 335,
+     "accuracy": 0.8029850746268656,
+     "passAccuracy": 0.8835820895522388,
+     "falsePassRate": 0.07441860465116279
+    },
+    "es": {
+     "n": 335,
+     "accuracy": 0.826865671641791,
+     "passAccuracy": 0.9134328358208955,
+     "falsePassRate": 0.06046511627906977
+    },
+    "fr": {
+     "n": 335,
+     "accuracy": 0.7940298507462686,
+     "passAccuracy": 0.8835820895522388,
+     "falsePassRate": 0.08837209302325581
+    },
+    "de": {
+     "n": 335,
+     "accuracy": 0.7880597014925373,
+     "passAccuracy": 0.8895522388059701,
+     "falsePassRate": 0.07441860465116279
+    }
+   },
+   "vsGpt4o": {
+    "armOnlyRight": 202,
+    "otherOnlyRight": 217,
+    "pValue": 0.4940560675219198
+   },
+   "vsHaiku": {
+    "armOnlyRight": 99,
+    "otherOnlyRight": 260,
+    "pValue": 8.451047864653699e-18
+   },
+   "usdPer1000": null
+  }
+ }
+}

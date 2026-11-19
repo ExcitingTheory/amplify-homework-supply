@@ -1,0 +1,274 @@
+diff --git a/.gitignore b/.gitignore
+index 64e3a53..37755af 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -129,6 +129,10 @@ amplifyconfiguration*
+ !types/*.d.ts
+ !amplify/functions/documentAnalysis/subtlex-word-frequencies.d.ts
+ !next-env.d.ts
++# hand-written types for JS utilities imported from TypeScript (seed, tests)
++!src/utils/strokeLog.d.ts
++!src/utils/studentResponses.d.ts
++!src/utils/gradeResponses.d.ts
+ tsconfig.tsbuildinfo
+ test/certificates
+ test/journeys-report/
+diff --git a/src/utils/gradeResponses.d.ts b/src/utils/gradeResponses.d.ts
+new file mode 100644
+index 0000000..5a74a4a
+--- /dev/null
++++ b/src/utils/gradeResponses.d.ts
+@@ -0,0 +1,50 @@
++/** Types for gradeResponses.js (see that file for behavior). */
++import type { ResponseRecord } from "./studentResponses";
++import type { EncodedStrokes } from "./strokeLog";
++
++export interface GradeLike {
++  id: string;
++  unitID?: string | null;
++  sectionID?: string | null;
++  instructorGroup?: string | null;
++  [key: string]: any;
++}
++
++/** Input for client.models.GradeResponse.create / update (without id). */
++export interface GradeResponseInput {
++  gradeID: string;
++  blockKey: string;
++  questionKey: string;
++  unitID: string | null;
++  sectionID: string | null;
++  instructorGroup: string | null;
++  inputMethod: "TEXT" | "AUDIO" | "DRAWING" | "IMAGE" | "CHOICE";
++  prompt: string | null;
++  text: string | null;
++  transcript: string | null;
++  audioPath: string | null;
++  imagePath: string | null;
++  strokes: EncodedStrokes | null;
++  verdict: "CORRECT" | "MISSPELLED" | "INCORRECT" | "ERROR" | null;
++  correct: boolean | null;
++  score: number | null;
++  confidence: number | null;
++  reason: string | null;
++  needsReview: boolean;
++  attempts: number;
++  history: Array<Record<string, unknown>>;
++  submittedAt: string | null;
++}
++
++export declare function gradeResponseId(gradeId: string, blockKey: string | number, questionKey: string | number): string;
++export declare function instructorGroupFor(grade: Partial<GradeLike> | null | undefined): string | null;
++export declare function toGradeResponseInput(
++  record: ResponseRecord,
++  context: { grade: GradeLike; blockKey: string | number; questionKey: string | number },
++): GradeResponseInput;
++export declare function fromGradeResponse(item: any): ResponseRecord | null;
++export declare function saveGradeResponse(
++  client: any,
++  args: { id: string; input: GradeResponseInput | Record<string, unknown>; exists: boolean },
++): Promise<boolean>;
++export declare function listGradeResponses(client: any, gradeId: string): Promise<any[]>;
+diff --git a/src/utils/strokeLog.d.ts b/src/utils/strokeLog.d.ts
+new file mode 100644
+index 0000000..2a79bc6
+--- /dev/null
++++ b/src/utils/strokeLog.d.ts
+@@ -0,0 +1,130 @@
++/** Types for strokeLog.js (see that file for behavior). */
++
++export declare const DRAWING_FILE_FORMAT: string;
++export declare const STROKE_SUMMARY_VERSION: number;
++export declare const STROKE_ENCODING_VERSION: number;
++export declare const STROKE_DATA_MAX_BYTES: number;
++
++/** One tracked stroke. Points are [dx, dy, tMs] relative to (x, y). */
++export interface StrokeRecord {
++  id: string;
++  order: number;
++  type: string;
++  x: number;
++  y: number;
++  color: string;
++  width: number;
++  opacity: number;
++  startedAt: number;
++  endedAt: number;
++  timing: "observed" | "restored";
++  points: number[][];
++  pressures: number[];
++  simulatePressure: boolean;
++  deletedAt: number | null;
++  version: number;
++}
++
++export interface StrokeLog {
++  format?: string;
++  startedAt: number;
++  updatedAt?: number;
++  strokes: StrokeRecord[];
++  [key: string]: any;
++}
++
++/** Shape of the ResponseStroke type in amplify/data/resource.ts. */
++export interface EncodedStroke {
++  order: number;
++  startMs?: number | null;
++  durationMs?: number | null;
++  points?: number[] | null;
++  times?: number[] | null;
++  restored?: boolean | null;
++  erasedMs?: number | null;
++  color?: string | null;
++  width?: number | null;
++  pointCount?: number | null;
++}
++
++/** Shape of the ResponseStrokes type in amplify/data/resource.ts. */
++export interface EncodedStrokes {
++  version: number;
++  startedAt: number;
++  tolerance: number;
++  strokes: EncodedStroke[];
++  truncated?: boolean | null;
++  total?: number | null;
++}
++
++export interface StrokeSummaryItem {
++  n: number;
++  id: string;
++  start: [number, number];
++  end: [number, number];
++  path: Array<[number, number]>;
++  len: number;
++  at: number;
++  ms: number;
++  timing: string;
++}
++
++export interface StrokeSummary {
++  v: number;
++  count: number;
++  erased: number;
++  box: { x: number; y: number; w: number; h: number } | null;
++  durationMs: number;
++  strokes: StrokeSummaryItem[];
++  truncated?: boolean;
++}
++
++export interface StrokeOrderResult {
++  ok: boolean;
++  expected: number;
++  actual: number;
++  countMatches: boolean;
++  strokes: Array<{ n: number; match: number | null; inOrder: boolean; reversed: boolean; distance: number | null }>;
++  problems: string[];
++}
++
++export declare function createStrokeLog(startedAt?: number): StrokeLog;
++export declare function updateStrokeLog(
++  log: StrokeLog,
++  elements: readonly any[],
++  now?: number,
++  options?: { restored?: boolean },
++): StrokeLog;
++export declare function serializeStrokeLog(log: StrokeLog | null | undefined): StrokeLog | null;
++export declare function restoreStrokeLog(data: any): StrokeLog | null;
++export declare function summarizeStrokes(
++  log: { strokes: StrokeRecord[]; [key: string]: any } | null | undefined,
++  options?: { maxStrokes?: number; maxPoints?: number },
++): StrokeSummary;
++export declare function summarizeScene(
++  elements: readonly any[],
++  options?: { maxStrokes?: number; maxPoints?: number },
++): StrokeSummary;
++export declare function compareStrokeOrder(
++  actual: StrokeSummary | StrokeSummaryItem[] | any,
++  reference: StrokeSummary | StrokeSummaryItem[] | any,
++  options?: { tolerance?: number },
++): StrokeOrderResult;
++export declare function encodeStrokes(log: StrokeLog | null | undefined, options?: { maxBytes?: number }): EncodedStrokes;
++export declare function decodeStrokes(data: EncodedStrokes | any): StrokeLog | null;
++export declare function elementsFromStrokes(logOrData: any, options?: { includeErased?: boolean }): any[];
++export declare function buildDrawingFile(input: {
++  elements: readonly any[];
++  files?: Record<string, unknown> | null;
++  strokeLog?: StrokeLog | null;
++  meta?: Record<string, unknown>;
++  submittedAt?: number;
++}): {
++  type: "excalidraw";
++  version: number;
++  source: string;
++  elements: any[];
++  appState: Record<string, unknown>;
++  files: Record<string, unknown>;
++  homeworkSupply: { format: string; submittedAt: number; strokeLog: StrokeLog | null; [key: string]: any };
++};
+diff --git a/src/utils/studentResponses.d.ts b/src/utils/studentResponses.d.ts
+new file mode 100644
+index 0000000..62b26a7
+--- /dev/null
++++ b/src/utils/studentResponses.d.ts
+@@ -0,0 +1,61 @@
++/** Types for studentResponses.js (see that file for behavior). */
++
++export declare const RESPONSE_RECORD_VERSION: number;
++export declare const INPUT_METHOD: Readonly<{
++  text: "text";
++  audio: "audio";
++  drawing: "drawing";
++  image: "image";
++  choice: "choice";
++}>;
++export declare const GRADING_FAILED: string;
++
++export type InputMethod = "text" | "audio" | "drawing" | "image" | "choice";
++export type Verdict = "correct" | "misspelled" | "incorrect" | "error";
++
++/** A response record as buildResponse makes it. */
++export interface ResponseRecord {
++  v: number;
++  inputMethod: InputMethod | string;
++  prompt?: string;
++  text?: string;
++  audioPath?: string;
++  transcript?: string;
++  strokes?: any;
++  imagePath?: string;
++  verdict?: Verdict;
++  answer?: boolean;
++  score?: number;
++  confidence?: number;
++  reason?: string;
++  needsReview: boolean;
++  submittedAt?: string;
++  attempts?: number;
++  history?: ResponseRecord[];
++  [key: string]: any;
++}
++
++export declare function verdictFromResult(result: unknown): Verdict | undefined;
++export declare function needsReview(record: Partial<ResponseRecord> | null | undefined): boolean;
++export declare function buildResponse(input: {
++  inputMethod: InputMethod | string;
++  prompt?: string | null;
++  text?: string | null;
++  audioPath?: string | null;
++  transcript?: string | null;
++  strokes?: unknown;
++  imagePath?: string | null;
++  result?: unknown;
++  now?: number;
++}): ResponseRecord;
++export declare function addResponse(
++  responses: Record<string, ResponseRecord> | null | undefined,
++  key: string | number,
++  record: ResponseRecord,
++  options?: { sameAttempt?: boolean },
++): Record<string, ResponseRecord>;
++export declare function isResponseRecord(value: unknown): value is ResponseRecord;
++export declare function listBlockResponses(
++  blockData: unknown,
++): Array<{ key: string; record: ResponseRecord; legacy: boolean }>;
++export declare function submissionKeysFor(records: readonly unknown[]): string[];

@@ -1,0 +1,19 @@
+{
+  "arm": "llm-favor-gpt-6.1-sol-low",
+  "judge": "claude-sonnet-5-5",
+  "partial": {
+    "n": 59,
+    "namesRealGap": 100,
+    "inventsProblem": 3.4
+  },
+  "correct": {
+    "n": 132,
+    "saysNothingMissing": 62.1,
+    "inventsProblem": 37.9,
+    "listsMissing": 37.9
+  },
+  "judgeTokens": {
+    "in": 140278,
+    "out": 29584
+  }
+}

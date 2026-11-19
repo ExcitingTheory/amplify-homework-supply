@@ -112,11 +112,12 @@ export class CustomAINode extends DecoratorNode<React.JSX.Element> {
       serializedNode.allowedInput,
       serializedNode.format,
     );
-    return node;
+    return node.updateFromJSON(serializedNode);
   }
 
   exportJSON(): SerializedCustomAINode {
     return {
+      ...super.exportJSON(),
       type: "custom-ai",
       version: 1,
       ids: [...this.__ids],

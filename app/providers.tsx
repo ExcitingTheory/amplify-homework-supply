@@ -63,7 +63,7 @@ cognitoUserPoolsTokenProvider.setKeyValueStorage(
 );
 
 /** Routes that don't require authentication (defense-in-depth, middleware.ts is primary gate) */
-const PUBLIC_PATHS = ["/", "/privacy", "/offline"];
+const PUBLIC_PATHS = ["/", "/privacy", "/offline", "/storybook-rewards"];
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   const { isLoading, user } = React.useContext(AuthContext);

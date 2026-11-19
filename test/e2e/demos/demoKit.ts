@@ -41,7 +41,7 @@ export interface Demo {
   ): Promise<void>;
   /** Pause so viewers can read what just happened. Demo pacing only. */
   beat(ms?: number): Promise<void>;
-  /** Click a locator, then type into it at a readable speed. */
+  /** Focus a locator with one click if needed, then type at a readable speed. */
   type(target: Locator, text: string): Promise<void>;
   /** Smooth-scroll the page by a number of pixels. */
   scroll(deltaY: number): Promise<void>;
@@ -208,7 +208,10 @@ export async function recordDemo(
       await page.waitForTimeout(ms * pace);
     },
     async type(target, text) {
-      await target.click();
+      const focused = await target.evaluate(
+        (element) => element === element.ownerDocument.activeElement,
+      );
+      if (!focused) await target.click();
       await target.pressSequentially(text, {
         delay: TYPING_DELAY_MS,
         // Typing at a readable speed takes longer than the default action

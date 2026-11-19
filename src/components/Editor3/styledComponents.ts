@@ -13,10 +13,12 @@ import { getSemanticLessonContentStyles, SEMANTIC_THEME } from "../../themes/sem
 export const EditorCanvas = styled("div")(({ theme }) => ({
   position: "relative",
   width: "100%",
-  maxWidth: `calc(${SEMANTIC_THEME.editor.lesson.maxWidth} + 6.5rem)`,
+  maxWidth: `calc(${SEMANTIC_THEME.editor.lesson.maxWidth} + 11.5rem)`,
   minHeight: "100%",
   marginInline: "auto",
-  paddingLeft: "5.5rem",
+  paddingLeft: "clamp(2.5rem, 24%, 5.5rem)",
+  // Right gutter for block comment icons
+  paddingRight: "clamp(2.5rem, 22%, 5rem)",
   "& .collaboration-cursors-container": {
     paddingInline: 8,
     backgroundColor: (theme.vars || theme).palette.background.paper,

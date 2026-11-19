@@ -288,7 +288,7 @@ const config: StorybookConfig = {
         __dirname,
         "./__mocks__/authContext.js",
       ),
-      // YJS: mock YjsProvider and y-websocket to prevent WebSocket connection attempts in Storybook
+      // YJS: keep collaboration traffic in an in-memory Storybook transport.
       [path.resolve(__dirname, "../src/yjs/YjsProvider")]: path.resolve(
         __dirname,
         "./__mocks__/YjsProvider.js",
@@ -309,7 +309,14 @@ const config: StorybookConfig = {
         __dirname,
         "./__mocks__/peerReviewHooks.js",
       ),
-      "y-websocket": path.resolve(__dirname, "./__mocks__/y-websocket.js"),
+      [path.resolve(
+        __dirname,
+        "../src/yjs/mqttConnectionManager",
+      )]: path.resolve(__dirname, "./__mocks__/mqttConnectionManager.js"),
+      [path.resolve(
+        __dirname,
+        "../src/yjs/collabHistoryClient",
+      )]: path.resolve(__dirname, "./__mocks__/collabHistoryClient.js"),
       // Mock CollaborationPlugin wrapper to prevent Yjs sync errors during rapid test interactions
       // NOTE: Do NOT mock @lexical/react packages — LexicalNestedComposer depends on them
       [path.resolve(
@@ -549,7 +556,6 @@ const config: StorybookConfig = {
     config.optimizeDeps.exclude = config.optimizeDeps.exclude || [];
     config.optimizeDeps.exclude.push(
       "yjs",
-      "y-websocket",
       "y-indexeddb",
       "y-protocols",
       "i18next",

@@ -19,16 +19,12 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useYjsProvider } from "../yjs/hooks";
 import { getAmplifyClient } from "../utils/amplifyClient";
-import {
-  saveModelYjsSnapshot,
-  loadModelYjsSnapshot,
-} from "../utils/unitContentStorage";
 import { remove } from "aws-amplify/storage";
 import * as Y from "yjs";
 
 export interface UseYjsFileConfig {
   fileId?: string | null;
-  enableWebSocket?: boolean;
+  connect?: boolean;
   enablePersistence?: boolean;
   saveDebounceMs?: number;
   /** Optional optimistic version bump — call before save to block subscription echo */
@@ -55,7 +51,7 @@ export interface UseYjsFileReturn {
  * Hook for managing real-time collaborative file metadata with Yjs
  *
  * Features:
- * - Real-time sync via WebSocket (<100ms latency)
+ * - Real-time sync via MQTT
  * - Offline persistence via IndexedDB
  * - Debounced saves to Amplify GraphQL (default 3s)
  * - Automatic conflict resolution via CRDT
@@ -64,7 +60,7 @@ export interface UseYjsFileReturn {
 export function useYjsFile(config: UseYjsFileConfig): UseYjsFileReturn {
   const {
     fileId,
-    enableWebSocket = true,
+    connect: shouldConnect = true,
     enablePersistence = true,
     saveDebounceMs = 3000,
     bumpVersion,
@@ -80,7 +76,8 @@ export function useYjsFile(config: UseYjsFileConfig): UseYjsFileReturn {
   // Initialize Yjs provider only if we have a fileId
   const { provider, isSynced, isConnected } = useYjsProvider({
     docName: fileId ? `file-${fileId}` : "file-null",
-    connect: enableWebSocket && !!fileId,
+    collabDocKey: fileId ? `file:${fileId}` : undefined,
+    connect: shouldConnect && !!fileId,
     persistence: enablePersistence && !!fileId,
   });
 
@@ -102,72 +99,6 @@ export function useYjsFile(config: UseYjsFileConfig): UseYjsFileReturn {
 
         setFile(data);
 
-        // Apply Yjs snapshot from S3 (fall back to DynamoDB for migration)
-        if (provider) {
-          const identityId = (data as any).identityId || (data as any).owner;
-          let applied = false;
-
-          if (identityId) {
-            const s3Snapshot = await loadModelYjsSnapshot(
-              identityId,
-              "files",
-              fileId as string,
-            );
-            if (s3Snapshot) {
-              applied = provider.applyUpdate(s3Snapshot);
-              if (applied) {
-                console.log(
-                  `[useYjsFile] Applied Yjs snapshot from S3 for file ${fileId}`,
-                );
-              }
-            }
-          }
-
-          // Fall back to DynamoDB field (legacy data)
-          if (!applied && (data as any).yjsSnapshot) {
-            const updateBytes = Buffer.from(
-              (data as any).yjsSnapshot,
-              "base64",
-            );
-            if (provider.applyUpdate(updateBytes)) {
-              console.log(
-                `[useYjsFile] Applied legacy DynamoDB snapshot for file ${fileId}`,
-              );
-            } else {
-              console.warn("[useYjsFile] Snapshot was corrupt — skipped");
-            }
-          } else if (!applied) {
-            // Initialize Yjs metadata from existing file data
-            const ymap = provider.getMap("metadata");
-
-            // Only initialize if empty (first time)
-            if (ymap.size === 0) {
-              Object.entries(data).forEach(([key, value]) => {
-                // Skip internal fields, relationships, and timestamps
-                if (
-                  !key.startsWith("_") &&
-                  !key.includes("ID") &&
-                  key !== "createdAt" &&
-                  key !== "updatedAt"
-                ) {
-                  const type = typeof value;
-                  if (
-                    value === null ||
-                    type === "string" ||
-                    type === "number" ||
-                    type === "boolean"
-                  ) {
-                    ymap.set(key, value);
-                  }
-                }
-              });
-              console.log(
-                `[useYjsFile] Initialized Yjs metadata for file ${fileId}`,
-              );
-            }
-          }
-        }
-
         setIsLoading(false);
       } catch (err) {
         console.error("[useYjsFile] Failed to load file:", err);
@@ -179,7 +110,33 @@ export function useYjsFile(config: UseYjsFileConfig): UseYjsFileReturn {
     if (provider) {
       loadFile();
     }
-  }, [fileId, provider, client]);
+  }, [fileId, client, provider]);
+
+  useEffect(() => {
+    if (!provider || !file || (shouldConnect && !isSynced)) return;
+    const ymap = provider.getMap("metadata");
+    if (ymap.size > 0) return;
+
+    Object.entries(file).forEach(([key, value]) => {
+      if (
+        !key.startsWith("_") &&
+        !key.includes("ID") &&
+        key !== "createdAt" &&
+        key !== "updatedAt"
+      ) {
+        const type = typeof value;
+        if (
+          value === null ||
+          type === "string" ||
+          type === "number" ||
+          type === "boolean"
+        ) {
+          ymap.set(key, value);
+        }
+      }
+    });
+    console.log(`[useYjsFile] Initialized Yjs metadata for file ${fileId}`);
+  }, [provider, file, shouldConnect, isSynced, fileId]);
 
   // Debounced save to GraphQL
   const saveToGraphQL = useCallback(async () => {
@@ -198,14 +155,7 @@ export function useYjsFile(config: UseYjsFileConfig): UseYjsFileReturn {
         return;
       }
 
-      // Save Yjs snapshot to S3 (not DynamoDB)
-      const yjsState = Y.encodeStateAsUpdate(provider.getDoc());
-      const identityId = file?.identityId || file?.owner;
-      if (identityId) {
-        await saveModelYjsSnapshot(identityId, "files", fileId, yjsState);
-      }
-
-      // Extract metadata for GraphQL update (no yjsSnapshot field)
+      // Extract metadata for GraphQL update
       const fileData: any = {
         id: fileId,
       };

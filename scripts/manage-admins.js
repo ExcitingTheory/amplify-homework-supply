@@ -1,22 +1,37 @@
 #!/usr/bin/env node
 /**
- * Manage Admins Group - Add users to Admins group for Amplify Studio access
+ * Manage Cognito Admins and collaboration user access
  * 
  * Usage:
  *   npm run manage-admins                    # Interactive mode - lists users and prompts
  *   npm run manage-admins add user@email.com # Add specific user
  *   npm run manage-admins list               # List all users and their groups
  *   npm run manage-admins remove user@email.com # Remove user from Admins
+ *   npm run manage-admins disable user@email.com
+ *   npm run manage-admins enable user@email.com
+ *   npm run manage-admins delete user@email.com
  */
 
 import {
   CognitoIdentityProviderClient,
   ListUsersCommand,
+  AdminGetUserCommand,
   AdminAddUserToGroupCommand,
   AdminRemoveUserFromGroupCommand,
   AdminListGroupsForUserCommand,
+  AdminDisableUserCommand,
+  AdminEnableUserCommand,
+  AdminDeleteUserCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { CloudFormationClient, DescribeStackResourcesCommand } from '@aws-sdk/client-cloudformation';
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
+import {
+  DynamoDBDocumentClient,
+  QueryCommand,
+  TransactWriteCommand,
+} from '@aws-sdk/lib-dynamodb';
+import { readFileSync } from 'node:fs';
 import * as readline from 'readline';
 
 const REGION = 'us-east-1'; // Update if your region is different
@@ -25,7 +40,7 @@ const REGION = 'us-east-1'; // Update if your region is different
 const getAmplifyEnv = () => {
   try {
     const amplifyMeta = JSON.parse(
-      require('fs').readFileSync('./amplify/team-provider-info.json', 'utf8')
+      readFileSync('./amplify/team-provider-info.json', 'utf8')
     );
     const envs = Object.keys(amplifyMeta);
     
@@ -40,13 +55,191 @@ const getAmplifyEnv = () => {
 const ENV = getAmplifyEnv();
 const cognito = new CognitoIdentityProviderClient({ region: REGION });
 const cfn = new CloudFormationClient({ region: REGION });
+const documentClient = DynamoDBDocumentClient.from(
+  new DynamoDBClient({ region: REGION }),
+);
+const lambda = new LambdaClient({ region: REGION });
+
+function getCollabConfig() {
+  const outputs = JSON.parse(readFileSync('./amplify_outputs.json', 'utf8'));
+  const config = {
+    membershipTable: outputs.custom?.COLLAB_GROUP_MEMBERSHIP_TABLE_NAME,
+    revokerFunction: outputs.custom?.COLLAB_REVOKER_FUNCTION_NAME,
+  };
+  if (!config.membershipTable || !config.revokerFunction) {
+    throw new Error(
+      'Collaboration outputs are missing; regenerate amplify_outputs.json after deploying the collaboration backend',
+    );
+  }
+  return config;
+}
+
+async function getUserSub(userPoolId, username) {
+  const response = await cognito.send(
+    new AdminGetUserCommand({ UserPoolId: userPoolId, Username: username }),
+  );
+  const sub = response.UserAttributes?.find(
+    (attribute) => attribute.Name === 'sub',
+  )?.Value;
+  if (!sub) throw new Error(`Cognito user ${username} has no sub attribute`);
+  return sub;
+}
+
+async function updateAdminMembership(userPoolId, username, add) {
+  const sub = await getUserSub(userPoolId, username);
+  const { membershipTable } = getCollabConfig();
+  const records = [
+    { pk: `SUB#${sub}`, sk: 'GROUP#Admins', sub, group: 'Admins' },
+    { pk: 'GROUP#Admins', sk: `SUB#${sub}`, sub, group: 'Admins' },
+  ];
+  await documentClient.send(
+    new TransactWriteCommand({
+      TransactItems: records.map((record) =>
+        add
+          ? { Put: { TableName: membershipTable, Item: record } }
+          : {
+              Delete: {
+                TableName: membershipTable,
+                Key: { pk: record.pk, sk: record.sk },
+              },
+            },
+      ),
+    }),
+  );
+  return sub;
+}
+
+async function revokeCollabAccess(sub, force = false) {
+  const { revokerFunction } = getCollabConfig();
+  const response = await lambda.send(
+    new InvokeCommand({
+      FunctionName: revokerFunction,
+      InvocationType: 'RequestResponse',
+      Payload: Buffer.from(
+        JSON.stringify({
+          action: 'revoke',
+          subs: [sub],
+          ...(force ? { forceSubs: [sub] } : {}),
+        }),
+      ),
+    }),
+  );
+  if (response.FunctionError) {
+    const details = response.Payload
+      ? new TextDecoder().decode(response.Payload)
+      : 'no response payload';
+    throw new Error(`collabRevoker invocation failed: ${details}`);
+  }
+}
+
+async function removeAllCollabMembership(sub) {
+  const { membershipTable } = getCollabConfig();
+  const records = [];
+  let exclusiveStartKey;
+  do {
+    const response = await documentClient.send(
+      new QueryCommand({
+        TableName: membershipTable,
+        KeyConditionExpression: '#pk = :pk',
+        ExpressionAttributeNames: { '#pk': 'pk' },
+        ExpressionAttributeValues: { ':pk': `SUB#${sub}` },
+        ConsistentRead: true,
+        ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+      }),
+    );
+    records.push(...(response.Items || []));
+    exclusiveStartKey = response.LastEvaluatedKey;
+  } while (exclusiveStartKey);
+
+  for (const record of records) {
+    if (
+      typeof record.pk !== 'string' ||
+      typeof record.sk !== 'string' ||
+      typeof record.group !== 'string'
+    ) {
+      throw new Error('Invalid record in CollabGroupMembership table');
+    }
+  }
+
+  for (let index = 0; index < records.length; index += 50) {
+    const batch = records.slice(index, index + 50);
+    await documentClient.send(
+      new TransactWriteCommand({
+        TransactItems: batch.flatMap((record) => [
+          {
+            Delete: {
+              TableName: membershipTable,
+              Key: { pk: record.pk, sk: record.sk },
+            },
+          },
+          {
+            Delete: {
+              TableName: membershipTable,
+              Key: { pk: `GROUP#${record.group}`, sk: `SUB#${sub}` },
+            },
+          },
+        ]),
+      }),
+    );
+  }
+  return sub;
+}
+
+async function restoreCollabMembership(userPoolId, username, sub) {
+  const { membershipTable } = getCollabConfig();
+  const groups = [];
+  let nextToken;
+  do {
+    const response = await cognito.send(
+      new AdminListGroupsForUserCommand({
+        UserPoolId: userPoolId,
+        Username: username,
+        NextToken: nextToken,
+      }),
+    );
+    groups.push(
+      ...(response.Groups || [])
+        .map((group) => group.GroupName)
+        .filter(
+          (group) =>
+            group === 'Admins' ||
+            (typeof group === 'string' &&
+              /^section-.+-(?:instructors|learners)$/.test(group)),
+        ),
+    );
+    nextToken = response.NextToken;
+  } while (nextToken);
+
+  const uniqueGroups = [...new Set(groups)];
+  for (let index = 0; index < uniqueGroups.length; index += 50) {
+    const batch = uniqueGroups.slice(index, index + 50);
+    await documentClient.send(
+      new TransactWriteCommand({
+        TransactItems: batch.flatMap((group) => [
+          {
+            Put: {
+              TableName: membershipTable,
+              Item: { pk: `SUB#${sub}`, sk: `GROUP#${group}`, sub, group },
+            },
+          },
+          {
+            Put: {
+              TableName: membershipTable,
+              Item: { pk: `GROUP#${group}`, sk: `SUB#${sub}`, sub, group },
+            },
+          },
+        ]),
+      }),
+    );
+  }
+}
 
 /**
  * Get the User Pool ID from CloudFormation stack
  */
 async function getUserPoolId() {
   const teamProviderInfo = JSON.parse(
-    require('fs').readFileSync('./amplify/team-provider-info.json', 'utf8')
+    readFileSync('./amplify/team-provider-info.json', 'utf8')
   );
   
   const stackName = teamProviderInfo[ENV]?.awscloudformation?.StackName;
@@ -96,27 +289,34 @@ async function getUserPoolId() {
  * List all users in the user pool
  */
 async function listUsers(userPoolId) {
-  const response = await cognito.send(
-    new ListUsersCommand({ UserPoolId: userPoolId })
-  );
-
   const users = [];
-  for (const user of response.Users || []) {
-    const username = user.Username;
-    const email = user.Attributes?.find((attr) => attr.Name === 'email')?.Value;
-    const name = user.Attributes?.find((attr) => attr.Name === 'name')?.Value;
-    
-    // Get user's groups
-    const groupsResponse = await cognito.send(
-      new AdminListGroupsForUserCommand({
+  let paginationToken;
+  do {
+    const response = await cognito.send(
+      new ListUsersCommand({
         UserPoolId: userPoolId,
-        Username: username,
-      })
+        Limit: 60,
+        PaginationToken: paginationToken,
+      }),
     );
-    const groups = groupsResponse.Groups?.map((g) => g.GroupName) || [];
 
-    users.push({ username, email, name, groups });
-  }
+    for (const user of response.Users || []) {
+      const username = user.Username;
+      const email = user.Attributes?.find((attr) => attr.Name === 'email')?.Value;
+      const name = user.Attributes?.find((attr) => attr.Name === 'name')?.Value;
+
+      const groupsResponse = await cognito.send(
+        new AdminListGroupsForUserCommand({
+          UserPoolId: userPoolId,
+          Username: username,
+        }),
+      );
+      const groups = groupsResponse.Groups?.map((g) => g.GroupName) || [];
+
+      users.push({ username, email, name, groups });
+    }
+    paginationToken = response.PaginationToken;
+  } while (paginationToken);
 
   return users;
 }
@@ -126,6 +326,7 @@ async function listUsers(userPoolId) {
  */
 async function addUserToAdmins(userPoolId, username) {
   try {
+    getCollabConfig();
     await cognito.send(
       new AdminAddUserToGroupCommand({
         UserPoolId: userPoolId,
@@ -133,11 +334,12 @@ async function addUserToAdmins(userPoolId, username) {
         GroupName: 'Admins',
       })
     );
+    await updateAdminMembership(userPoolId, username, true);
     console.log(`✅ Added ${username} to Admins group`);
     return true;
   } catch (error) {
     console.error(`❌ Error adding ${username} to Admins:`, error.message);
-    return false;
+    throw error;
   }
 }
 
@@ -146,6 +348,7 @@ async function addUserToAdmins(userPoolId, username) {
  */
 async function removeUserFromAdmins(userPoolId, username) {
   try {
+    getCollabConfig();
     await cognito.send(
       new AdminRemoveUserFromGroupCommand({
         UserPoolId: userPoolId,
@@ -153,12 +356,46 @@ async function removeUserFromAdmins(userPoolId, username) {
         GroupName: 'Admins',
       })
     );
+    const sub = await updateAdminMembership(userPoolId, username, false);
+    await revokeCollabAccess(sub);
     console.log(`✅ Removed ${username} from Admins group`);
     return true;
   } catch (error) {
     console.error(`❌ Error removing ${username} from Admins:`, error.message);
-    return false;
+    throw error;
   }
+}
+
+async function disableUser(userPoolId, username) {
+  getCollabConfig();
+  const sub = await getUserSub(userPoolId, username);
+  await removeAllCollabMembership(sub);
+  await revokeCollabAccess(sub, true);
+  await cognito.send(
+    new AdminDisableUserCommand({ UserPoolId: userPoolId, Username: username }),
+  );
+  console.log(`✅ Disabled ${username} and revoked collaboration sessions`);
+}
+
+async function enableUser(userPoolId, username) {
+  getCollabConfig();
+  await cognito.send(
+    new AdminEnableUserCommand({ UserPoolId: userPoolId, Username: username }),
+  );
+  const sub = await getUserSub(userPoolId, username);
+  await restoreCollabMembership(userPoolId, username, sub);
+  console.log(`✅ Enabled ${username}`);
+}
+
+async function deleteUser(userPoolId, username) {
+  getCollabConfig();
+  const sub = await getUserSub(userPoolId, username);
+  await removeAllCollabMembership(sub);
+  await revokeCollabAccess(sub, true);
+  await cognito.send(
+    new AdminDeleteUserCommand({ UserPoolId: userPoolId, Username: username }),
+  );
+  console.log(`✅ Deleted ${username} and revoked collaboration sessions`);
 }
 
 /**
@@ -268,13 +505,28 @@ async function main() {
       }
 
       await removeUserFromAdmins(userPoolId, user.username);
+    } else if (
+      ['disable', 'enable', 'delete'].includes(command) &&
+      emailOrUsername
+    ) {
+      const users = await listUsers(userPoolId);
+      const user = users.find(
+        (u) => u.email === emailOrUsername || u.username === emailOrUsername
+      );
+      if (!user) throw new Error(`User not found: ${emailOrUsername}`);
+
+      if (command === 'disable') await disableUser(userPoolId, user.username);
+      if (command === 'enable') await enableUser(userPoolId, user.username);
+      if (command === 'delete') await deleteUser(userPoolId, user.username);
     } else {
       // Interactive mode
       await interactiveMode(userPoolId);
     }
 
     console.log('\n✨ Done!');
-    console.log('\n💡 Admins can now access all data in Amplify Studio');
+    if (command === 'add' || command === 'remove') {
+      console.log('\n💡 Admin group changes are synchronized with collaboration access');
+    }
   } catch (error) {
     console.error('❌ Error:', error.message);
     process.exit(1);

@@ -1,0 +1,925 @@
+{"id":"word-0001","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0002","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0003","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: photosynthesis"}
+{"id":"word-0004","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: photosynthesis"}
+{"id":"word-0005","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: photosynthesis"}
+{"id":"word-0006","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: photosynthesis"}
+{"id":"word-0007","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: photosynthesis"}
+{"id":"word-0008","arm":"baseline-heuristic","verdict":"incorrect","score":13,"feedback":"Try to include these key ideas: photosynthesis"}
+{"id":"word-0009","arm":"baseline-heuristic","verdict":"incorrect","score":18,"feedback":"Try to include these key ideas: photosynthesis"}
+{"id":"word-0010","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0011","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0012","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: mitochondria"}
+{"id":"word-0013","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: mitochondria"}
+{"id":"word-0014","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: mitochondria"}
+{"id":"word-0015","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: mitochondria"}
+{"id":"word-0016","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: mitochondria"}
+{"id":"word-0017","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: mitochondria"}
+{"id":"word-0018","arm":"baseline-heuristic","verdict":"incorrect","score":12,"feedback":"Try to include these key ideas: mitochondria"}
+{"id":"word-0019","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: mitochondria"}
+{"id":"word-0020","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0021","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0022","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: chlorophyll"}
+{"id":"word-0023","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: chlorophyll"}
+{"id":"word-0024","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: chlorophyll"}
+{"id":"word-0025","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: chlorophyll"}
+{"id":"word-0026","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: chlorophyll"}
+{"id":"word-0027","arm":"baseline-heuristic","verdict":"incorrect","score":6,"feedback":"Try to include these key ideas: chlorophyll"}
+{"id":"word-0028","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: chlorophyll"}
+{"id":"word-0029","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0030","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0031","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: osmosis"}
+{"id":"word-0032","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: osmosis"}
+{"id":"word-0033","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: osmosis"}
+{"id":"word-0034","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: osmosis"}
+{"id":"word-0035","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: osmosis"}
+{"id":"word-0036","arm":"baseline-heuristic","verdict":"incorrect","score":10,"feedback":"Try to include these key ideas: osmosis"}
+{"id":"word-0037","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0038","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0039","arm":"baseline-heuristic","verdict":"incorrect","score":32,"feedback":"Try to include these key ideas: enzyme"}
+{"id":"word-0040","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: enzyme"}
+{"id":"word-0041","arm":"baseline-heuristic","verdict":"incorrect","score":32,"feedback":"Try to include these key ideas: enzyme"}
+{"id":"word-0042","arm":"baseline-heuristic","verdict":"incorrect","score":32,"feedback":"Try to include these key ideas: enzyme"}
+{"id":"word-0043","arm":"baseline-heuristic","verdict":"incorrect","score":8,"feedback":"Try to include these key ideas: enzyme"}
+{"id":"word-0044","arm":"baseline-heuristic","verdict":"incorrect","score":16,"feedback":"Try to include these key ideas: enzyme"}
+{"id":"word-0045","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: enzyme"}
+{"id":"word-0046","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0047","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0048","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: chromosome"}
+{"id":"word-0049","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: chromosome"}
+{"id":"word-0050","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: chromosome"}
+{"id":"word-0051","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: chromosome"}
+{"id":"word-0052","arm":"baseline-heuristic","verdict":"incorrect","score":6,"feedback":"Try to include these key ideas: chromosome"}
+{"id":"word-0053","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Try to include these key ideas: chromosome"}
+{"id":"word-0054","arm":"baseline-heuristic","verdict":"incorrect","score":23,"feedback":"Try to include these key ideas: chromosome"}
+{"id":"word-0055","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0056","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0057","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: homeostasis"}
+{"id":"word-0058","arm":"baseline-heuristic","verdict":"incorrect","score":35,"feedback":"Try to include these key ideas: homeostasis"}
+{"id":"word-0059","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: homeostasis"}
+{"id":"word-0060","arm":"baseline-heuristic","verdict":"incorrect","score":35,"feedback":"Try to include these key ideas: homeostasis"}
+{"id":"word-0061","arm":"baseline-heuristic","verdict":"incorrect","score":15,"feedback":"Try to include these key ideas: homeostasis"}
+{"id":"word-0062","arm":"baseline-heuristic","verdict":"incorrect","score":10,"feedback":"Try to include these key ideas: homeostasis"}
+{"id":"word-0063","arm":"baseline-heuristic","verdict":"incorrect","score":25,"feedback":"Try to include these key ideas: homeostasis"}
+{"id":"word-0064","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0065","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0066","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: ecosystem"}
+{"id":"word-0067","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: ecosystem"}
+{"id":"word-0068","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: ecosystem"}
+{"id":"word-0069","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: ecosystem"}
+{"id":"word-0070","arm":"baseline-heuristic","verdict":"incorrect","score":6,"feedback":"Try to include these key ideas: ecosystem"}
+{"id":"word-0071","arm":"baseline-heuristic","verdict":"incorrect","score":23,"feedback":"Try to include these key ideas: ecosystem"}
+{"id":"word-0072","arm":"baseline-heuristic","verdict":"incorrect","score":17,"feedback":"Try to include these key ideas: ecosystem"}
+{"id":"word-0073","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0074","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0075","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: cytoplasm"}
+{"id":"word-0076","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: cytoplasm"}
+{"id":"word-0077","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: cytoplasm"}
+{"id":"word-0078","arm":"baseline-heuristic","verdict":"incorrect","score":31,"feedback":"Try to include these key ideas: cytoplasm"}
+{"id":"word-0079","arm":"baseline-heuristic","verdict":"incorrect","score":13,"feedback":"Try to include these key ideas: cytoplasm"}
+{"id":"word-0080","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Try to include these key ideas: cytoplasm"}
+{"id":"word-0081","arm":"baseline-heuristic","verdict":"incorrect","score":9,"feedback":"Try to include these key ideas: cytoplasm"}
+{"id":"word-0082","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0083","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0084","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: herbivore"}
+{"id":"word-0085","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: herbivore"}
+{"id":"word-0086","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: herbivore"}
+{"id":"word-0087","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: herbivore"}
+{"id":"word-0088","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: herbivore"}
+{"id":"word-0089","arm":"baseline-heuristic","verdict":"incorrect","score":11,"feedback":"Try to include these key ideas: herbivore"}
+{"id":"word-0090","arm":"baseline-heuristic","verdict":"incorrect","score":23,"feedback":"Try to include these key ideas: herbivore"}
+{"id":"word-0091","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0092","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0093","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: mutation"}
+{"id":"word-0094","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: mutation"}
+{"id":"word-0095","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: mutation"}
+{"id":"word-0096","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: mutation"}
+{"id":"word-0097","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: mutation"}
+{"id":"word-0098","arm":"baseline-heuristic","verdict":"incorrect","score":23,"feedback":"Try to include these key ideas: mutation"}
+{"id":"word-0099","arm":"baseline-heuristic","verdict":"incorrect","score":6,"feedback":"Try to include these key ideas: mutation"}
+{"id":"word-0100","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0101","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0102","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0103","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: respiration"}
+{"id":"word-0104","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: respiration"}
+{"id":"word-0105","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: respiration"}
+{"id":"word-0106","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: respiration"}
+{"id":"word-0107","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Try to include these key ideas: respiration"}
+{"id":"word-0108","arm":"baseline-heuristic","verdict":"incorrect","score":31,"feedback":"Try to include these key ideas: respiration"}
+{"id":"word-0109","arm":"baseline-heuristic","verdict":"incorrect","score":18,"feedback":"Try to include these key ideas: respiration"}
+{"id":"word-0110","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0111","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0112","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: erosion"}
+{"id":"word-0113","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: erosion"}
+{"id":"word-0114","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: erosion"}
+{"id":"word-0115","arm":"baseline-heuristic","verdict":"incorrect","score":33,"feedback":"Try to include these key ideas: erosion"}
+{"id":"word-0116","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Try to include these key ideas: erosion"}
+{"id":"word-0117","arm":"baseline-heuristic","verdict":"incorrect","score":20,"feedback":"Try to include these key ideas: erosion"}
+{"id":"word-0118","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Try to include these key ideas: erosion"}
+{"id":"word-0119","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0120","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0121","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: evaporation"}
+{"id":"word-0122","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: evaporation"}
+{"id":"word-0123","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: evaporation"}
+{"id":"word-0124","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: evaporation"}
+{"id":"word-0125","arm":"baseline-heuristic","verdict":"incorrect","score":31,"feedback":"Try to include these key ideas: evaporation"}
+{"id":"word-0126","arm":"baseline-heuristic","verdict":"incorrect","score":13,"feedback":"Try to include these key ideas: evaporation"}
+{"id":"word-0127","arm":"baseline-heuristic","verdict":"incorrect","score":18,"feedback":"Try to include these key ideas: evaporation"}
+{"id":"word-0128","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0129","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0130","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: condensation"}
+{"id":"word-0131","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: condensation"}
+{"id":"word-0132","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: condensation"}
+{"id":"word-0133","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: condensation"}
+{"id":"word-0134","arm":"baseline-heuristic","verdict":"incorrect","score":31,"feedback":"Try to include these key ideas: condensation"}
+{"id":"word-0135","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Try to include these key ideas: condensation"}
+{"id":"word-0136","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0137","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0138","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: sediment"}
+{"id":"word-0139","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: sediment"}
+{"id":"word-0140","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: sediment"}
+{"id":"word-0141","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: sediment"}
+{"id":"word-0142","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0143","arm":"baseline-heuristic","verdict":"incorrect","score":11,"feedback":"Try to include these key ideas: sediment"}
+{"id":"word-0144","arm":"baseline-heuristic","verdict":"incorrect","score":23,"feedback":"Try to include these key ideas: sediment"}
+{"id":"word-0145","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0146","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0147","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: magma"}
+{"id":"word-0148","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Try to include these key ideas: magma"}
+{"id":"word-0149","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: magma"}
+{"id":"word-0150","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Try to include these key ideas: magma"}
+{"id":"word-0151","arm":"baseline-heuristic","verdict":"incorrect","score":13,"feedback":"Try to include these key ideas: magma"}
+{"id":"word-0152","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Try to include these key ideas: magma"}
+{"id":"word-0153","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0154","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0155","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: igneous"}
+{"id":"word-0156","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: igneous"}
+{"id":"word-0157","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: igneous"}
+{"id":"word-0158","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: igneous"}
+{"id":"word-0159","arm":"baseline-heuristic","verdict":"incorrect","score":17,"feedback":"Try to include these key ideas: igneous"}
+{"id":"word-0160","arm":"baseline-heuristic","verdict":"incorrect","score":23,"feedback":"Try to include these key ideas: igneous"}
+{"id":"word-0161","arm":"baseline-heuristic","verdict":"incorrect","score":23,"feedback":"Try to include these key ideas: igneous"}
+{"id":"word-0162","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0163","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0164","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0165","arm":"baseline-heuristic","verdict":"incorrect","score":66,"feedback":"Try to include these key ideas: tectonic"}
+{"id":"word-0166","arm":"baseline-heuristic","verdict":"correct","score":70,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0167","arm":"baseline-heuristic","verdict":"correct","score":70,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0168","arm":"baseline-heuristic","verdict":"correct","score":70,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0169","arm":"baseline-heuristic","verdict":"incorrect","score":12,"feedback":"Try to include these key ideas: tectonic, plate"}
+{"id":"word-0170","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: tectonic, plate"}
+{"id":"word-0171","arm":"baseline-heuristic","verdict":"incorrect","score":16,"feedback":"Try to include these key ideas: tectonic, plate"}
+{"id":"word-0172","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0173","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0174","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: atmosphere"}
+{"id":"word-0175","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: atmosphere"}
+{"id":"word-0176","arm":"baseline-heuristic","verdict":"incorrect","score":31,"feedback":"Try to include these key ideas: atmosphere"}
+{"id":"word-0177","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: atmosphere"}
+{"id":"word-0178","arm":"baseline-heuristic","verdict":"incorrect","score":9,"feedback":"Try to include these key ideas: atmosphere"}
+{"id":"word-0179","arm":"baseline-heuristic","verdict":"incorrect","score":9,"feedback":"Try to include these key ideas: atmosphere"}
+{"id":"word-0180","arm":"baseline-heuristic","verdict":"incorrect","score":22,"feedback":"Try to include these key ideas: atmosphere"}
+{"id":"word-0181","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0182","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0183","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: precipitation"}
+{"id":"word-0184","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: precipitation"}
+{"id":"word-0185","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: precipitation"}
+{"id":"word-0186","arm":"baseline-heuristic","verdict":"incorrect","score":18,"feedback":"Try to include these key ideas: precipitation"}
+{"id":"word-0187","arm":"baseline-heuristic","verdict":"incorrect","score":9,"feedback":"Try to include these key ideas: precipitation"}
+{"id":"word-0188","arm":"baseline-heuristic","verdict":"incorrect","score":9,"feedback":"Try to include these key ideas: precipitation"}
+{"id":"word-0189","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0190","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0191","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: fossil"}
+{"id":"word-0192","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: fossil"}
+{"id":"word-0193","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: fossil"}
+{"id":"word-0194","arm":"baseline-heuristic","verdict":"incorrect","score":32,"feedback":"Try to include these key ideas: fossil"}
+{"id":"word-0195","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: fossil"}
+{"id":"word-0196","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: fossil"}
+{"id":"word-0197","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: fossil"}
+{"id":"word-0198","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0199","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0200","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: amendment"}
+{"id":"word-0201","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: amendment"}
+{"id":"word-0202","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: amendment"}
+{"id":"word-0203","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: amendment"}
+{"id":"word-0204","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Try to include these key ideas: amendment"}
+{"id":"word-0205","arm":"baseline-heuristic","verdict":"incorrect","score":33,"feedback":"Try to include these key ideas: amendment"}
+{"id":"word-0206","arm":"baseline-heuristic","verdict":"incorrect","score":13,"feedback":"Try to include these key ideas: amendment"}
+{"id":"word-0207","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0208","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0209","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: democracy"}
+{"id":"word-0210","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: democracy"}
+{"id":"word-0211","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: democracy"}
+{"id":"word-0212","arm":"baseline-heuristic","verdict":"incorrect","score":35,"feedback":"Try to include these key ideas: democracy"}
+{"id":"word-0213","arm":"baseline-heuristic","verdict":"incorrect","score":15,"feedback":"Try to include these key ideas: democracy"}
+{"id":"word-0214","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: democracy"}
+{"id":"word-0215","arm":"baseline-heuristic","verdict":"incorrect","score":10,"feedback":"Try to include these key ideas: democracy"}
+{"id":"word-0216","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0217","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0218","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: federalism"}
+{"id":"word-0219","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: federalism"}
+{"id":"word-0220","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: federalism"}
+{"id":"word-0221","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: federalism"}
+{"id":"word-0222","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Try to include these key ideas: federalism"}
+{"id":"word-0223","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Try to include these key ideas: federalism"}
+{"id":"word-0224","arm":"baseline-heuristic","verdict":"incorrect","score":18,"feedback":"Try to include these key ideas: federalism"}
+{"id":"word-0225","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0226","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0227","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: veto"}
+{"id":"word-0228","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: veto"}
+{"id":"word-0229","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: veto"}
+{"id":"word-0230","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: veto"}
+{"id":"word-0231","arm":"baseline-heuristic","verdict":"incorrect","score":20,"feedback":"Try to include these key ideas: veto"}
+{"id":"word-0232","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: veto"}
+{"id":"word-0233","arm":"baseline-heuristic","verdict":"incorrect","score":20,"feedback":"Try to include these key ideas: veto"}
+{"id":"word-0234","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0235","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0236","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: boycott"}
+{"id":"word-0237","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: boycott"}
+{"id":"word-0238","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: boycott"}
+{"id":"word-0239","arm":"baseline-heuristic","verdict":"incorrect","score":32,"feedback":"Try to include these key ideas: boycott"}
+{"id":"word-0240","arm":"baseline-heuristic","verdict":"incorrect","score":16,"feedback":"Try to include these key ideas: boycott"}
+{"id":"word-0241","arm":"baseline-heuristic","verdict":"incorrect","score":8,"feedback":"Try to include these key ideas: boycott"}
+{"id":"word-0242","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: boycott"}
+{"id":"word-0243","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0244","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0245","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: abolitionist"}
+{"id":"word-0246","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: abolitionist"}
+{"id":"word-0247","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: abolitionist"}
+{"id":"word-0248","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: abolitionist"}
+{"id":"word-0249","arm":"baseline-heuristic","verdict":"incorrect","score":35,"feedback":"Try to include these key ideas: abolitionist"}
+{"id":"word-0250","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: abolitionist"}
+{"id":"word-0251","arm":"baseline-heuristic","verdict":"incorrect","score":10,"feedback":"Try to include these key ideas: abolitionist"}
+{"id":"word-0252","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0253","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0254","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: tariff"}
+{"id":"word-0255","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: tariff"}
+{"id":"word-0256","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: tariff"}
+{"id":"word-0257","arm":"baseline-heuristic","verdict":"incorrect","score":16,"feedback":"Try to include these key ideas: tariff"}
+{"id":"word-0258","arm":"baseline-heuristic","verdict":"incorrect","score":16,"feedback":"Try to include these key ideas: tariff"}
+{"id":"word-0259","arm":"baseline-heuristic","verdict":"incorrect","score":32,"feedback":"Try to include these key ideas: tariff"}
+{"id":"word-0260","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0261","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0262","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: constitution"}
+{"id":"word-0263","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: constitution"}
+{"id":"word-0264","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: constitution"}
+{"id":"word-0265","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: constitution"}
+{"id":"word-0266","arm":"baseline-heuristic","verdict":"incorrect","score":23,"feedback":"Try to include these key ideas: constitution"}
+{"id":"word-0267","arm":"baseline-heuristic","verdict":"incorrect","score":11,"feedback":"Try to include these key ideas: constitution"}
+{"id":"word-0268","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0269","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0270","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: suffrage"}
+{"id":"word-0271","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: suffrage"}
+{"id":"word-0272","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: suffrage"}
+{"id":"word-0273","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: suffrage"}
+{"id":"word-0274","arm":"baseline-heuristic","verdict":"incorrect","score":6,"feedback":"Try to include these key ideas: suffrage"}
+{"id":"word-0275","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: suffrage"}
+{"id":"word-0276","arm":"baseline-heuristic","verdict":"incorrect","score":11,"feedback":"Try to include these key ideas: suffrage"}
+{"id":"word-0277","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0278","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0279","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: legislature"}
+{"id":"word-0280","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: legislature"}
+{"id":"word-0281","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: legislature"}
+{"id":"word-0282","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: legislature"}
+{"id":"word-0283","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: legislature"}
+{"id":"word-0284","arm":"baseline-heuristic","verdict":"incorrect","score":18,"feedback":"Try to include these key ideas: legislature"}
+{"id":"word-0285","arm":"baseline-heuristic","verdict":"incorrect","score":18,"feedback":"Try to include these key ideas: legislature"}
+{"id":"word-0286","arm":"baseline-heuristic","verdict":"incorrect","score":18,"feedback":"Try to include these key ideas: legislature"}
+{"id":"word-0287","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0288","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0289","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: hypotenuse"}
+{"id":"word-0290","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: hypotenuse"}
+{"id":"word-0291","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: hypotenuse"}
+{"id":"word-0292","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: hypotenuse"}
+{"id":"word-0293","arm":"baseline-heuristic","verdict":"incorrect","score":4,"feedback":"Try to include these key ideas: hypotenuse"}
+{"id":"word-0294","arm":"baseline-heuristic","verdict":"incorrect","score":31,"feedback":"Try to include these key ideas: hypotenuse"}
+{"id":"word-0295","arm":"baseline-heuristic","verdict":"incorrect","score":9,"feedback":"Try to include these key ideas: hypotenuse"}
+{"id":"word-0296","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0297","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0298","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: perimeter"}
+{"id":"word-0299","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0300","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: perimeter"}
+{"id":"word-0301","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: perimeter"}
+{"id":"word-0302","arm":"baseline-heuristic","verdict":"incorrect","score":13,"feedback":"Try to include these key ideas: perimeter"}
+{"id":"word-0303","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Try to include these key ideas: perimeter"}
+{"id":"word-0304","arm":"baseline-heuristic","verdict":"incorrect","score":33,"feedback":"Try to include these key ideas: perimeter"}
+{"id":"word-0305","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0306","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0307","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: circumference"}
+{"id":"word-0308","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: circumference"}
+{"id":"word-0309","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: circumference"}
+{"id":"word-0310","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: circumference"}
+{"id":"word-0311","arm":"baseline-heuristic","verdict":"incorrect","score":15,"feedback":"Try to include these key ideas: circumference"}
+{"id":"word-0312","arm":"baseline-heuristic","verdict":"incorrect","score":20,"feedback":"Try to include these key ideas: circumference"}
+{"id":"word-0313","arm":"baseline-heuristic","verdict":"incorrect","score":10,"feedback":"Try to include these key ideas: circumference"}
+{"id":"word-0314","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0315","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0316","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: parallel"}
+{"id":"word-0317","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: parallel"}
+{"id":"word-0318","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: parallel"}
+{"id":"word-0319","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: parallel"}
+{"id":"word-0320","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: parallel"}
+{"id":"word-0321","arm":"baseline-heuristic","verdict":"incorrect","score":16,"feedback":"Try to include these key ideas: parallel"}
+{"id":"word-0322","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: parallel"}
+{"id":"word-0323","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0324","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0325","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: diameter"}
+{"id":"word-0326","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: diameter"}
+{"id":"word-0327","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: diameter"}
+{"id":"word-0328","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: diameter"}
+{"id":"word-0329","arm":"baseline-heuristic","verdict":"incorrect","score":23,"feedback":"Try to include these key ideas: diameter"}
+{"id":"word-0330","arm":"baseline-heuristic","verdict":"incorrect","score":11,"feedback":"Try to include these key ideas: diameter"}
+{"id":"word-0331","arm":"baseline-heuristic","verdict":"incorrect","score":11,"feedback":"Try to include these key ideas: diameter"}
+{"id":"word-0332","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0333","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0334","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: isosceles"}
+{"id":"word-0335","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: isosceles"}
+{"id":"word-0336","arm":"baseline-heuristic","verdict":"incorrect","score":33,"feedback":"Try to include these key ideas: isosceles"}
+{"id":"word-0337","arm":"baseline-heuristic","verdict":"incorrect","score":20,"feedback":"Try to include these key ideas: isosceles"}
+{"id":"word-0338","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Try to include these key ideas: isosceles"}
+{"id":"word-0339","arm":"baseline-heuristic","verdict":"incorrect","score":13,"feedback":"Try to include these key ideas: isosceles"}
+{"id":"word-0340","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0341","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0342","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: perpendicular"}
+{"id":"word-0343","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: perpendicular"}
+{"id":"word-0344","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: perpendicular"}
+{"id":"word-0345","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: perpendicular"}
+{"id":"word-0346","arm":"baseline-heuristic","verdict":"incorrect","score":20,"feedback":"Try to include these key ideas: perpendicular"}
+{"id":"word-0347","arm":"baseline-heuristic","verdict":"incorrect","score":20,"feedback":"Try to include these key ideas: perpendicular"}
+{"id":"word-0348","arm":"baseline-heuristic","verdict":"incorrect","score":8,"feedback":"Try to include these key ideas: perpendicular"}
+{"id":"word-0349","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0350","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0351","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: vertex"}
+{"id":"word-0352","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: vertex"}
+{"id":"word-0353","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: vertex"}
+{"id":"word-0354","arm":"baseline-heuristic","verdict":"incorrect","score":32,"feedback":"Try to include these key ideas: vertex"}
+{"id":"word-0355","arm":"baseline-heuristic","verdict":"incorrect","score":8,"feedback":"Try to include these key ideas: vertex"}
+{"id":"word-0356","arm":"baseline-heuristic","verdict":"incorrect","score":8,"feedback":"Try to include these key ideas: vertex"}
+{"id":"word-0357","arm":"baseline-heuristic","verdict":"incorrect","score":16,"feedback":"Try to include these key ideas: vertex"}
+{"id":"word-0358","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0359","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0360","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: metaphor"}
+{"id":"word-0361","arm":"baseline-heuristic","verdict":"incorrect","score":35,"feedback":"Try to include these key ideas: metaphor"}
+{"id":"word-0362","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: metaphor"}
+{"id":"word-0363","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0364","arm":"baseline-heuristic","verdict":"incorrect","score":10,"feedback":"Try to include these key ideas: metaphor"}
+{"id":"word-0365","arm":"baseline-heuristic","verdict":"incorrect","score":25,"feedback":"Try to include these key ideas: metaphor"}
+{"id":"word-0366","arm":"baseline-heuristic","verdict":"incorrect","score":25,"feedback":"Try to include these key ideas: metaphor"}
+{"id":"word-0367","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0368","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0369","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: simile"}
+{"id":"word-0370","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: simile"}
+{"id":"word-0371","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: simile"}
+{"id":"word-0372","arm":"baseline-heuristic","verdict":"incorrect","score":32,"feedback":"Try to include these key ideas: simile"}
+{"id":"word-0373","arm":"baseline-heuristic","verdict":"incorrect","score":16,"feedback":"Try to include these key ideas: simile"}
+{"id":"word-0374","arm":"baseline-heuristic","verdict":"incorrect","score":32,"feedback":"Try to include these key ideas: simile"}
+{"id":"word-0375","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: simile"}
+{"id":"word-0376","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0377","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0378","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: alliteration"}
+{"id":"word-0379","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: alliteration"}
+{"id":"word-0380","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: alliteration"}
+{"id":"word-0381","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: alliteration"}
+{"id":"word-0382","arm":"baseline-heuristic","verdict":"incorrect","score":10,"feedback":"Try to include these key ideas: alliteration"}
+{"id":"word-0383","arm":"baseline-heuristic","verdict":"incorrect","score":20,"feedback":"Try to include these key ideas: alliteration"}
+{"id":"word-0384","arm":"baseline-heuristic","verdict":"incorrect","score":25,"feedback":"Try to include these key ideas: alliteration"}
+{"id":"word-0385","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0386","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0387","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: protagonist"}
+{"id":"word-0388","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: protagonist"}
+{"id":"word-0389","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: protagonist"}
+{"id":"word-0390","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: protagonist"}
+{"id":"word-0391","arm":"baseline-heuristic","verdict":"incorrect","score":31,"feedback":"Try to include these key ideas: protagonist"}
+{"id":"word-0392","arm":"baseline-heuristic","verdict":"incorrect","score":9,"feedback":"Try to include these key ideas: protagonist"}
+{"id":"word-0393","arm":"baseline-heuristic","verdict":"incorrect","score":13,"feedback":"Try to include these key ideas: protagonist"}
+{"id":"word-0394","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0395","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0396","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: antagonist"}
+{"id":"word-0397","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: antagonist"}
+{"id":"word-0398","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: antagonist"}
+{"id":"word-0399","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: antagonist"}
+{"id":"word-0400","arm":"baseline-heuristic","verdict":"incorrect","score":17,"feedback":"Try to include these key ideas: antagonist"}
+{"id":"word-0401","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: antagonist"}
+{"id":"word-0402","arm":"baseline-heuristic","verdict":"incorrect","score":6,"feedback":"Try to include these key ideas: antagonist"}
+{"id":"word-0403","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0404","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0405","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: foreshadowing"}
+{"id":"word-0406","arm":"baseline-heuristic","verdict":"incorrect","score":37,"feedback":"Try to include these key ideas: foreshadowing"}
+{"id":"word-0407","arm":"baseline-heuristic","verdict":"incorrect","score":37,"feedback":"Try to include these key ideas: foreshadowing"}
+{"id":"word-0408","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: foreshadowing"}
+{"id":"word-0409","arm":"baseline-heuristic","verdict":"incorrect","score":13,"feedback":"Try to include these key ideas: foreshadowing"}
+{"id":"word-0410","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: foreshadowing"}
+{"id":"word-0411","arm":"baseline-heuristic","verdict":"incorrect","score":13,"feedback":"Try to include these key ideas: foreshadowing"}
+{"id":"word-0412","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0413","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0414","arm":"baseline-heuristic","verdict":"incorrect","score":35,"feedback":"Try to include these key ideas: onomatopoeia"}
+{"id":"word-0415","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: onomatopoeia"}
+{"id":"word-0416","arm":"baseline-heuristic","verdict":"incorrect","score":35,"feedback":"Try to include these key ideas: onomatopoeia"}
+{"id":"word-0417","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: onomatopoeia"}
+{"id":"word-0418","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: onomatopoeia"}
+{"id":"word-0419","arm":"baseline-heuristic","verdict":"incorrect","score":10,"feedback":"Try to include these key ideas: onomatopoeia"}
+{"id":"word-0420","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: onomatopoeia"}
+{"id":"word-0421","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0422","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"word-0423","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: personification"}
+{"id":"word-0424","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: personification"}
+{"id":"word-0425","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: personification"}
+{"id":"word-0426","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: personification"}
+{"id":"word-0427","arm":"baseline-heuristic","verdict":"incorrect","score":33,"feedback":"Try to include these key ideas: personification"}
+{"id":"word-0428","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: personification"}
+{"id":"word-0429","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: personification"}
+{"id":"word-0430","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0431","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0432","arm":"baseline-heuristic","verdict":"incorrect","score":35,"feedback":"Try to include these key ideas: hyperbole"}
+{"id":"word-0433","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: hyperbole"}
+{"id":"word-0434","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: hyperbole"}
+{"id":"word-0435","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: hyperbole"}
+{"id":"word-0436","arm":"baseline-heuristic","verdict":"incorrect","score":15,"feedback":"Try to include these key ideas: hyperbole"}
+{"id":"word-0437","arm":"baseline-heuristic","verdict":"incorrect","score":10,"feedback":"Try to include these key ideas: hyperbole"}
+{"id":"word-0438","arm":"baseline-heuristic","verdict":"incorrect","score":10,"feedback":"Try to include these key ideas: hyperbole"}
+{"id":"word-0439","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0440","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"word-0441","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: theme"}
+{"id":"word-0442","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: theme"}
+{"id":"word-0443","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: theme"}
+{"id":"word-0444","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: theme"}
+{"id":"word-0445","arm":"baseline-heuristic","verdict":"incorrect","score":10,"feedback":"Try to include these key ideas: theme"}
+{"id":"word-0446","arm":"baseline-heuristic","verdict":"incorrect","score":10,"feedback":"Try to include these key ideas: theme"}
+{"id":"word-0447","arm":"baseline-heuristic","verdict":"incorrect","score":10,"feedback":"Try to include these key ideas: theme"}
+{"id":"word-0448","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0449","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0450","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0451","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0452","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0453","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0454","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"word-0455","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0456","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0457","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0458","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0459","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0460","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0461","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"word-0462","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0463","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0464","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0465","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0466","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0467","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0468","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0469","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"word-0470","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0471","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0472","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0473","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0474","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0475","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0476","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"word-0477","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0478","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0479","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0480","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0481","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"word-0482","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"word-0483","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0484","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0485","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0486","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0487","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0488","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"word-0489","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0490","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0491","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0492","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0493","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0494","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0495","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"word-0496","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0497","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0498","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0499","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0500","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0501","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0502","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"word-0503","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0504","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0505","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0506","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0507","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0508","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0509","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0510","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"word-0511","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0512","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0513","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0514","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0515","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0516","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0517","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0518","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"word-0519","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0520","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0521","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0522","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0523","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0524","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0525","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0526","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"word-0527","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0528","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0529","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0530","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0531","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0532","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"word-0533","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0534","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0535","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0536","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0537","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0538","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0539","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"word-0540","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0541","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0542","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0543","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0544","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0545","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0546","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0547","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0548","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0549","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0550","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0551","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"word-0552","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0553","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0554","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Try to include these key ideas: enzyme"}
+{"id":"word-0555","arm":"baseline-heuristic","verdict":"incorrect","score":13,"feedback":"Try to include these key ideas: magma"}
+{"id":"word-0556","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"word-0557","arm":"baseline-heuristic","verdict":"incorrect","score":8,"feedback":"Try to include these key ideas: vertex"}
+{"id":"word-0558","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Try to include these key ideas: theme"}
+{"id":"word-0559","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"definition-0560","arm":"baseline-heuristic","verdict":"incorrect","score":66,"feedback":"Try to include these key ideas: process, which, sunlight"}
+{"id":"definition-0561","arm":"baseline-heuristic","verdict":"incorrect","score":39,"feedback":"Try to include these key ideas: process, which, use"}
+{"id":"definition-0562","arm":"baseline-heuristic","verdict":"incorrect","score":39,"feedback":"Try to include these key ideas: process, which, use"}
+{"id":"definition-0563","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: process, which, plants"}
+{"id":"definition-0564","arm":"baseline-heuristic","verdict":"incorrect","score":43,"feedback":"Try to include these key ideas: process, which, plants"}
+{"id":"definition-0565","arm":"baseline-heuristic","verdict":"incorrect","score":45,"feedback":"Try to include these key ideas: movement, across, semipermeable"}
+{"id":"definition-0566","arm":"baseline-heuristic","verdict":"incorrect","score":52,"feedback":"Try to include these key ideas: movement, area, lower"}
+{"id":"definition-0567","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: movement, across, semipermeable"}
+{"id":"definition-0568","arm":"baseline-heuristic","verdict":"incorrect","score":26,"feedback":"Try to include these key ideas: movement, water, across"}
+{"id":"definition-0569","arm":"baseline-heuristic","verdict":"incorrect","score":64,"feedback":"Try to include these key ideas: across, semipermeable, membrane"}
+{"id":"definition-0570","arm":"baseline-heuristic","verdict":"incorrect","score":64,"feedback":"Try to include these key ideas: living, things, without"}
+{"id":"definition-0571","arm":"baseline-heuristic","verdict":"incorrect","score":20,"feedback":"Try to include these key ideas: protein, speeds, chemical"}
+{"id":"definition-0572","arm":"baseline-heuristic","verdict":"incorrect","score":26,"feedback":"Try to include these key ideas: speeds, chemical, reactions"}
+{"id":"definition-0573","arm":"baseline-heuristic","verdict":"incorrect","score":22,"feedback":"Try to include these key ideas: protein, speeds, chemical"}
+{"id":"definition-0574","arm":"baseline-heuristic","verdict":"incorrect","score":55,"feedback":"Try to include these key ideas: speeds, living, things"}
+{"id":"definition-0575","arm":"baseline-heuristic","verdict":"incorrect","score":53,"feedback":"Try to include these key ideas: process, which, organism"}
+{"id":"definition-0576","arm":"baseline-heuristic","verdict":"incorrect","score":39,"feedback":"Try to include these key ideas: process, which, organism"}
+{"id":"definition-0577","arm":"baseline-heuristic","verdict":"incorrect","score":22,"feedback":"Try to include these key ideas: process, which, organism"}
+{"id":"definition-0578","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: process, which, organism"}
+{"id":"definition-0579","arm":"baseline-heuristic","verdict":"incorrect","score":58,"feedback":"Try to include these key ideas: process, which, keeps"}
+{"id":"definition-0580","arm":"baseline-heuristic","verdict":"correct","score":76,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0581","arm":"baseline-heuristic","verdict":"incorrect","score":31,"feedback":"Try to include these key ideas: change, dna, sequence"}
+{"id":"definition-0582","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: dna, sequence, organism"}
+{"id":"definition-0583","arm":"baseline-heuristic","verdict":"incorrect","score":16,"feedback":"Try to include these key ideas: change, dna, sequence"}
+{"id":"definition-0584","arm":"baseline-heuristic","verdict":"incorrect","score":63,"feedback":"Try to include these key ideas: sequence, organism"}
+{"id":"definition-0585","arm":"baseline-heuristic","verdict":"correct","score":85,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0586","arm":"baseline-heuristic","verdict":"incorrect","score":62,"feedback":"Try to include these key ideas: wearing, moving, soil"}
+{"id":"definition-0587","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: wearing, away, moving"}
+{"id":"definition-0588","arm":"baseline-heuristic","verdict":"incorrect","score":53,"feedback":"Try to include these key ideas: wearing, away, soil"}
+{"id":"definition-0589","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: wearing, away, moving"}
+{"id":"definition-0590","arm":"baseline-heuristic","verdict":"correct","score":84,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0591","arm":"baseline-heuristic","verdict":"incorrect","score":46,"feedback":"Try to include these key ideas: change, water, vapor"}
+{"id":"definition-0592","arm":"baseline-heuristic","verdict":"incorrect","score":47,"feedback":"Try to include these key ideas: change, vapor, liquid"}
+{"id":"definition-0593","arm":"baseline-heuristic","verdict":"correct","score":82,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0594","arm":"baseline-heuristic","verdict":"incorrect","score":56,"feedback":"Try to include these key ideas: change, vapor, liquid"}
+{"id":"definition-0595","arm":"baseline-heuristic","verdict":"incorrect","score":65,"feedback":"Try to include these key ideas: small, pieces, other"}
+{"id":"definition-0596","arm":"baseline-heuristic","verdict":"incorrect","score":41,"feedback":"Try to include these key ideas: pieces, rock, sand"}
+{"id":"definition-0597","arm":"baseline-heuristic","verdict":"incorrect","score":8,"feedback":"Try to include these key ideas: small, pieces, rock"}
+{"id":"definition-0598","arm":"baseline-heuristic","verdict":"incorrect","score":22,"feedback":"Try to include these key ideas: small, pieces, rock"}
+{"id":"definition-0599","arm":"baseline-heuristic","verdict":"incorrect","score":41,"feedback":"Try to include these key ideas: small, pieces, sand"}
+{"id":"definition-0600","arm":"baseline-heuristic","verdict":"incorrect","score":42,"feedback":"Try to include these key ideas: molten, beneath, earths"}
+{"id":"definition-0601","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0602","arm":"baseline-heuristic","verdict":"incorrect","score":28,"feedback":"Try to include these key ideas: molten, rock, beneath"}
+{"id":"definition-0603","arm":"baseline-heuristic","verdict":"incorrect","score":59,"feedback":"Try to include these key ideas: molten, beneath, earths"}
+{"id":"definition-0604","arm":"baseline-heuristic","verdict":"incorrect","score":33,"feedback":"Try to include these key ideas: molten, rock, beneath"}
+{"id":"definition-0605","arm":"baseline-heuristic","verdict":"correct","score":76,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0606","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: water, falls, clouds"}
+{"id":"definition-0607","arm":"baseline-heuristic","verdict":"incorrect","score":32,"feedback":"Try to include these key ideas: falls, clouds, rain"}
+{"id":"definition-0608","arm":"baseline-heuristic","verdict":"incorrect","score":39,"feedback":"Try to include these key ideas: falls, clouds, rain"}
+{"id":"definition-0609","arm":"baseline-heuristic","verdict":"incorrect","score":33,"feedback":"Try to include these key ideas: water, falls, clouds"}
+{"id":"definition-0610","arm":"baseline-heuristic","verdict":"correct","score":78,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0611","arm":"baseline-heuristic","verdict":"incorrect","score":65,"feedback":"Try to include these key ideas: formal, addition"}
+{"id":"definition-0612","arm":"baseline-heuristic","verdict":"incorrect","score":31,"feedback":"Try to include these key ideas: formal, addition, constitution"}
+{"id":"definition-0613","arm":"baseline-heuristic","verdict":"incorrect","score":28,"feedback":"Try to include these key ideas: formal, change, addition"}
+{"id":"definition-0614","arm":"baseline-heuristic","verdict":"incorrect","score":41,"feedback":"Try to include these key ideas: formal, addition, constitution"}
+{"id":"definition-0615","arm":"baseline-heuristic","verdict":"incorrect","score":55,"feedback":"Try to include these key ideas: power, governor, passed"}
+{"id":"definition-0616","arm":"baseline-heuristic","verdict":"incorrect","score":48,"feedback":"Try to include these key ideas: president, governor, reject"}
+{"id":"definition-0617","arm":"baseline-heuristic","verdict":"incorrect","score":15,"feedback":"Try to include these key ideas: power, president, governor"}
+{"id":"definition-0618","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: power, governor, reject"}
+{"id":"definition-0619","arm":"baseline-heuristic","verdict":"incorrect","score":46,"feedback":"Try to include these key ideas: power, governor, reject"}
+{"id":"definition-0620","arm":"baseline-heuristic","verdict":"incorrect","score":59,"feedback":"Try to include these key ideas: use, goods, services"}
+{"id":"definition-0621","arm":"baseline-heuristic","verdict":"incorrect","score":42,"feedback":"Try to include these key ideas: refusing, buy, use"}
+{"id":"definition-0622","arm":"baseline-heuristic","verdict":"incorrect","score":25,"feedback":"Try to include these key ideas: refusing, buy, use"}
+{"id":"definition-0623","arm":"baseline-heuristic","verdict":"incorrect","score":19,"feedback":"Try to include these key ideas: refusing, buy, use"}
+{"id":"definition-0624","arm":"baseline-heuristic","verdict":"incorrect","score":46,"feedback":"Try to include these key ideas: refusing, use, goods"}
+{"id":"definition-0625","arm":"baseline-heuristic","verdict":"correct","score":74,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0626","arm":"baseline-heuristic","verdict":"incorrect","score":54,"feedback":"Try to include these key ideas: tax, goods"}
+{"id":"definition-0627","arm":"baseline-heuristic","verdict":"incorrect","score":31,"feedback":"Try to include these key ideas: imported, goods"}
+{"id":"definition-0628","arm":"baseline-heuristic","verdict":"incorrect","score":54,"feedback":"Try to include these key ideas: imported, goods"}
+{"id":"definition-0629","arm":"baseline-heuristic","verdict":"incorrect","score":20,"feedback":"Try to include these key ideas: tax, imported, goods"}
+{"id":"definition-0630","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"definition-0631","arm":"baseline-heuristic","verdict":"incorrect","score":61,"feedback":"Try to include these key ideas: right"}
+{"id":"definition-0632","arm":"baseline-heuristic","verdict":"incorrect","score":57,"feedback":"Try to include these key ideas: vote"}
+{"id":"definition-0633","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Try to include these key ideas: right, vote"}
+{"id":"definition-0634","arm":"baseline-heuristic","verdict":"incorrect","score":66,"feedback":"Try to include these key ideas: vote"}
+{"id":"definition-0635","arm":"baseline-heuristic","verdict":"correct","score":89,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0636","arm":"baseline-heuristic","verdict":"correct","score":72,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0637","arm":"baseline-heuristic","verdict":"incorrect","score":60,"feedback":"Try to include these key ideas: longest, right, opposite"}
+{"id":"definition-0638","arm":"baseline-heuristic","verdict":"correct","score":80,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0639","arm":"baseline-heuristic","verdict":"incorrect","score":49,"feedback":"Try to include these key ideas: longest, side, right"}
+{"id":"definition-0640","arm":"baseline-heuristic","verdict":"correct","score":71,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0641","arm":"baseline-heuristic","verdict":"incorrect","score":35,"feedback":"Try to include these key ideas: total, distance, around"}
+{"id":"definition-0642","arm":"baseline-heuristic","verdict":"incorrect","score":54,"feedback":"Try to include these key ideas: total, distance, around"}
+{"id":"definition-0643","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: total, distance, around"}
+{"id":"definition-0644","arm":"baseline-heuristic","verdict":"incorrect","score":28,"feedback":"Try to include these key ideas: total, distance, around"}
+{"id":"definition-0645","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"definition-0646","arm":"baseline-heuristic","verdict":"incorrect","score":49,"feedback":"Try to include these key ideas: distance, around"}
+{"id":"definition-0647","arm":"baseline-heuristic","verdict":"incorrect","score":46,"feedback":"Try to include these key ideas: distance, around"}
+{"id":"definition-0648","arm":"baseline-heuristic","verdict":"correct","score":77,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0649","arm":"baseline-heuristic","verdict":"incorrect","score":49,"feedback":"Try to include these key ideas: distance, around"}
+{"id":"definition-0650","arm":"baseline-heuristic","verdict":"incorrect","score":68,"feedback":"Try to include these key ideas: describes, least, length"}
+{"id":"definition-0651","arm":"baseline-heuristic","verdict":"correct","score":72,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0652","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: describes, least, two"}
+{"id":"definition-0653","arm":"baseline-heuristic","verdict":"incorrect","score":59,"feedback":"Try to include these key ideas: describes, least, two"}
+{"id":"definition-0654","arm":"baseline-heuristic","verdict":"incorrect","score":32,"feedback":"Try to include these key ideas: describes, least, two"}
+{"id":"definition-0655","arm":"baseline-heuristic","verdict":"correct","score":80,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0656","arm":"baseline-heuristic","verdict":"incorrect","score":61,"feedback":"Try to include these key ideas: describes, meet, right"}
+{"id":"definition-0657","arm":"baseline-heuristic","verdict":"incorrect","score":41,"feedback":"Try to include these key ideas: describes, meet, right"}
+{"id":"definition-0658","arm":"baseline-heuristic","verdict":"incorrect","score":53,"feedback":"Try to include these key ideas: describes, right, angle"}
+{"id":"definition-0659","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: describes, lines, meet"}
+{"id":"definition-0660","arm":"baseline-heuristic","verdict":"correct","score":81,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0661","arm":"baseline-heuristic","verdict":"incorrect","score":38,"feedback":"Try to include these key ideas: comparison, two, unlike"}
+{"id":"definition-0662","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: two, unlike, things"}
+{"id":"definition-0663","arm":"baseline-heuristic","verdict":"incorrect","score":57,"feedback":"Try to include these key ideas: two, unlike, things"}
+{"id":"definition-0664","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: comparison, two, unlike"}
+{"id":"definition-0665","arm":"baseline-heuristic","verdict":"incorrect","score":69,"feedback":"Try to include these key ideas: story"}
+{"id":"definition-0666","arm":"baseline-heuristic","verdict":"correct","score":74,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0667","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: main, story"}
+{"id":"definition-0668","arm":"baseline-heuristic","verdict":"incorrect","score":31,"feedback":"Try to include these key ideas: main, character, story"}
+{"id":"definition-0669","arm":"baseline-heuristic","verdict":"incorrect","score":46,"feedback":"Try to include these key ideas: main, character"}
+{"id":"definition-0670","arm":"baseline-heuristic","verdict":"correct","score":83,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0671","arm":"baseline-heuristic","verdict":"incorrect","score":65,"feedback":"Try to include these key ideas: imitates, describes"}
+{"id":"definition-0672","arm":"baseline-heuristic","verdict":"incorrect","score":33,"feedback":"Try to include these key ideas: word, imitates, describes"}
+{"id":"definition-0673","arm":"baseline-heuristic","verdict":"incorrect","score":63,"feedback":"Try to include these key ideas: imitates, describes"}
+{"id":"definition-0674","arm":"baseline-heuristic","verdict":"incorrect","score":23,"feedback":"Try to include these key ideas: word, imitates, sound"}
+{"id":"definition-0675","arm":"baseline-heuristic","verdict":"correct","score":71,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0676","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: giving, human, qualities"}
+{"id":"definition-0677","arm":"baseline-heuristic","verdict":"incorrect","score":39,"feedback":"Try to include these key ideas: giving, human, qualities"}
+{"id":"definition-0678","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Try to include these key ideas: giving, human, qualities"}
+{"id":"definition-0679","arm":"baseline-heuristic","verdict":"incorrect","score":35,"feedback":"Try to include these key ideas: giving, human, qualities"}
+{"id":"definition-0680","arm":"baseline-heuristic","verdict":"incorrect","score":56,"feedback":"Try to include these key ideas: used, emphasis"}
+{"id":"definition-0681","arm":"baseline-heuristic","verdict":"incorrect","score":35,"feedback":"Try to include these key ideas: extreme, exaggeration, used"}
+{"id":"definition-0682","arm":"baseline-heuristic","verdict":"incorrect","score":28,"feedback":"Try to include these key ideas: extreme, exaggeration, used"}
+{"id":"definition-0683","arm":"baseline-heuristic","verdict":"incorrect","score":33,"feedback":"Try to include these key ideas: extreme, exaggeration, used"}
+{"id":"definition-0684","arm":"baseline-heuristic","verdict":"incorrect","score":28,"feedback":"Try to include these key ideas: extreme, exaggeration, used"}
+{"id":"definition-0685","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"definition-0686","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: school"}
+{"id":"definition-0687","arm":"baseline-heuristic","verdict":"incorrect","score":8,"feedback":"Try to include these key ideas: school"}
+{"id":"definition-0688","arm":"baseline-heuristic","verdict":"incorrect","score":16,"feedback":"Try to include these key ideas: school"}
+{"id":"definition-0689","arm":"baseline-heuristic","verdict":"incorrect","score":8,"feedback":"Try to include these key ideas: school"}
+{"id":"definition-0690","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"definition-0691","arm":"baseline-heuristic","verdict":"incorrect","score":33,"feedback":"Try to include these key ideas: teacher"}
+{"id":"definition-0692","arm":"baseline-heuristic","verdict":"incorrect","score":20,"feedback":"Try to include these key ideas: teacher"}
+{"id":"definition-0693","arm":"baseline-heuristic","verdict":"incorrect","score":13,"feedback":"Try to include these key ideas: teacher"}
+{"id":"definition-0694","arm":"baseline-heuristic","verdict":"incorrect","score":13,"feedback":"Try to include these key ideas: teacher"}
+{"id":"definition-0695","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"definition-0696","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0697","arm":"baseline-heuristic","verdict":"incorrect","score":20,"feedback":"Try to include these key ideas: friend"}
+{"id":"definition-0698","arm":"baseline-heuristic","verdict":"incorrect","score":13,"feedback":"Try to include these key ideas: friend"}
+{"id":"definition-0699","arm":"baseline-heuristic","verdict":"incorrect","score":13,"feedback":"Try to include these key ideas: friend"}
+{"id":"definition-0700","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"definition-0701","arm":"baseline-heuristic","verdict":"correct","score":84,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"definition-0702","arm":"baseline-heuristic","verdict":"incorrect","score":8,"feedback":"Try to include these key ideas: eat"}
+{"id":"definition-0703","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: eat"}
+{"id":"definition-0704","arm":"baseline-heuristic","verdict":"incorrect","score":32,"feedback":"Try to include these key ideas: eat"}
+{"id":"definition-0705","arm":"baseline-heuristic","verdict":"correct","score":100,"feedback":"Perfect answer!"}
+{"id":"definition-0706","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: yesterday"}
+{"id":"definition-0707","arm":"baseline-heuristic","verdict":"incorrect","score":17,"feedback":"Try to include these key ideas: yesterday"}
+{"id":"definition-0708","arm":"baseline-heuristic","verdict":"incorrect","score":11,"feedback":"Try to include these key ideas: yesterday"}
+{"id":"definition-0709","arm":"baseline-heuristic","verdict":"incorrect","score":23,"feedback":"Try to include these key ideas: yesterday"}
+{"id":"short_answer-0710","arm":"baseline-heuristic","verdict":"correct","score":77,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"short_answer-0711","arm":"baseline-heuristic","verdict":"incorrect","score":51,"feedback":"Try to include these key ideas: sugar, oxygen"}
+{"id":"short_answer-0712","arm":"baseline-heuristic","verdict":"incorrect","score":37,"feedback":"Try to include these key ideas: glucose, sugar"}
+{"id":"short_answer-0713","arm":"baseline-heuristic","verdict":"incorrect","score":57,"feedback":"Try to include these key ideas: sugar, oxygen"}
+{"id":"short_answer-0714","arm":"baseline-heuristic","verdict":"incorrect","score":26,"feedback":"Try to include these key ideas: glucose, sugar, oxygen"}
+{"id":"short_answer-0715","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: glucose, sugar, oxygen"}
+{"id":"short_answer-0716","arm":"baseline-heuristic","verdict":"incorrect","score":49,"feedback":"Try to include these key ideas: mitochondria, carry, cellular"}
+{"id":"short_answer-0717","arm":"baseline-heuristic","verdict":"incorrect","score":63,"feedback":"Try to include these key ideas: carry, releasing, energy"}
+{"id":"short_answer-0718","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: mitochondria, carry, cellular"}
+{"id":"short_answer-0719","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: mitochondria, carry, cellular"}
+{"id":"short_answer-0720","arm":"baseline-heuristic","verdict":"incorrect","score":51,"feedback":"Try to include these key ideas: carry, cellular, respiration"}
+{"id":"short_answer-0721","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: mitochondria, carry, cellular"}
+{"id":"short_answer-0722","arm":"baseline-heuristic","verdict":"incorrect","score":60,"feedback":"Try to include these key ideas: earths, which, changes"}
+{"id":"short_answer-0723","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: earths, axis, which"}
+{"id":"short_answer-0724","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: tilt, earths, axis"}
+{"id":"short_answer-0725","arm":"baseline-heuristic","verdict":"incorrect","score":43,"feedback":"Try to include these key ideas: tilt, earths, axis"}
+{"id":"short_answer-0726","arm":"baseline-heuristic","verdict":"incorrect","score":32,"feedback":"Try to include these key ideas: tilt, earths, axis"}
+{"id":"short_answer-0727","arm":"baseline-heuristic","verdict":"incorrect","score":56,"feedback":"Try to include these key ideas: which, changes, how"}
+{"id":"short_answer-0728","arm":"baseline-heuristic","verdict":"incorrect","score":63,"feedback":"Try to include these key ideas: sediments, deposited, compacted"}
+{"id":"short_answer-0729","arm":"baseline-heuristic","verdict":"incorrect","score":35,"feedback":"Try to include these key ideas: deposited, layers, compacted"}
+{"id":"short_answer-0730","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: sediments, deposited, compacted"}
+{"id":"short_answer-0731","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: sediments, deposited, layers"}
+{"id":"short_answer-0732","arm":"baseline-heuristic","verdict":"incorrect","score":31,"feedback":"Try to include these key ideas: sediments, deposited, layers"}
+{"id":"short_answer-0733","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: sediments, deposited, layers"}
+{"id":"short_answer-0734","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: liquid, water, absorbs"}
+{"id":"short_answer-0735","arm":"baseline-heuristic","verdict":"correct","score":73,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"short_answer-0736","arm":"baseline-heuristic","verdict":"incorrect","score":25,"feedback":"Try to include these key ideas: liquid, water, absorbs"}
+{"id":"short_answer-0737","arm":"baseline-heuristic","verdict":"incorrect","score":61,"feedback":"Try to include these key ideas: absorbs, heat, energy"}
+{"id":"short_answer-0738","arm":"baseline-heuristic","verdict":"incorrect","score":17,"feedback":"Try to include these key ideas: liquid, water, absorbs"}
+{"id":"short_answer-0739","arm":"baseline-heuristic","verdict":"incorrect","score":4,"feedback":"Try to include these key ideas: liquid, water, absorbs"}
+{"id":"short_answer-0740","arm":"baseline-heuristic","verdict":"incorrect","score":65,"feedback":"Try to include these key ideas: without, having, representatives"}
+{"id":"short_answer-0741","arm":"baseline-heuristic","verdict":"incorrect","score":53,"feedback":"Try to include these key ideas: taxed, parliament, having"}
+{"id":"short_answer-0742","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Try to include these key ideas: taxed, parliament, without"}
+{"id":"short_answer-0743","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: taxed, parliament, without"}
+{"id":"short_answer-0744","arm":"baseline-heuristic","verdict":"incorrect","score":43,"feedback":"Try to include these key ideas: taxed, parliament, without"}
+{"id":"short_answer-0745","arm":"baseline-heuristic","verdict":"incorrect","score":15,"feedback":"Try to include these key ideas: taxed, parliament, without"}
+{"id":"short_answer-0746","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: legislative, executive, judicial"}
+{"id":"short_answer-0747","arm":"baseline-heuristic","verdict":"correct","score":97,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"short_answer-0748","arm":"baseline-heuristic","verdict":"correct","score":77,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"short_answer-0749","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: legislative, executive, judicial"}
+{"id":"short_answer-0750","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: legislative, executive, judicial"}
+{"id":"short_answer-0751","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: legislative, executive, judicial"}
+{"id":"short_answer-0752","arm":"baseline-heuristic","verdict":"correct","score":71,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"short_answer-0753","arm":"baseline-heuristic","verdict":"incorrect","score":56,"feedback":"Try to include these key ideas: assembly, petition, naming"}
+{"id":"short_answer-0754","arm":"baseline-heuristic","verdict":"incorrect","score":33,"feedback":"Try to include these key ideas: religion, press, assembly"}
+{"id":"short_answer-0755","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: freedom, religion, speech"}
+{"id":"short_answer-0756","arm":"baseline-heuristic","verdict":"incorrect","score":22,"feedback":"Try to include these key ideas: freedom, religion, speech"}
+{"id":"short_answer-0757","arm":"baseline-heuristic","verdict":"incorrect","score":37,"feedback":"Try to include these key ideas: freedom, religion, speech"}
+{"id":"short_answer-0758","arm":"baseline-heuristic","verdict":"incorrect","score":14,"feedback":"Try to include these key ideas: square, centimeters"}
+{"id":"short_answer-0759","arm":"baseline-heuristic","verdict":"incorrect","score":61,"feedback":"Try to include these key ideas: centimeters"}
+{"id":"short_answer-0760","arm":"baseline-heuristic","verdict":"incorrect","score":6,"feedback":"Try to include these key ideas: square, centimeters"}
+{"id":"short_answer-0761","arm":"baseline-heuristic","verdict":"incorrect","score":11,"feedback":"Try to include these key ideas: square, centimeters"}
+{"id":"short_answer-0762","arm":"baseline-heuristic","verdict":"correct","score":94,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"short_answer-0763","arm":"baseline-heuristic","verdict":"incorrect","score":14,"feedback":"Try to include these key ideas: square, centimeters"}
+{"id":"short_answer-0764","arm":"baseline-heuristic","verdict":"incorrect","score":68,"feedback":"Try to include these key ideas: sum, squares, other"}
+{"id":"short_answer-0765","arm":"baseline-heuristic","verdict":"incorrect","score":59,"feedback":"Try to include these key ideas: hypotenuse, equals, sum"}
+{"id":"short_answer-0766","arm":"baseline-heuristic","verdict":"incorrect","score":7,"feedback":"Try to include these key ideas: right, triangle, square"}
+{"id":"short_answer-0767","arm":"baseline-heuristic","verdict":"incorrect","score":35,"feedback":"Try to include these key ideas: right, square, hypotenuse"}
+{"id":"short_answer-0768","arm":"baseline-heuristic","verdict":"incorrect","score":7,"feedback":"Try to include these key ideas: right, triangle, square"}
+{"id":"short_answer-0769","arm":"baseline-heuristic","verdict":"correct","score":90,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"short_answer-0770","arm":"baseline-heuristic","verdict":"incorrect","score":3,"feedback":"Try to include these key ideas: units, about, 1885"}
+{"id":"short_answer-0771","arm":"baseline-heuristic","verdict":"correct","score":79,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"short_answer-0772","arm":"baseline-heuristic","verdict":"incorrect","score":3,"feedback":"Try to include these key ideas: units, about, 1885"}
+{"id":"short_answer-0773","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Try to include these key ideas: units, about, 1885"}
+{"id":"short_answer-0774","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Try to include these key ideas: units, about, 1885"}
+{"id":"short_answer-0775","arm":"baseline-heuristic","verdict":"incorrect","score":3,"feedback":"Try to include these key ideas: units, about, 1885"}
+{"id":"short_answer-0776","arm":"baseline-heuristic","verdict":"incorrect","score":69,"feedback":"Try to include these key ideas: both, two, unlike"}
+{"id":"short_answer-0777","arm":"baseline-heuristic","verdict":"incorrect","score":50,"feedback":"Try to include these key ideas: both, compare, two"}
+{"id":"short_answer-0778","arm":"baseline-heuristic","verdict":"incorrect","score":42,"feedback":"Try to include these key ideas: both, compare, two"}
+{"id":"short_answer-0779","arm":"baseline-heuristic","verdict":"incorrect","score":59,"feedback":"Try to include these key ideas: both, compare, two"}
+{"id":"short_answer-0780","arm":"baseline-heuristic","verdict":"incorrect","score":45,"feedback":"Try to include these key ideas: both, compare, two"}
+{"id":"short_answer-0781","arm":"baseline-heuristic","verdict":"incorrect","score":22,"feedback":"Try to include these key ideas: both, compare, two"}
+{"id":"short_answer-0782","arm":"baseline-heuristic","verdict":"incorrect","score":48,"feedback":"Try to include these key ideas: central, big, idea"}
+{"id":"short_answer-0783","arm":"baseline-heuristic","verdict":"incorrect","score":56,"feedback":"Try to include these key ideas: central, message, lesson"}
+{"id":"short_answer-0784","arm":"baseline-heuristic","verdict":"incorrect","score":31,"feedback":"Try to include these key ideas: central, message, lesson"}
+{"id":"short_answer-0785","arm":"baseline-heuristic","verdict":"incorrect","score":32,"feedback":"Try to include these key ideas: central, message, lesson"}
+{"id":"short_answer-0786","arm":"baseline-heuristic","verdict":"incorrect","score":21,"feedback":"Try to include these key ideas: central, message, lesson"}
+{"id":"short_answer-0787","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Try to include these key ideas: central, message, lesson"}
+{"id":"short_answer-0788","arm":"baseline-heuristic","verdict":"incorrect","score":52,"feedback":"Try to include these key ideas: exposes, harmless, form"}
+{"id":"short_answer-0789","arm":"baseline-heuristic","verdict":"incorrect","score":52,"feedback":"Try to include these key ideas: exposes, immune, system"}
+{"id":"short_answer-0790","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: exposes, immune, system"}
+{"id":"short_answer-0791","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: exposes, immune, system"}
+{"id":"short_answer-0792","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: exposes, immune, system"}
+{"id":"short_answer-0793","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: exposes, immune, harmless"}
+{"id":"short_answer-0794","arm":"baseline-heuristic","verdict":"incorrect","score":52,"feedback":"Try to include these key ideas: carry, dissolved, salts"}
+{"id":"short_answer-0795","arm":"baseline-heuristic","verdict":"incorrect","score":64,"feedback":"Try to include these key ideas: rivers, carry, salts"}
+{"id":"short_answer-0796","arm":"baseline-heuristic","verdict":"incorrect","score":35,"feedback":"Try to include these key ideas: rivers, carry, dissolved"}
+{"id":"short_answer-0797","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Try to include these key ideas: rivers, carry, dissolved"}
+{"id":"short_answer-0798","arm":"baseline-heuristic","verdict":"incorrect","score":31,"feedback":"Try to include these key ideas: rivers, carry, dissolved"}
+{"id":"short_answer-0799","arm":"baseline-heuristic","verdict":"incorrect","score":31,"feedback":"Try to include these key ideas: rivers, carry, dissolved"}
+{"id":"short_answer-0800","arm":"baseline-heuristic","verdict":"correct","score":79,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"short_answer-0801","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Try to include these key ideas: secret, network, people"}
+{"id":"short_answer-0802","arm":"baseline-heuristic","verdict":"incorrect","score":46,"feedback":"Try to include these key ideas: secret, network, safe"}
+{"id":"short_answer-0803","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: secret, network, people"}
+{"id":"short_answer-0804","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Try to include these key ideas: secret, network, people"}
+{"id":"short_answer-0805","arm":"baseline-heuristic","verdict":"incorrect","score":41,"feedback":"Try to include these key ideas: secret, network, people"}
+{"id":"short_answer-0806","arm":"baseline-heuristic","verdict":"correct","score":73,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"short_answer-0807","arm":"baseline-heuristic","verdict":"incorrect","score":33,"feedback":"Try to include these key ideas: laws, decide, whether"}
+{"id":"short_answer-0808","arm":"baseline-heuristic","verdict":"incorrect","score":31,"feedback":"Try to include these key ideas: interpret, laws, decide"}
+{"id":"short_answer-0809","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: interpret, decide, whether"}
+{"id":"short_answer-0810","arm":"baseline-heuristic","verdict":"incorrect","score":42,"feedback":"Try to include these key ideas: interpret, decide, whether"}
+{"id":"short_answer-0811","arm":"baseline-heuristic","verdict":"incorrect","score":19,"feedback":"Try to include these key ideas: interpret, laws, decide"}
+{"id":"short_answer-0812","arm":"baseline-heuristic","verdict":"incorrect","score":45,"feedback":"Try to include these key ideas: lungs, bodys, tissues"}
+{"id":"short_answer-0813","arm":"baseline-heuristic","verdict":"incorrect","score":41,"feedback":"Try to include these key ideas: carry, oxygen, bodys"}
+{"id":"short_answer-0814","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: oxygen, lungs, bodys"}
+{"id":"short_answer-0815","arm":"baseline-heuristic","verdict":"incorrect","score":22,"feedback":"Try to include these key ideas: carry, oxygen, lungs"}
+{"id":"short_answer-0816","arm":"baseline-heuristic","verdict":"incorrect","score":26,"feedback":"Try to include these key ideas: carry, oxygen, lungs"}
+{"id":"short_answer-0817","arm":"baseline-heuristic","verdict":"incorrect","score":69,"feedback":"Try to include these key ideas: bodys, tissues, help"}
+{"id":"short_answer-0818","arm":"baseline-heuristic","verdict":"incorrect","score":13,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"short_answer-0819","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"short_answer-0820","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"short_answer-0821","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"short_answer-0822","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"short_answer-0823","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"short_answer-0824","arm":"baseline-heuristic","verdict":"incorrect","score":60,"feedback":"Try to include these key ideas: give, about, events"}
+{"id":"short_answer-0825","arm":"baseline-heuristic","verdict":"incorrect","score":45,"feedback":"Try to include these key ideas: give, hints, about"}
+{"id":"short_answer-0826","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: give, hints, about"}
+{"id":"short_answer-0827","arm":"baseline-heuristic","verdict":"incorrect","score":54,"feedback":"Try to include these key ideas: give, hints, later"}
+{"id":"short_answer-0828","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: give, hints, about"}
+{"id":"short_answer-0829","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: give, hints, about"}
+{"id":"short_answer-0830","arm":"baseline-heuristic","verdict":"incorrect","score":58,"feedback":"Try to include these key ideas: shortterm, condition, atmosphere"}
+{"id":"short_answer-0831","arm":"baseline-heuristic","verdict":"incorrect","score":52,"feedback":"Try to include these key ideas: shortterm, condition, atmosphere"}
+{"id":"short_answer-0832","arm":"baseline-heuristic","verdict":"incorrect","score":48,"feedback":"Try to include these key ideas: shortterm, condition, atmosphere"}
+{"id":"short_answer-0833","arm":"baseline-heuristic","verdict":"incorrect","score":52,"feedback":"Try to include these key ideas: condition, atmosphere, place"}
+{"id":"short_answer-0834","arm":"baseline-heuristic","verdict":"incorrect","score":22,"feedback":"Try to include these key ideas: weather, shortterm, condition"}
+{"id":"short_answer-0835","arm":"baseline-heuristic","verdict":"incorrect","score":45,"feedback":"Try to include these key ideas: shortterm, condition, atmosphere"}
+{"id":"short_answer-0836","arm":"baseline-heuristic","verdict":"correct","score":73,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"short_answer-0837","arm":"baseline-heuristic","verdict":"correct","score":78,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"short_answer-0838","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: break, down, plants"}
+{"id":"short_answer-0839","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: break, down, dead"}
+{"id":"short_answer-0840","arm":"baseline-heuristic","verdict":"incorrect","score":37,"feedback":"Try to include these key ideas: break, down, dead"}
+{"id":"short_answer-0841","arm":"baseline-heuristic","verdict":"incorrect","score":43,"feedback":"Try to include these key ideas: break, down, plants"}
+{"id":"short_answer-0842","arm":"baseline-heuristic","verdict":"incorrect","score":58,"feedback":"Try to include these key ideas: keep, any, one"}
+{"id":"short_answer-0843","arm":"baseline-heuristic","verdict":"incorrect","score":44,"feedback":"Try to include these key ideas: keep, any, government"}
+{"id":"short_answer-0844","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: keep, any, one"}
+{"id":"short_answer-0845","arm":"baseline-heuristic","verdict":"incorrect","score":24,"feedback":"Try to include these key ideas: keep, any, one"}
+{"id":"short_answer-0846","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: keep, any, one"}
+{"id":"short_answer-0847","arm":"baseline-heuristic","verdict":"incorrect","score":25,"feedback":"Try to include these key ideas: keep, any, one"}
+{"id":"short_answer-0848","arm":"baseline-heuristic","verdict":"incorrect","score":67,"feedback":"Try to include these key ideas: because"}
+{"id":"short_answer-0849","arm":"baseline-heuristic","verdict":"incorrect","score":55,"feedback":"Try to include these key ideas: because"}
+{"id":"short_answer-0850","arm":"baseline-heuristic","verdict":"incorrect","score":45,"feedback":"Try to include these key ideas: because"}
+{"id":"short_answer-0851","arm":"baseline-heuristic","verdict":"incorrect","score":61,"feedback":"Try to include these key ideas: equal"}
+{"id":"short_answer-0852","arm":"baseline-heuristic","verdict":"incorrect","score":15,"feedback":"Try to include these key ideas: equal, because"}
+{"id":"short_answer-0853","arm":"baseline-heuristic","verdict":"incorrect","score":67,"feedback":"Try to include these key ideas: equal"}
+{"id":"custom_criteria-0854","arm":"baseline-heuristic","verdict":"correct","score":82,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"custom_criteria-0855","arm":"baseline-heuristic","verdict":"incorrect","score":39,"feedback":"Try to include these key ideas: water, evaporates, oceans"}
+{"id":"custom_criteria-0856","arm":"baseline-heuristic","verdict":"incorrect","score":38,"feedback":"Try to include these key ideas: oceans, lakes, condenses"}
+{"id":"custom_criteria-0857","arm":"baseline-heuristic","verdict":"incorrect","score":51,"feedback":"Try to include these key ideas: evaporates, oceans, lakes"}
+{"id":"custom_criteria-0858","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: evaporates, oceans, lakes"}
+{"id":"custom_criteria-0859","arm":"baseline-heuristic","verdict":"incorrect","score":36,"feedback":"Try to include these key ideas: water, evaporates, oceans"}
+{"id":"custom_criteria-0860","arm":"baseline-heuristic","verdict":"incorrect","score":47,"feedback":"Try to include these key ideas: taxes, like, stamp"}
+{"id":"custom_criteria-0861","arm":"baseline-heuristic","verdict":"correct","score":71,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"custom_criteria-0862","arm":"baseline-heuristic","verdict":"incorrect","score":27,"feedback":"Try to include these key ideas: taxes, like, angered"}
+{"id":"custom_criteria-0863","arm":"baseline-heuristic","verdict":"incorrect","score":15,"feedback":"Try to include these key ideas: like, stamp, act"}
+{"id":"custom_criteria-0864","arm":"baseline-heuristic","verdict":"incorrect","score":33,"feedback":"Try to include these key ideas: taxes, like, stamp"}
+{"id":"custom_criteria-0865","arm":"baseline-heuristic","verdict":"incorrect","score":18,"feedback":"Try to include these key ideas: taxes, like, stamp"}
+{"id":"custom_criteria-0866","arm":"baseline-heuristic","verdict":"correct","score":73,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"custom_criteria-0867","arm":"baseline-heuristic","verdict":"incorrect","score":38,"feedback":"Try to include these key ideas: food, chain, shows"}
+{"id":"custom_criteria-0868","arm":"baseline-heuristic","verdict":"incorrect","score":23,"feedback":"Try to include these key ideas: food, chain, shows"}
+{"id":"custom_criteria-0869","arm":"baseline-heuristic","verdict":"incorrect","score":32,"feedback":"Try to include these key ideas: food, chain, energy"}
+{"id":"custom_criteria-0870","arm":"baseline-heuristic","verdict":"incorrect","score":41,"feedback":"Try to include these key ideas: shows, how, energy"}
+{"id":"custom_criteria-0871","arm":"baseline-heuristic","verdict":"incorrect","score":43,"feedback":"Try to include these key ideas: food, chain, energy"}
+{"id":"custom_criteria-0872","arm":"baseline-heuristic","verdict":"incorrect","score":49,"feedback":"Try to include these key ideas: classroom, zoo, classroom"}
+{"id":"custom_criteria-0873","arm":"baseline-heuristic","verdict":"incorrect","score":35,"feedback":"Try to include these key ideas: classroom, zoo, compares"}
+{"id":"custom_criteria-0874","arm":"baseline-heuristic","verdict":"incorrect","score":21,"feedback":"Try to include these key ideas: classroom, zoo, compares"}
+{"id":"custom_criteria-0875","arm":"baseline-heuristic","verdict":"incorrect","score":49,"feedback":"Try to include these key ideas: classroom, zoo, classroom"}
+{"id":"custom_criteria-0876","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: classroom, zoo, compares"}
+{"id":"custom_criteria-0877","arm":"baseline-heuristic","verdict":"incorrect","score":35,"feedback":"Try to include these key ideas: classroom, zoo, compares"}
+{"id":"custom_criteria-0878","arm":"baseline-heuristic","verdict":"incorrect","score":62,"feedback":"Try to include these key ideas: reflects, sunlight, orbits"}
+{"id":"custom_criteria-0879","arm":"baseline-heuristic","verdict":"incorrect","score":60,"feedback":"Try to include these key ideas: sunlight, see, different"}
+{"id":"custom_criteria-0880","arm":"baseline-heuristic","verdict":"incorrect","score":41,"feedback":"Try to include these key ideas: reflects, sunlight, orbits"}
+{"id":"custom_criteria-0881","arm":"baseline-heuristic","verdict":"incorrect","score":50,"feedback":"Try to include these key ideas: sunlight, orbits, earth"}
+{"id":"custom_criteria-0882","arm":"baseline-heuristic","verdict":"incorrect","score":41,"feedback":"Try to include these key ideas: reflects, sunlight, orbits"}
+{"id":"custom_criteria-0883","arm":"baseline-heuristic","verdict":"incorrect","score":38,"feedback":"Try to include these key ideas: reflects, sunlight, orbits"}
+{"id":"custom_criteria-0884","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"custom_criteria-0885","arm":"baseline-heuristic","verdict":"incorrect","score":40,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"custom_criteria-0886","arm":"baseline-heuristic","verdict":"incorrect","score":17,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"custom_criteria-0887","arm":"baseline-heuristic","verdict":"incorrect","score":34,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"custom_criteria-0888","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"custom_criteria-0889","arm":"baseline-heuristic","verdict":"incorrect","score":17,"feedback":"Your answer could be more complete. Review the material and try again."}
+{"id":"custom_criteria-0890","arm":"baseline-heuristic","verdict":"incorrect","score":58,"feedback":"Try to include these key ideas: heart, delivering, oxygen"}
+{"id":"custom_criteria-0891","arm":"baseline-heuristic","verdict":"incorrect","score":62,"feedback":"Try to include these key ideas: pumps, body, delivering"}
+{"id":"custom_criteria-0892","arm":"baseline-heuristic","verdict":"incorrect","score":14,"feedback":"Try to include these key ideas: heart, pumps, blood"}
+{"id":"custom_criteria-0893","arm":"baseline-heuristic","verdict":"incorrect","score":39,"feedback":"Try to include these key ideas: heart, pumps, blood"}
+{"id":"custom_criteria-0894","arm":"baseline-heuristic","verdict":"incorrect","score":41,"feedback":"Try to include these key ideas: heart, pumps, blood"}
+{"id":"custom_criteria-0895","arm":"baseline-heuristic","verdict":"incorrect","score":16,"feedback":"Try to include these key ideas: heart, pumps, blood"}
+{"id":"custom_criteria-0896","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"custom_criteria-0897","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"custom_criteria-0898","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"custom_criteria-0899","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"custom_criteria-0900","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"custom_criteria-0901","arm":"baseline-heuristic","verdict":"incorrect","score":0,"feedback":"Please provide an answer."}
+{"id":"custom_criteria-0902","arm":"baseline-heuristic","verdict":"correct","score":77,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"custom_criteria-0903","arm":"baseline-heuristic","verdict":"correct","score":85,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"custom_criteria-0904","arm":"baseline-heuristic","verdict":"incorrect","score":55,"feedback":"Try to include these key ideas: ice, water, steam"}
+{"id":"custom_criteria-0905","arm":"baseline-heuristic","verdict":"incorrect","score":63,"feedback":"Try to include these key ideas: ice, water, steam"}
+{"id":"custom_criteria-0906","arm":"baseline-heuristic","verdict":"incorrect","score":25,"feedback":"Try to include these key ideas: solid, ice, liquid"}
+{"id":"custom_criteria-0907","arm":"baseline-heuristic","verdict":"incorrect","score":18,"feedback":"Try to include these key ideas: solid, ice, liquid"}
+{"id":"custom_criteria-0908","arm":"baseline-heuristic","verdict":"incorrect","score":55,"feedback":"Try to include these key ideas: declared, 1776, stated"}
+{"id":"custom_criteria-0909","arm":"baseline-heuristic","verdict":"incorrect","score":46,"feedback":"Try to include these key ideas: declared, colonies, independent"}
+{"id":"custom_criteria-0910","arm":"baseline-heuristic","verdict":"incorrect","score":29,"feedback":"Try to include these key ideas: declared, colonies, britain"}
+{"id":"custom_criteria-0911","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: declared, colonies, independent"}
+{"id":"custom_criteria-0912","arm":"baseline-heuristic","verdict":"incorrect","score":38,"feedback":"Try to include these key ideas: declared, colonies, independent"}
+{"id":"custom_criteria-0913","arm":"baseline-heuristic","verdict":"incorrect","score":22,"feedback":"Try to include these key ideas: declared, colonies, independent"}
+{"id":"custom_criteria-0914","arm":"baseline-heuristic","verdict":"correct","score":80,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"custom_criteria-0915","arm":"baseline-heuristic","verdict":"correct","score":80,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"custom_criteria-0916","arm":"baseline-heuristic","verdict":"incorrect","score":55,"feedback":"Try to include these key ideas: chloroplasts, large, central"}
+{"id":"custom_criteria-0917","arm":"baseline-heuristic","verdict":"incorrect","score":39,"feedback":"Try to include these key ideas: cells, cell, wall"}
+{"id":"custom_criteria-0918","arm":"baseline-heuristic","verdict":"correct","score":80,"feedback":"Good answer! Your response captures the key concepts."}
+{"id":"custom_criteria-0919","arm":"baseline-heuristic","verdict":"incorrect","score":59,"feedback":"Try to include these key ideas: wall, chloroplasts, large"}
+{"id":"custom_criteria-0920","arm":"baseline-heuristic","verdict":"incorrect","score":48,"feedback":"Try to include these key ideas: tariff, imported, which"}
+{"id":"custom_criteria-0921","arm":"baseline-heuristic","verdict":"incorrect","score":42,"feedback":"Try to include these key ideas: imported, goods, which"}
+{"id":"custom_criteria-0922","arm":"baseline-heuristic","verdict":"incorrect","score":26,"feedback":"Try to include these key ideas: imported, goods, which"}
+{"id":"custom_criteria-0923","arm":"baseline-heuristic","verdict":"incorrect","score":46,"feedback":"Try to include these key ideas: tariff, tax, goods"}
+{"id":"custom_criteria-0924","arm":"baseline-heuristic","verdict":"incorrect","score":46,"feedback":"Try to include these key ideas: tax, which, usually"}
+{"id":"custom_criteria-0925","arm":"baseline-heuristic","verdict":"incorrect","score":30,"feedback":"Try to include these key ideas: tax, imported, goods"}

@@ -11,6 +11,12 @@
 import * as Y from "yjs";
 import { YjsDocProvider, YjsProviderConfig } from "./YjsProvider";
 import { Awareness } from "y-protocols/awareness";
+import {
+  YMapBlockCommentStore,
+  type BlockCommentStore,
+  type CommentReply,
+  type CommentThread,
+} from "./blockComments";
 
 export interface WorkbookUser {
   username: string;
@@ -32,8 +38,6 @@ export interface WorkbookCollaborationConfig extends Omit<
   onTutorJoin?: (tutor: WorkbookUser) => void;
   onTutorLeave?: (tutor: WorkbookUser) => void;
   onStudentDisconnect?: () => void;
-  autoSyncToGrade?: boolean; // Automatically sync to Grade.data field
-  syncInterval?: number; // Debounce interval for Grade.data sync (ms)
 }
 
 export interface WorkbookBlockData {
@@ -47,26 +51,7 @@ export interface WorkbookBlockData {
   };
 }
 
-export interface CommentReply {
-  id: string;
-  author: string;
-  authorRole: string;
-  displayName?: string;
-  text: string;
-  createdAt: string;
-}
-
-export interface CommentThread {
-  id: string;
-  blockId: string;
-  author: string;
-  authorRole: string;
-  displayName?: string;
-  text: string;
-  replies: CommentReply[];
-  resolved: boolean;
-  createdAt: string;
-}
+export type { CommentReply, CommentThread };
 
 export interface HistoryEntry {
   userId: string;
@@ -84,7 +69,6 @@ export interface HistoryEntry {
  * - Per-student workbook rooms using Grade ID
  * - Real-time collaboration between student and tutors
  * - Awareness tracking (who's editing, cursor positions)
- * - Auto-sync to Grade.data field
  * - Permission checks based on user roles
  *
  * @example
@@ -113,11 +97,13 @@ export interface HistoryEntry {
  * })
  * ```
  */
-export class WorkbookCollaborationProvider extends YjsDocProvider {
+export class WorkbookCollaborationProvider
+  extends YjsDocProvider
+  implements BlockCommentStore
+{
   private gradeId: string;
   private user: WorkbookUser;
   private workbookConfig: WorkbookCollaborationConfig;
-  private syncTimer: NodeJS.Timeout | null = null;
   private cursorDebounceTimer: NodeJS.Timeout | null = null;
   private activeTutors: Map<number, WorkbookUser> = new Map();
 
@@ -125,7 +111,7 @@ export class WorkbookCollaborationProvider extends YjsDocProvider {
   private workbookMap: Y.Map<any>;
   private metadataMap: Y.Map<any>;
   private feedbackMap: Y.Map<any>;
-  private commentsMap: Y.Map<CommentThread>;
+  private comments: YMapBlockCommentStore;
 
   constructor(config: WorkbookCollaborationConfig) {
     // Create the document name from the grade ID
@@ -134,21 +120,23 @@ export class WorkbookCollaborationProvider extends YjsDocProvider {
     super({
       ...config,
       docName,
+      collabDocKey: `workbook:${config.gradeId}`,
+      connect: config.connect ?? true,
     });
 
     this.gradeId = config.gradeId;
     this.user = config.user;
-    this.workbookConfig = {
-      autoSyncToGrade: true,
-      syncInterval: 3000, // 3 second debounce
-      ...config,
-    };
+    this.workbookConfig = config;
 
     // Initialize Y.js data structures
     this.workbookMap = this.getMap("workbookData");
     this.metadataMap = this.getMap("metadata");
     this.feedbackMap = this.getMap("feedback");
-    this.commentsMap = this.getMap("comments") as Y.Map<CommentThread>;
+    this.comments = new YMapBlockCommentStore(
+      this.getMap("comments") as Y.Map<CommentThread>,
+      () => this.user,
+      () => this.touchLastInteraction(),
+    );
 
     // Set up awareness with user info
     this.initializeAwareness();
@@ -156,10 +144,6 @@ export class WorkbookCollaborationProvider extends YjsDocProvider {
     // Listen for awareness changes (tutors joining/leaving)
     this.setupAwarenessHandlers();
 
-    // Set up auto-sync to Grade.data if enabled
-    if (this.workbookConfig.autoSyncToGrade) {
-      this.setupAutoSync();
-    }
   }
 
   /**
@@ -220,43 +204,6 @@ export class WorkbookCollaborationProvider extends YjsDocProvider {
         });
       },
     );
-  }
-
-  /**
-   * Set up automatic syncing to Grade.data field
-   */
-  private setupAutoSync(): void {
-    const ydoc = this.getDoc();
-
-    ydoc.on("update", () => {
-      // Debounce the sync
-      if (this.syncTimer) {
-        clearTimeout(this.syncTimer);
-      }
-
-      this.syncTimer = setTimeout(() => {
-        this.triggerGradeSync();
-      }, this.workbookConfig.syncInterval);
-    });
-  }
-
-  /**
-   * Trigger sync to Grade.data field
-   * This would be implemented by the consuming code using DataStore
-   */
-  private triggerGradeSync(): void {
-    // Emit event that can be caught by consuming code
-    if (typeof window !== "undefined") {
-      const event = new CustomEvent("workbook-sync", {
-        detail: {
-          gradeId: this.gradeId,
-          data: this.getWorkbookData(),
-          feedback: this.getFeedback(),
-          metadata: this.getMetadata(),
-        },
-      });
-      window.dispatchEvent(event);
-    }
   }
 
   /**
@@ -519,9 +466,6 @@ export class WorkbookCollaborationProvider extends YjsDocProvider {
    * Clean up and destroy provider
    */
   destroy(): void {
-    if (this.syncTimer) {
-      clearTimeout(this.syncTimer);
-    }
     if (this.cursorDebounceTimer) {
       clearTimeout(this.cursorDebounceTimer);
     }
@@ -537,74 +481,35 @@ export class WorkbookCollaborationProvider extends YjsDocProvider {
    * Add a new comment thread to a block.
    */
   addComment(blockId: string, text: string): CommentThread {
-    const thread: CommentThread = {
-      id: crypto.randomUUID(),
-      blockId,
-      author: this.user.username,
-      authorRole: this.user.role,
-      displayName: this.user.displayName,
-      text,
-      replies: [],
-      resolved: false,
-      createdAt: new Date().toISOString(),
-    };
-
-    this.commentsMap.set(`${blockId}-${thread.id}`, thread);
-    this.touchLastInteraction();
-    return thread;
+    return this.comments.addComment(blockId, text);
   }
 
   /**
    * Reply to an existing comment thread.
    */
   replyToComment(threadKey: string, text: string): void {
-    const thread = this.commentsMap.get(threadKey);
-    if (!thread) return;
-
-    const reply: CommentReply = {
-      id: crypto.randomUUID(),
-      author: this.user.username,
-      authorRole: this.user.role,
-      displayName: this.user.displayName,
-      text,
-      createdAt: new Date().toISOString(),
-    };
-
-    this.commentsMap.set(threadKey, {
-      ...thread,
-      replies: [...thread.replies, reply],
-    });
-    this.touchLastInteraction();
+    this.comments.replyToComment(threadKey, text);
   }
 
   /**
    * Resolve or unresolve a comment thread.
    */
   resolveThread(threadKey: string, resolved: boolean = true): void {
-    const thread = this.commentsMap.get(threadKey);
-    if (!thread) return;
-
-    this.commentsMap.set(threadKey, { ...thread, resolved });
+    this.comments.resolveThread(threadKey, resolved);
   }
 
   /**
    * Get all comment threads, optionally filtered by blockId.
    */
   getComments(blockId?: string): CommentThread[] {
-    const threads: CommentThread[] = [];
-    this.commentsMap.forEach((thread) => {
-      if (!blockId || thread.blockId === blockId) {
-        threads.push(thread);
-      }
-    });
-    return threads;
+    return this.comments.getComments(blockId);
   }
 
   /**
    * Get the comments Y.Map for observation in hooks.
    */
   getCommentsMap(): Y.Map<CommentThread> {
-    return this.commentsMap;
+    return this.comments.getCommentsMap();
   }
 
   // ========================================================================

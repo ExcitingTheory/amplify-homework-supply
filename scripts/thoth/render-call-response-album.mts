@@ -7,10 +7,12 @@ import { fetchAuthSession, signIn, signOut } from "aws-amplify/auth";
 import { generateClient } from "aws-amplify/data";
 import { downloadData, uploadData } from "aws-amplify/storage";
 import type { Schema } from "../../amplify/data/resource";
-import type {
-  CallResponseScript,
-} from "../../src/utils/callResponse/buildCallResponseScript";
-import { buildCallResponseScript, isCallResponseScript } from "../../src/utils/callResponse/buildCallResponseScript";
+import {
+  isCallResponseScript,
+  migrateCallResponseScript,
+  type CallResponseScript,
+} from "../../src/utils/callResponse/script";
+import { buildCallResponseScript } from "./buildCallResponseScript";
 import type { ThothGroundTruth } from "../../test/integration/thoth/scoreExtraction";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -191,6 +193,7 @@ function visitCallResponseScripts(
     if (value === null || typeof value !== "object") return;
     const node = value as Record<string, unknown>;
     if (node.type === "call-response") {
+      node.script = migrateCallResponseScript(node.script);
       if (!isCallResponseScript(node.script)) {
         throw new Error("Seeded unit contains an invalid call-response script");
       }
@@ -210,7 +213,7 @@ export function prepareAlbumUnitUpdates(
   const updates = units.filter(({ unitId, content }) => {
     let selected = false;
     visitCallResponseScripts(content, (script) => {
-      const card = planByCard.get(script.cardKey);
+      const card = planByCard.get(script.id);
       if (!card) return;
       const spokenCues = script.cues.flatMap((cue) =>
         cue.kind === "response" ? [] : [{
@@ -228,10 +231,10 @@ export function prepareAlbumUnitUpdates(
         })
       ) {
         throw new Error(
-          `Seeded call-response speech differs from the audio plan for ${script.cardKey} in unit ${unitId}; refresh the seed before generating TTS`,
+          `Seeded call-response speech differs from the audio plan for ${script.id} in unit ${unitId}; refresh the seed before generating TTS`,
         );
       }
-      found.add(script.cardKey);
+      found.add(script.id);
       selected = true;
     });
     return selected;
@@ -249,7 +252,7 @@ function attachCueFiles(
   manifest: AudioManifest,
 ): void {
   visitCallResponseScripts(content, (script) => {
-    const card = planByCard.get(script.cardKey);
+    const card = planByCard.get(script.id);
     if (card) {
       delete script.albumTrackFileID;
       const cueFiles = new Map(

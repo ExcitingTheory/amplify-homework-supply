@@ -4,6 +4,7 @@
 
 import * as React from "react";
 import { useContext, useState, useCallback, useRef, useEffect } from "react";
+import type * as Y from "yjs";
 import { useTranslations } from "next-intl";
 import { useSearchParams, usePathname, useRouter } from "next/navigation";
 
@@ -73,6 +74,10 @@ import DraggableBlockPlugin from "./plugins/DraggableBlockPlugin";
 import TableHoverActionsPlugin from "./plugins/TableHoverActionsPlugin";
 import TableActionMenuPlugin from "./plugins/TableActionMenuPlugin";
 import YjsCollaborationPlugin from "./plugins/CollaborationPlugin";
+import BlockIdPlugin from "./plugins/BlockIdPlugin";
+import BlockCommentGutterPlugin from "./plugins/BlockCommentGutterPlugin";
+import { YMapBlockCommentStore, type CommentThread } from "../../yjs/blockComments";
+import AuthContext from "../../context/authContext";
 import { useChatPageContext } from "../../hooks/useChatPageContext";
 
 import { useYjsUnit } from "../../hooks/useYjsUnit";
@@ -150,9 +155,43 @@ function EditorContent(): React.ReactElement {
   // Yjs collaboration setup
   const { provider } = useYjsUnit({
     unitId: unit?.id,
-    enableWebSocket: true,
+    connect: true,
     enablePersistence: true,
   });
+
+  // Block comments live in the unit's Y.Doc so co-authors share them
+  const { user: authUser, session: authSession } = useContext(AuthContext) as {
+    user?: { attributes?: Record<string, string | undefined> };
+    session?: { groups?: string[] };
+  };
+  const commentAuthorRef = useRef({ username: "", role: "student", displayName: "" });
+  const authorAttributes = authUser?.attributes;
+  const authorGroups = authSession?.groups;
+  useEffect(() => {
+    commentAuthorRef.current = {
+      username: session?.username || "",
+      role: ["Admins", "Instructors", "Moderators"].some((group) =>
+        authorGroups?.includes(group),
+      )
+        ? "instructor"
+        : "student",
+      displayName:
+        authorAttributes?.name ||
+        authorAttributes?.email?.split("@")[0] ||
+        session?.username ||
+        "",
+    };
+  }, [session?.username, authorAttributes, authorGroups]);
+  const commentStore = React.useMemo(
+    () =>
+      unit?.id && provider
+        ? new YMapBlockCommentStore(
+            provider.getMap("comments") as Y.Map<CommentThread>,
+            () => commentAuthorRef.current,
+          )
+        : null,
+    [unit?.id, provider],
+  );
 
   // Container ref for remote user cursors
   const cursorsContainerRef = useRef<HTMLDivElement>(null);
@@ -503,6 +542,7 @@ function EditorContent(): React.ReactElement {
                 <AutoLinkPlugin />
                 <YouTubePlugin />
                 <EditorRefPlugin />
+                <BlockIdPlugin />
                 {unit?.id && provider && (
                   <YjsCollaborationPlugin
                     provider={provider}
@@ -521,6 +561,16 @@ function EditorContent(): React.ReactElement {
                     />
 
                     <DraggableBlockPlugin anchorElem={floatingAnchorElem} />
+                    <BlockCommentGutterPlugin
+                      anchorElem={floatingAnchorElem}
+                      store={commentStore}
+                      currentUsername={session?.username || ""}
+                      showAIActions
+                      onOpenBlockSuggestions={() => {
+                        setTabValueRight(7);
+                        setOpenTabVerticalRight(true);
+                      }}
+                    />
                     <TableActionMenuPlugin anchorElem={floatingAnchorElem} />
                     <TableHoverActionsPlugin anchorElem={floatingAnchorElem} />
                   </>

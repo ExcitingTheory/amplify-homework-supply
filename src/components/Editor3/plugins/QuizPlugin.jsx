@@ -58,7 +58,7 @@ export class QuizNode extends DecoratorNode {
   static importJSON(serializedNode) {
     const node = $createQuizNode(serializedNode.data);
     // node.setFormat(serializedNode.format);
-    return node;
+    return node.updateFromJSON(serializedNode);
   }
 
   exportJSON() {

@@ -72,7 +72,7 @@ export class PdfViewerNode extends DecoratorNode {
             identityId,
             filename,
         });
-        return node;
+        return node.updateFromJSON(serializedNode);
     }
 
     exportDOM() {
@@ -111,6 +111,7 @@ export class PdfViewerNode extends DecoratorNode {
 
     exportJSON() {
         return {
+            ...super.exportJSON(),
             path: this.__path,
             identityId: this.__identityId,
             filename: this.__filename,

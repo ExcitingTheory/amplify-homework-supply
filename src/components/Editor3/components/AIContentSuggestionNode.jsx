@@ -37,12 +37,13 @@ export class AIContentSuggestionNode extends DecoratorNode {
 
   static importJSON(serializedNode) {
     // Transient node - create an empty instance that will be cleaned up
-    return new AIContentSuggestionNode("", "");
+    return new AIContentSuggestionNode("", "").updateFromJSON(serializedNode);
   }
 
   exportJSON() {
     // Return valid JSON so serialization doesn't produce null/undefined types
     return {
+      ...super.exportJSON(),
       type: "ai-content-suggestion",
       version: 1,
     };
@@ -110,11 +111,12 @@ export class AILoadingNode extends DecoratorNode {
   }
 
   static importJSON(serializedNode) {
-    return new AILoadingNode("");
+    return new AILoadingNode("").updateFromJSON(serializedNode);
   }
 
   exportJSON() {
     return {
+      ...super.exportJSON(),
       type: "ai-loading",
       version: 1,
     };
@@ -196,8 +198,8 @@ function AIContentSuggestionComponent({ suggestion, referenceContext }) {
   return (
     <span
       style={{
-        color: "var(--mui-palette-text-primary, #444)",
-        opacity: 0.9,
+        color: "var(--mui-palette-text-secondary, #666)",
+        opacity: 0.55,
         fontStyle: "italic",
         userSelect: "none",
         pointerEvents: "none",

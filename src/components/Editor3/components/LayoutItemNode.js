@@ -26,8 +26,8 @@ export class LayoutItemNode extends ElementNode {
         return {};
     }
 
-    static importJSON() {
-        return $createLayoutItemNode();
+    static importJSON(json) {
+        return $createLayoutItemNode().updateFromJSON(json);
     }
 
     isShadowRoot() {

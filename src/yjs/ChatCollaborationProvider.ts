@@ -60,7 +60,8 @@ export interface ChatMessage {
   createdAt: string;
   editedAt: string | null;
   reactions: Record<string, string[]>;
-  /** True while Kai is streaming a response */
+  replyToMessageId?: string;
+  /** True while a bot is streaming a response */
   isStreaming?: boolean;
 }
 
@@ -68,7 +69,6 @@ export interface ChatRoomConfig extends Omit<YjsProviderConfig, "docName"> {
   roomType: ChatRoomType;
   roomId: string;
   user: ChatUser;
-  wsUrl?: string;
 }
 
 // ============================================================================
@@ -88,6 +88,7 @@ export class ChatCollaborationProvider extends YjsDocProvider {
     super({
       ...config,
       docName,
+      collabDocKey: `chat:${config.roomType}.${config.roomId}`,
     });
 
     this.roomType = config.roomType;

@@ -1,0 +1,8 @@
+{
+  "shortLen": 3,
+  "longLen": 8,
+  "jwThreshold": 0.88,
+  "phoneticMaxDist": -1,
+  "useRealWordCheck": true,
+  "acceptRomaji": false
+}

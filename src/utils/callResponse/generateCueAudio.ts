@@ -1,4 +1,4 @@
-import type { CallResponseScript } from "./buildCallResponseScript";
+import type { CallResponseScript } from "./script";
 import { attachAudioFiles, collectAudioRequests } from "./authoring";
 
 interface FileRecord {

@@ -1,0 +1,167 @@
+{
+ "arm": "nli-s",
+ "predictionArm": "semantic-nli-s",
+ "features": 35,
+ "trainRowsReal": 366,
+ "syntheticRows": 0,
+ "syntheticWeight": null,
+ "oofAccuracy": 0.7978142076502732,
+ "oofPassAccuracy": 0.8825136612021858,
+ "reviewThresholds": {
+  "0": 0.95,
+  "1": 0.95,
+  "2": 0.95,
+  "3": 0.95,
+  "4": 0.95
+ },
+ "featureImportance": [
+  {
+   "feature": "nli_contra_rs",
+   "gain_share": 0.1867163895033315
+  },
+  {
+   "feature": "nli_r_entails_s",
+   "gain_share": 0.11387279228197954
+  },
+  {
+   "feature": "ref_recall",
+   "gain_share": 0.0772355438970296
+  },
+  {
+   "feature": "len_tokens",
+   "gain_share": 0.07119888620979012
+  },
+  {
+   "feature": "len_ratio",
+   "gain_share": 0.06305998890859764
+  },
+  {
+   "feature": "nli_clause_entail_mean",
+   "gain_share": 0.05751062045350677
+  },
+  {
+   "feature": "nli_contra_sr",
+   "gain_share": 0.04820298050010075
+  },
+  {
+   "feature": "clause_best",
+   "gain_share": 0.03903517181430426
+  },
+  {
+   "feature": "jaro_winkler",
+   "gain_share": 0.03775324444394096
+  },
+  {
+   "feature": "nli_s_entails_r",
+   "gain_share": 0.0346288022454624
+  },
+  {
+   "feature": "lev_sim",
+   "gain_share": 0.032938690217024294
+  },
+  {
+   "feature": "cos_sq",
+   "gain_share": 0.029843192976947854
+  },
+  {
+   "feature": "nli_clause_entail_min",
+   "gain_share": 0.022703476812156967
+  },
+  {
+   "feature": "cos_sr_minus_sq",
+   "gain_share": 0.021450843098004928
+  },
+  {
+   "feature": "clause_cov_mean",
+   "gain_share": 0.021302375352065795
+  },
+  {
+   "feature": "clause_cov_min",
+   "gain_share": 0.019852124475857973
+  },
+  {
+   "feature": "nli_clause_contra_max",
+   "gain_share": 0.019704699012010465
+  },
+  {
+   "feature": "cos_sr",
+   "gain_share": 0.018262936876638547
+  },
+  {
+   "feature": "nli_neutral_sr",
+   "gain_share": 0.01665471577120864
+  },
+  {
+   "feature": "tok_jaccard_demoted",
+   "gain_share": 0.01586047080601934
+  },
+  {
+   "feature": "cos_sc",
+   "gain_share": 0.014444958794229284
+  },
+  {
+   "feature": "char3_jaccard",
+   "gain_share": 0.013702286838226543
+  },
+  {
+   "feature": "stu_precision",
+   "gain_share": 0.008703234284510135
+  },
+  {
+   "feature": "type_short_answer",
+   "gain_share": 0.004213061945921976
+  },
+  {
+   "feature": "copy_question",
+   "gain_share": 0.004163605983341993
+  },
+  {
+   "feature": "type_custom_criteria",
+   "gain_share": 0.002627414971237155
+  },
+  {
+   "feature": "type_definition",
+   "gain_share": 0.001799003882446746
+  },
+  {
+   "feature": "neg_mismatch",
+   "gain_share": 0.0014812309528860793
+  },
+  {
+   "feature": "neg_reference",
+   "gain_share": 0.00043032515429844545
+  },
+  {
+   "feature": "num_recall",
+   "gain_share": 0.0004204697789518721
+  },
+  {
+   "feature": "num_extra",
+   "gain_share": 0.00015026988418642917
+  },
+  {
+   "feature": "neg_student",
+   "gain_share": 7.619187378501574e-05
+  },
+  {
+   "feature": "injection",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "no_attempt",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "lang_ja",
+   "gain_share": 0.0
+  }
+ ],
+ "config": {
+  "embed": "Xenova/all-MiniLM-L6-v2",
+  "nli": "Xenova/nli-deberta-v3-small",
+  "refs": null,
+  "refModel": null,
+  "refFeatures": false,
+  "contrast": []
+ }
+}

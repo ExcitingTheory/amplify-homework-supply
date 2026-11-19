@@ -1,0 +1,159 @@
+{
+ "arm": "refs",
+ "predictionArm": "semantic-refs",
+ "features": 33,
+ "trainRowsReal": 366,
+ "syntheticRows": 0,
+ "syntheticWeight": null,
+ "oofAccuracy": 0.7486338797814208,
+ "oofPassAccuracy": 0.8360655737704918,
+ "reviewThresholds": {
+  "0": 0.95,
+  "1": 0.95,
+  "2": 0.95,
+  "3": 0.95,
+  "4": 0.95
+ },
+ "featureImportance": [
+  {
+   "feature": "ref_knn_score",
+   "gain_share": 0.21973050472270617
+  },
+  {
+   "feature": "ref_cos_partial_max",
+   "gain_share": 0.08401165622218335
+  },
+  {
+   "feature": "ref_margin_correct_wrong",
+   "gain_share": 0.08001797440693095
+  },
+  {
+   "feature": "len_ratio",
+   "gain_share": 0.05800849162163818
+  },
+  {
+   "feature": "len_tokens",
+   "gain_share": 0.05232602318734811
+  },
+  {
+   "feature": "jaro_winkler",
+   "gain_share": 0.04857584443762679
+  },
+  {
+   "feature": "lev_sim",
+   "gain_share": 0.042620820653049375
+  },
+  {
+   "feature": "cos_sq",
+   "gain_share": 0.03834547246692327
+  },
+  {
+   "feature": "ref_concept_recall",
+   "gain_share": 0.03766740919596046
+  },
+  {
+   "feature": "ref_cos_correct_max",
+   "gain_share": 0.037513433061486946
+  },
+  {
+   "feature": "char3_jaccard",
+   "gain_share": 0.03382128447780111
+  },
+  {
+   "feature": "clause_best",
+   "gain_share": 0.03279945287141628
+  },
+  {
+   "feature": "clause_cov_min",
+   "gain_share": 0.02917252924835296
+  },
+  {
+   "feature": "cos_sr_minus_sq",
+   "gain_share": 0.02854682607837723
+  },
+  {
+   "feature": "tok_jaccard_demoted",
+   "gain_share": 0.028164842313285605
+  },
+  {
+   "feature": "ref_cos_wrong_max",
+   "gain_share": 0.027563301583751715
+  },
+  {
+   "feature": "ref_recall",
+   "gain_share": 0.02732296015962383
+  },
+  {
+   "feature": "clause_cov_mean",
+   "gain_share": 0.02646093291152998
+  },
+  {
+   "feature": "cos_sc",
+   "gain_share": 0.01613267475826894
+  },
+  {
+   "feature": "cos_sr",
+   "gain_share": 0.015419648550330532
+  },
+  {
+   "feature": "stu_precision",
+   "gain_share": 0.011434960961739762
+  },
+  {
+   "feature": "copy_question",
+   "gain_share": 0.010040120077013784
+  },
+  {
+   "feature": "type_short_answer",
+   "gain_share": 0.004207764658078586
+  },
+  {
+   "feature": "type_custom_criteria",
+   "gain_share": 0.0031895569619429685
+  },
+  {
+   "feature": "type_definition",
+   "gain_share": 0.0018347219728269823
+  },
+  {
+   "feature": "neg_mismatch",
+   "gain_share": 0.0014812997073385863
+  },
+  {
+   "feature": "neg_student",
+   "gain_share": 0.0013025960968059168
+  },
+  {
+   "feature": "num_recall",
+   "gain_share": 0.0011242859015198551
+  },
+  {
+   "feature": "neg_reference",
+   "gain_share": 0.0006449621495557812
+  },
+  {
+   "feature": "num_extra",
+   "gain_share": 0.0005176485845860179
+  },
+  {
+   "feature": "injection",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "no_attempt",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "lang_ja",
+   "gain_share": 0.0
+  }
+ ],
+ "config": {
+  "embed": "Xenova/all-MiniLM-L6-v2",
+  "nli": null,
+  "refs": "data/augment/references-gpt-4o.json",
+  "refModel": "gpt-4o",
+  "refFeatures": true,
+  "contrast": []
+ }
+}

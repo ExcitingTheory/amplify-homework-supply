@@ -21,6 +21,13 @@ import {
   searchBundle,
   hybridSearchBundle,
 } from "./serverSearch";
+import {
+  canReadBundle,
+  createBundleAccessData,
+  instructorBundlePath,
+  sectionBundlePath,
+  unitBundlePath,
+} from "./searchBundleAccess";
 
 const tracer = trace.getTracer("agent-tools", "1.0.0");
 
@@ -48,9 +55,6 @@ export interface AgentContext {
   }>;
 }
 
-// Cache resolved identityId for the duration of the request
-let _resolvedIdentityId: string | null | undefined;
-
 /**
  * Wrap a tool execute function with an OpenTelemetry span.
  * Spans appear in Phoenix under the "agent-tools" tracer.
@@ -76,34 +80,6 @@ function withToolSpan<TParams, TResult>(
       }
     });
   };
-}
-
-/**
- * Resolve the identityId for search bundle paths.
- * Falls back to looking up the unit owner's identityId from the database.
- */
-async function resolveIdentityId(ctx: AgentContext): Promise<string | null> {
-  if (ctx.identityId) return ctx.identityId;
-  if (_resolvedIdentityId !== undefined) return _resolvedIdentityId;
-
-  if (ctx.unitId) {
-    try {
-      const { getServerClient } = await import("@/utils/amplifyServerClient");
-      const client = getServerClient();
-      const { data: unit } = await (client as any).models.Unit.get(
-        { id: ctx.unitId },
-        { selectionSet: ["id", "identityId"] },
-      );
-      _resolvedIdentityId = unit?.identityId ?? null;
-      return _resolvedIdentityId as string | null;
-    } catch {
-      _resolvedIdentityId = null;
-      return null;
-    }
-  }
-
-  _resolvedIdentityId = null;
-  return null;
 }
 
 /**
@@ -135,9 +111,7 @@ async function resolveSharedBundlePaths(ctx: AgentContext): Promise<string[]> {
           { selectionSet: ["id", "identityId"] },
         );
         if (unit?.identityId) {
-          paths.push(
-            `protected/${unit.identityId}/search-index/unit/${unit.id}.json`,
-          );
+          paths.push(unitBundlePath(unit.id));
         }
       } catch {
         // Skip units that can't be fetched
@@ -246,27 +220,32 @@ export function createSemanticSearchTool(ctx: AgentContext, apiKey: string) {
     }) => {
       try {
         const t = await getAgentTranslations(ctx.locale);
-        const queryEmbedding = await embedQuery(query, apiKey);
-        const identityId = await resolveIdentityId(ctx);
-
-        if (!identityId) {
-          return {
-            results: [],
-            message: t("semanticSearch.noIdentity"),
-          };
-        }
-
-        // Determine which bundles to search
+        const bundleUser = {
+          userId: ctx.userId,
+          groups: ctx.groups,
+          identityId: ctx.sessionIdentityId,
+          ownerIds: ctx.ownerIds ?? [ctx.userId],
+        };
+        const accessData = createBundleAccessData();
         const bundlePaths: string[] = [];
         if (scope === "unit" && ctx.unitId) {
-          bundlePaths.push(
-            `protected/${identityId}/search-index/unit/${ctx.unitId}.json`,
-          );
-        } else if (scope === "section" && ctx.courseOutline) {
-          for (const entry of ctx.courseOutline) {
-            bundlePaths.push(
-              `protected/${identityId}/search-index/unit/${entry.unitId}.json`,
-            );
+          if (await canReadBundle("unit", bundleUser, ctx.unitId, accessData)) {
+            bundlePaths.push(unitBundlePath(ctx.unitId));
+          }
+        } else if (scope === "section") {
+          if (
+            ctx.sectionId &&
+            await canReadBundle("section", bundleUser, ctx.sectionId, accessData)
+          ) {
+            bundlePaths.push(sectionBundlePath(ctx.sectionId));
+          } else {
+            for (const entry of ctx.courseOutline ?? []) {
+              if (
+                await canReadBundle("unit", bundleUser, entry.unitId, accessData)
+              ) {
+                bundlePaths.push(unitBundlePath(entry.unitId));
+              }
+            }
           }
         } else if (scope === "shared") {
           // Search collaborator units — load bundles for each shared unit
@@ -277,11 +256,19 @@ export function createSemanticSearchTool(ctx: AgentContext, apiKey: string) {
           ctx.groups.some((g) => g === "Admins")
         ) {
           // Admin-only: platform-wide search bundle
-          bundlePaths.push(`private/platform/search-index/platform.json`);
-        } else {
-          bundlePaths.push(
-            `private/${identityId}/search-index/instructor.json`,
-          );
+          bundlePaths.push("admin/search-index/platform.json");
+        } else if (
+          scope === "all" &&
+          ctx.groups.includes("Instructors") &&
+          ctx.sessionIdentityId &&
+          await canReadBundle(
+            "instructor",
+            bundleUser,
+            ctx.sessionIdentityId,
+            accessData,
+          )
+        ) {
+          bundlePaths.push(instructorBundlePath(ctx.sessionIdentityId));
         }
 
         if (bundlePaths.length === 0) {
@@ -290,6 +277,8 @@ export function createSemanticSearchTool(ctx: AgentContext, apiKey: string) {
             message: t("semanticSearch.noIndex"),
           };
         }
+
+        const queryEmbedding = await embedQuery(query, apiKey);
 
         // Load and search bundles
         const allResults: Array<{

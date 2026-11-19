@@ -78,11 +78,12 @@ export class ConversationPlaylistNode extends DecoratorNode {
       serializedNode.dialogue || [],
       serializedNode.scriptTitle || '',
       serializedNode.movieFileID || null,
-    );
+    ).updateFromJSON(serializedNode);
   }
 
   exportJSON() {
     return {
+      ...super.exportJSON(),
       type: 'conversation-playlist',
       version: 1,
       fileIDs: [...this.__fileIDs],

@@ -1,0 +1,137 @@
+{
+ "arm": "contrast-llm",
+ "predictionArm": "semantic-contrast-llm",
+ "features": 27,
+ "trainRowsReal": 366,
+ "syntheticRows": 922,
+ "syntheticWeight": 1.0,
+ "oofAccuracy": 0.6967213114754098,
+ "oofPassAccuracy": 0.8306010928961749,
+ "reviewThresholds": {
+  "0": 0.95,
+  "1": 0.95,
+  "2": 0.95,
+  "3": 0.95,
+  "4": 0.95
+ },
+ "featureImportance": [
+  {
+   "feature": "cos_sr_minus_sq",
+   "gain_share": 0.1000424998804294
+  },
+  {
+   "feature": "len_ratio",
+   "gain_share": 0.09066131871439653
+  },
+  {
+   "feature": "len_tokens",
+   "gain_share": 0.09055899905301643
+  },
+  {
+   "feature": "char3_jaccard",
+   "gain_share": 0.07072637451837464
+  },
+  {
+   "feature": "jaro_winkler",
+   "gain_share": 0.06657724264002102
+  },
+  {
+   "feature": "lev_sim",
+   "gain_share": 0.06533724130684446
+  },
+  {
+   "feature": "cos_sq",
+   "gain_share": 0.06078118699991619
+  },
+  {
+   "feature": "ref_recall",
+   "gain_share": 0.05833300146883493
+  },
+  {
+   "feature": "cos_sr",
+   "gain_share": 0.05634780165110811
+  },
+  {
+   "feature": "clause_cov_min",
+   "gain_share": 0.05558377096780728
+  },
+  {
+   "feature": "clause_best",
+   "gain_share": 0.05472958349055863
+  },
+  {
+   "feature": "tok_jaccard_demoted",
+   "gain_share": 0.052585023972974584
+  },
+  {
+   "feature": "clause_cov_mean",
+   "gain_share": 0.04723126243558747
+  },
+  {
+   "feature": "stu_precision",
+   "gain_share": 0.03892980217774238
+  },
+  {
+   "feature": "cos_sc",
+   "gain_share": 0.021553690044065005
+  },
+  {
+   "feature": "copy_question",
+   "gain_share": 0.019845638596439813
+  },
+  {
+   "feature": "neg_mismatch",
+   "gain_share": 0.012976104408856203
+  },
+  {
+   "feature": "num_recall",
+   "gain_share": 0.008166952098204167
+  },
+  {
+   "feature": "lang_ja",
+   "gain_share": 0.00638483970265063
+  },
+  {
+   "feature": "neg_student",
+   "gain_share": 0.006212689041689308
+  },
+  {
+   "feature": "type_short_answer",
+   "gain_share": 0.006094308163453445
+  },
+  {
+   "feature": "num_extra",
+   "gain_share": 0.0040796192314335586
+  },
+  {
+   "feature": "type_custom_criteria",
+   "gain_share": 0.0034632606829976768
+  },
+  {
+   "feature": "type_definition",
+   "gain_share": 0.0018676023072350183
+  },
+  {
+   "feature": "neg_reference",
+   "gain_share": 0.0009301864453631108
+  },
+  {
+   "feature": "injection",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "no_attempt",
+   "gain_share": 0.0
+  }
+ ],
+ "config": {
+  "embed": "Xenova/all-MiniLM-L6-v2",
+  "nli": null,
+  "refs": "data/augment/references-gpt-4o.json",
+  "refModel": "gpt-4o",
+  "refFeatures": false,
+  "contrast": [
+   "llm"
+  ]
+ }
+}

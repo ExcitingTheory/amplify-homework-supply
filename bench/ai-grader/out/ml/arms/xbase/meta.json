@@ -1,0 +1,57 @@
+{
+  "arm": "xbase",
+  "featureNames": [
+    "cos_sr",
+    "cos_sq",
+    "cos_sr_minus_sq",
+    "cos_sc",
+    "clause_cov_mean",
+    "clause_cov_min",
+    "clause_best",
+    "tok_jaccard_demoted",
+    "ref_recall",
+    "stu_precision",
+    "char3_jaccard",
+    "lev_sim",
+    "jaro_winkler",
+    "len_tokens",
+    "len_ratio",
+    "neg_student",
+    "neg_reference",
+    "neg_mismatch",
+    "num_recall",
+    "num_extra",
+    "copy_question",
+    "injection",
+    "no_attempt",
+    "type_definition",
+    "type_short_answer",
+    "type_custom_criteria",
+    "lang_ja"
+  ],
+  "config": {
+    "dataset": "ml",
+    "embed": "Xenova/all-MiniLM-L6-v2",
+    "embedPrefix": null,
+    "embedDtype": "q8",
+    "embedMode": "pooled",
+    "transformersVersion": "3.8.1",
+    "nli": null,
+    "refs": null,
+    "refModel": null,
+    "refFeatures": false,
+    "contrast": []
+  },
+  "counts": {
+    "evalRows": 1675,
+    "syntheticRows": 0,
+    "syntheticKinds": {}
+  },
+  "timing": {
+    "evalSeconds": 15.027983371,
+    "nliLatency": null,
+    "machine": "darwin x64",
+    "node": "v24.18.0"
+  },
+  "generated": "2026-11-15T12:06:03.340Z"
+}

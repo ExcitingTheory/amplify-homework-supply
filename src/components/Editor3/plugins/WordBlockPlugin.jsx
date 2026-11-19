@@ -493,7 +493,7 @@ export class WordBlockNode extends DecoratorBlockNode {
   static importJSON(serializedNode) {
     const node = $createWordBlockNode(serializedNode.wordID);
     node.setFormat(serializedNode.format);
-    return node;
+    return node.updateFromJSON(serializedNode);
   }
 
   exportJSON() {

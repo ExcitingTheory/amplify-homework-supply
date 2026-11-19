@@ -1,0 +1,211 @@
+{
+ "arm": "egemma2-nli-refs",
+ "predictionArm": "semantic-egemma2-nli-refs",
+ "features": 45,
+ "trainRowsReal": 366,
+ "syntheticRows": 0,
+ "syntheticWeight": null,
+ "oofAccuracy": 0.825136612021858,
+ "oofPassAccuracy": 0.8989071038251366,
+ "reviewThresholds": {
+  "0": 0.95,
+  "1": 0.95,
+  "2": 0.95,
+  "3": 0.95,
+  "4": 0.95
+ },
+ "featureImportance": [
+  {
+   "feature": "nli_r_entails_s",
+   "gain_share": 0.12061018942394135
+  },
+  {
+   "feature": "ref_nli_correct_max",
+   "gain_share": 0.11432216864653652
+  },
+  {
+   "feature": "ref_margin_correct_wrong",
+   "gain_share": 0.08478663211984137
+  },
+  {
+   "feature": "ref_knn_score",
+   "gain_share": 0.0773263824871395
+  },
+  {
+   "feature": "ref_cos_correct_max",
+   "gain_share": 0.06522172925055358
+  },
+  {
+   "feature": "nli_contra_rs",
+   "gain_share": 0.06517707675414745
+  },
+  {
+   "feature": "len_tokens",
+   "gain_share": 0.05384307382845095
+  },
+  {
+   "feature": "ref_nli_partial_max",
+   "gain_share": 0.05184117838874503
+  },
+  {
+   "feature": "len_ratio",
+   "gain_share": 0.03726222603689593
+  },
+  {
+   "feature": "nli_contra_sr",
+   "gain_share": 0.03649865975269671
+  },
+  {
+   "feature": "ref_cos_partial_max",
+   "gain_share": 0.03407689734569989
+  },
+  {
+   "feature": "clause_best",
+   "gain_share": 0.021576776522891805
+  },
+  {
+   "feature": "ref_nli_contra_correct_max",
+   "gain_share": 0.020814192888749458
+  },
+  {
+   "feature": "lev_sim",
+   "gain_share": 0.020571936142502335
+  },
+  {
+   "feature": "jaro_winkler",
+   "gain_share": 0.019248879017959436
+  },
+  {
+   "feature": "nli_neutral_sr",
+   "gain_share": 0.016910573196386773
+  },
+  {
+   "feature": "cos_sr",
+   "gain_share": 0.016155649480748883
+  },
+  {
+   "feature": "cos_sr_minus_sq",
+   "gain_share": 0.016061940369719876
+  },
+  {
+   "feature": "ref_nli_wrong_max",
+   "gain_share": 0.013855484186408694
+  },
+  {
+   "feature": "ref_cos_wrong_max",
+   "gain_share": 0.013653828338651527
+  },
+  {
+   "feature": "cos_sc",
+   "gain_share": 0.011508069576388304
+  },
+  {
+   "feature": "nli_s_entails_r",
+   "gain_share": 0.010437630607368879
+  },
+  {
+   "feature": "cos_sq",
+   "gain_share": 0.010311772566372661
+  },
+  {
+   "feature": "ref_concept_recall",
+   "gain_share": 0.008098457115799066
+  },
+  {
+   "feature": "nli_clause_contra_max",
+   "gain_share": 0.007949958224162768
+  },
+  {
+   "feature": "clause_cov_mean",
+   "gain_share": 0.007921933932130419
+  },
+  {
+   "feature": "char3_jaccard",
+   "gain_share": 0.006804294909175113
+  },
+  {
+   "feature": "clause_cov_min",
+   "gain_share": 0.006391128007633417
+  },
+  {
+   "feature": "nli_clause_entail_mean",
+   "gain_share": 0.006218998176769044
+  },
+  {
+   "feature": "ref_recall",
+   "gain_share": 0.005926552591409596
+  },
+  {
+   "feature": "nli_clause_entail_min",
+   "gain_share": 0.005863410782353935
+  },
+  {
+   "feature": "tok_jaccard_demoted",
+   "gain_share": 0.005138136896166539
+  },
+  {
+   "feature": "stu_precision",
+   "gain_share": 0.0027949342146752214
+  },
+  {
+   "feature": "copy_question",
+   "gain_share": 0.001513546177927994
+  },
+  {
+   "feature": "type_custom_criteria",
+   "gain_share": 0.0009956637043112974
+  },
+  {
+   "feature": "type_definition",
+   "gain_share": 0.0006656753152268857
+  },
+  {
+   "feature": "num_extra",
+   "gain_share": 0.000556745080167751
+  },
+  {
+   "feature": "neg_reference",
+   "gain_share": 0.0004080775898742155
+  },
+  {
+   "feature": "num_recall",
+   "gain_share": 0.00038953439070312814
+  },
+  {
+   "feature": "type_short_answer",
+   "gain_share": 0.00015913143566691107
+  },
+  {
+   "feature": "neg_mismatch",
+   "gain_share": 0.00013087452704977826
+  },
+  {
+   "feature": "neg_student",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "injection",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "no_attempt",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "lang_ja",
+   "gain_share": 0.0
+  }
+ ],
+ "config": {
+  "embed": "onnx-community/embeddinggemma-2-ONNX",
+  "embedPrefix": "task: sentence similarity | query: ",
+  "embedDtype": "q8",
+  "embedMode": "sentence_embedding",
+  "transformersVersion": "4.3.2",
+  "nli": "Xenova/nli-deberta-v3-xsmall",
+  "refs": "data/augment/references-gpt-4o.json",
+  "refModel": "gpt-4o",
+  "refFeatures": true,
+  "contrast": []
+ }
+}

@@ -19,7 +19,6 @@ function PointerExample() {
       user: { username: "student", role: "student" },
       connect: false,
       persistence: false,
-      autoSyncToGrade: false,
     });
     const remote = new WorkbookCollaborationProvider({
       gradeId: "story-grade",
@@ -31,7 +30,6 @@ function PointerExample() {
       },
       connect: false,
       persistence: false,
-      autoSyncToGrade: false,
     });
     const awareness = remote.getAwareness();
     awareness.setLocalStateField("pointer", { x: 0.4, y: 0.25 });

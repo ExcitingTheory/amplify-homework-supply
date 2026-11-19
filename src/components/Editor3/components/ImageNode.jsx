@@ -86,7 +86,7 @@ export class ImageNode extends DecoratorNode {
     if (!editorState.isEmpty()) {
       nestedEditor.setEditorState(editorState);
     }
-    return node;
+    return node.updateFromJSON(serializedNode);
   }
 
   exportDOM() {
@@ -139,6 +139,7 @@ export class ImageNode extends DecoratorNode {
 
   exportJSON() {
     return {
+      ...super.exportJSON(),
       altText: this.getAltText(),
       caption: this.__caption.toJSON(),
       height: this.__height,

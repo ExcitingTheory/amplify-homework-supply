@@ -5,7 +5,7 @@
  * PDF's own embedded text layer, extracted via pdfjs-dist) and cross-checked
  * against test/mocks/Thoth-Correspondence-Deck.pdf page by page. Boilerplate
  * glosses (planet/sign/element/Sephira/World descriptions) are deduped into
- * the `vocabulary` array per docs/THOTH_CALL_AND_RESPONSE_PLAN.md §3; each
+ * the `vocabulary` array per docs/THOTH_TEST_DATA.md §3; each
  * card's `facts` only carries the atomic, per-card-unique values.
  *
  * Run: npx tsx scripts/thoth/generateGroundTruth.ts

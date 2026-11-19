@@ -90,16 +90,18 @@ startxref
 
 export const getUrl = async ({ key, path, options = {} }) => {
   const resolvedKey = key || path;
+  const expiresAt = new Date(Date.now() + (options.expiresIn ?? 900) * 1000);
+  const result = (href) => ({ url: { href }, expiresAt });
   console.log('Mock getUrl called with:', resolvedKey);
   
   // Check in-memory uploaded blobs first (supports real recording round-trips)
   if (uploadedBlobUrls.has(resolvedKey)) {
-    return { url: { href: uploadedBlobUrls.get(resolvedKey) } };
+    return result(uploadedBlobUrls.get(resolvedKey));
   }
   
   // If key is a data URL, return it as-is
   if (resolvedKey?.startsWith('data:')) {
-    return { url: { href: resolvedKey } };
+    return result(resolvedKey);
   }
   
   // For story-mock paths or /mocks/ paths, prepend base path for GitHub Pages
@@ -109,16 +111,16 @@ export const getUrl = async ({ key, path, options = {} }) => {
     if (BASE_PATH !== '/' && href.startsWith('/') && !href.startsWith(BASE_PATH)) {
       href = BASE_PATH + href.slice(1);
     }
-    return { url: { href } };
+    return result(href);
   }
   
   // If it's a PDF without a known path, return a mock PDF blob URL
   if (resolvedKey?.endsWith('.pdf')) {
-    return { url: { href: createMockPdfUrl() } };
+    return result(createMockPdfUrl());
   }
   
   // Otherwise return the key wrapped in URL object
-  return { url: { href: resolvedKey || 'mock-url' } };
+  return result(resolvedKey || 'mock-url');
 };
 
 export const uploadData = ({ key, path, data, options = {} }) => {

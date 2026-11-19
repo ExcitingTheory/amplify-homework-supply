@@ -85,7 +85,7 @@ export class MeaningAssociationNode extends DecoratorNode {
       serializedNode.showPronunciation,
     );
     // node.setFormat(serializedNode.format);
-    return node;
+    return node.updateFromJSON(serializedNode);
   }
 
   exportJSON() {

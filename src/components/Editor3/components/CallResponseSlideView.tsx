@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Box, Typography } from "@mui/material";
 import UnitContext from "../../../context/unitContext";
-import type { CallResponseSlide } from "../../../utils/callResponse/buildCallResponseScript";
+import type { CallResponseSlide } from "../../../utils/callResponse/script";
 import {
   summarizeSlideBlocks,
   type SlideGrade,

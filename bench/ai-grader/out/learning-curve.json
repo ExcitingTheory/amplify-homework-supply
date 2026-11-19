@@ -1,0 +1,37 @@
+[
+ {
+  "fraction": 0.2,
+  "train_items": 58.67999999999999,
+  "accuracy": 0.6234972677595628,
+  "accuracy_sd": 0.025124729907262607,
+  "pass_accuracy": 0.7683060109289618
+ },
+ {
+  "fraction": 0.4,
+  "train_items": 118.0,
+  "accuracy": 0.6469945355191257,
+  "accuracy_sd": 0.017991341675578473,
+  "pass_accuracy": 0.7841530054644809
+ },
+ {
+  "fraction": 0.6,
+  "train_items": 175.8,
+  "accuracy": 0.6442622950819672,
+  "accuracy_sd": 0.008708949426507746,
+  "pass_accuracy": 0.781967213114754
+ },
+ {
+  "fraction": 0.8,
+  "train_items": 234.56,
+  "accuracy": 0.6622950819672131,
+  "accuracy_sd": 0.008214916053755697,
+  "pass_accuracy": 0.8005464480874316
+ },
+ {
+  "fraction": 1.0,
+  "train_items": 292.8,
+  "accuracy": 0.6721311475409836,
+  "accuracy_sd": 0.0,
+  "pass_accuracy": 0.8032786885245902
+ }
+]

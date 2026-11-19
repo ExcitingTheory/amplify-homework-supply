@@ -1,17 +1,72 @@
 /**
- * YjsProvider - Unified Yjs provider with WebSocket + IndexedDB persistence
- *
- * Provides real-time sync across clients with automatic offline persistence
- * and reconnection handling.
+ * YjsProvider - MQTT Yjs provider with IndexedDB persistence.
  */
 
 import * as Y from "yjs";
-import { WebsocketProvider } from "y-websocket";
 import { IndexeddbPersistence } from "y-indexeddb";
+import * as awarenessProtocol from "y-protocols/awareness";
+import * as syncProtocol from "y-protocols/sync";
 import { Awareness } from "y-protocols/awareness";
+import * as decoding from "lib0/decoding";
+import * as encoding from "lib0/encoding";
+import {
+  COLLAB_FRAME_TYPE,
+  ChunkAssembler,
+  DEFAULT_CHUNK_BYTES,
+  decodeCollabFrame,
+  encodeAwarenessFrame,
+  encodeChunkFrames,
+  encodeSyncRequestFrame,
+  encodeSyncResponseFrame,
+  encodeSyncUpdate,
+  type CollabControlMessage,
+} from "./mqttCodec";
+import {
+  getCollabMqttConnectionManager,
+  type CollabMqttConnectionManager,
+  type CollabMqttStatus,
+} from "./mqttConnectionManager";
+import { loadCollabHistory } from "./collabHistoryClient";
+
+const MQTT_REMOTE_ORIGIN = Symbol("collab-mqtt-remote");
+const MQTT_LIVE_FLUSH_MS = 50;
+const MQTT_PERSIST_FLUSH_MS = 2000;
+const MQTT_AWARENESS_FLUSH_MS = 100;
+const MQTT_AWARENESS_INTERVAL_MS = 15_000;
+const MQTT_SYNC_TIMEOUT_MS = 1500;
+const MQTT_MAX_SYNC_REPLIES = 3;
+
+function stateVectorHasChanges(
+  currentVector: Uint8Array,
+  baselineVector: Uint8Array,
+): boolean {
+  const current = Y.decodeStateVector(currentVector);
+  const baseline = Y.decodeStateVector(baselineVector);
+  for (const [clientId, clock] of current) {
+    if (clock > (baseline.get(clientId) ?? 0)) return true;
+  }
+  return false;
+}
+
+function getClientClock(stateVector: Uint8Array, clientId: number): number {
+  return Y.decodeStateVector(stateVector).get(clientId) ?? 0;
+}
+
+function stateVectorForOwnChanges(
+  doc: Y.Doc,
+  persistedStateVector: Uint8Array,
+): Uint8Array {
+  const stateVector = Y.decodeStateVector(Y.encodeStateVector(doc));
+  const persistedClock = getClientClock(persistedStateVector, doc.clientID);
+  stateVector.set(
+    doc.clientID,
+    Math.min(stateVector.get(doc.clientID) ?? 0, persistedClock),
+  );
+  return Y.encodeStateVector(stateVector);
+}
 
 export interface YjsProviderConfig {
-  wsUrl?: string;
+  collabDocKey?: string;
   docName: string;
   resyncInterval?: number;
   maxBackoffTime?: number;
@@ -22,34 +77,57 @@ export interface YjsProviderConfig {
 export class YjsDocProvider {
   private ydoc: Y.Doc;
   private docName: string;
-  private wsProvider: WebsocketProvider | null = null;
   private indexeddb: IndexeddbPersistence | null = null;
   private awareness: Awareness;
   private config: Required<YjsProviderConfig>;
-  private hasLoggedConnectionError = false;
-  private resetCount = 0;
-  private static MAX_RESETS = 2;
   private listeners: Map<string, Set<(...args: any[]) => void>> = new Map();
-  private lastStatusLog = "";
+  private readonly updateEventHandler = (update: Uint8Array) =>
+    this.emit("update", update);
+  private mqttManager: CollabMqttConnectionManager | null = null;
+  private mqttUnsubscribe: (() => void) | null = null;
+  private mqttDocUpdateHandler:
+    | ((update: Uint8Array, origin: unknown) => void)
+    | null = null;
+  private mqttAwarenessUpdateHandler: (() => void) | null = null;
+  private mqttPendingUpdates: Uint8Array[] = [];
+  private mqttLiveFlushTimer: ReturnType<typeof setTimeout> | null = null;
+  private mqttPersistTimer: ReturnType<typeof setInterval> | null = null;
+  private mqttAwarenessTimer: ReturnType<typeof setTimeout> | null = null;
+  private mqttAwarenessInterval: ReturnType<typeof setInterval> | null = null;
+  private mqttSyncTimer: ReturnType<typeof setTimeout> | null = null;
+  private mqttHistoryLoad: Promise<void> | null = null;
+  private mqttHistoryLoaded = false;
+  private mqttConnected = false;
+  private mqttSynced = false;
+  private mqttSyncRequestId: string | null = null;
+  private mqttSyncReplyCount = 0;
+  private mqttSyncedAt = 0;
+  private mqttPersistedStateVector: Uint8Array<ArrayBufferLike> =
+    new Uint8Array([0]);
+  private mqttLastPublishedOwnClock: number | null = null;
+  private mqttPeerReplyCounts = new Map<string, number>();
+  private mqttPersistenceInFlight = false;
+  private mqttChunkAssembler = new ChunkAssembler((messageId) => {
+    this.emit(
+      "connection-error",
+      new Error(`Timed out assembling MQTT collaboration message ${messageId}`),
+    );
+  });
+  private mqttPageHideHandler: (() => void) | null = null;
+  private mqttVisibilityHandler: (() => void) | null = null;
 
   private defaultConfig: Required<Omit<YjsProviderConfig, "docName">> = {
-    wsUrl:
-      typeof window !== "undefined"
-        ? process.env.NEXT_PUBLIC_YJS_WS_URL ||
-          `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}`
-        : "ws://localhost:3001",
     resyncInterval: 5000,
     maxBackoffTime: 30000,
-    connect:
-      typeof window !== "undefined"
-        ? !!process.env.NEXT_PUBLIC_YJS_WS_URL
-        : false,
+    connect: false,
     persistence: true,
+    collabDocKey: "",
   };
 
   constructor(config: YjsProviderConfig) {
     this.docName = config.docName;
     this.ydoc = new Y.Doc();
+    this.ydoc.on("update", this.updateEventHandler);
     // Filter out undefined values so they don't override defaults
     const definedConfig = Object.fromEntries(
       Object.entries(config).filter(([, v]) => v !== undefined),
@@ -59,7 +137,7 @@ export class YjsDocProvider {
       ...definedConfig,
     } as Required<YjsProviderConfig>;
 
-    // Create standalone awareness (always available, even without WebSocket)
+    // Awareness remains available while offline.
     this.awareness = new Awareness(this.ydoc);
 
     // Set up IndexedDB persistence (only in browser environments)
@@ -67,105 +145,448 @@ export class YjsDocProvider {
       this.indexeddb = new IndexeddbPersistence(this.docName, this.ydoc);
     }
 
-    // Set up WebSocket sync (if connect=true)
-    if (this.config.connect) {
-      this.setupWebSocket();
+    if (this.config.connect) this.setupMqtt();
+  }
+
+  private setupMqtt(): void {
+    if (this.mqttUnsubscribe) return;
+    if (!this.config.collabDocKey) {
+      throw new Error(
+        `MQTT transport requires collabDocKey for ${this.docName}`,
+      );
+    }
+
+    this.mqttManager = getCollabMqttConnectionManager();
+    this.attachMqttDocumentListeners();
+    this.mqttUnsubscribe = this.mqttManager.openRoom(
+      this.config.collabDocKey,
+      {
+        onMessage: (topic, payload) => this.handleMqttMessage(topic, payload),
+        onStatus: (status) => this.handleMqttStatus(status),
+        onError: (error) => this.emit("connection-error", error),
+        onAccessRevoked: (docKey) => this.handleMqttRevocation(docKey),
+      },
+    );
+
+    this.mqttPersistTimer = setInterval(
+      () => void this.flushMqttPersistence(),
+      MQTT_PERSIST_FLUSH_MS,
+    );
+    this.mqttAwarenessInterval = setInterval(
+      () => this.publishMqttAwareness(),
+      MQTT_AWARENESS_INTERVAL_MS,
+    );
+    if (typeof window !== "undefined") {
+      this.mqttPageHideHandler = () => void this.flushMqttPersistence();
+      window.addEventListener("pagehide", this.mqttPageHideHandler);
+    }
+    if (typeof document !== "undefined") {
+      this.mqttVisibilityHandler = () => {
+        if (document.visibilityState === "hidden") {
+          void this.flushMqttPersistence();
+        }
+      };
+      document.addEventListener("visibilitychange", this.mqttVisibilityHandler);
     }
   }
 
-  private setupWebSocket(): void {
-    try {
-      this.wsProvider = new WebsocketProvider(
-        this.config.wsUrl,
-        this.docName,
-        this.ydoc,
-        {
-          resyncInterval: this.config.resyncInterval,
-          maxBackoffTime: this.config.maxBackoffTime,
-          awareness: this.awareness, // Use our awareness instance
-        },
+  private attachMqttDocumentListeners(): void {
+    this.mqttDocUpdateHandler = (update, origin) => {
+      if (origin === MQTT_REMOTE_ORIGIN) return;
+      this.mqttPendingUpdates.push(update.slice());
+      if (this.mqttLiveFlushTimer) return;
+      this.mqttLiveFlushTimer = setTimeout(
+        () => void this.flushMqttLiveUpdates(),
+        MQTT_LIVE_FLUSH_MS,
       );
+    };
+    this.ydoc.on("update", this.mqttDocUpdateHandler);
+    this.mqttAwarenessUpdateHandler = () => this.scheduleMqttAwareness();
+    this.awareness.on("update", this.mqttAwarenessUpdateHandler);
+  }
 
-      // Handle sync status
-      this.wsProvider.on("sync", (isSynced: boolean) => {
-        this.emit("sync", isSynced);
-        if (isSynced) {
-          console.log(`[YjsProvider] ${this.docName} synced with server`);
-        }
-      });
+  private detachMqttDocumentListeners(): void {
+    if (this.mqttDocUpdateHandler) {
+      this.ydoc.off("update", this.mqttDocUpdateHandler);
+      this.mqttDocUpdateHandler = null;
+    }
+    if (this.mqttAwarenessUpdateHandler) {
+      this.awareness.off("update", this.mqttAwarenessUpdateHandler);
+      this.mqttAwarenessUpdateHandler = null;
+    }
+  }
 
-      // Handle connection status - only log changes to reduce noise
-      this.wsProvider.on("status", ({ status }: { status: string }) => {
-        this.emit("status", status);
-        if (status !== this.lastStatusLog) {
-          this.lastStatusLog = status;
-          console.log(
-            `[YjsProvider] ${this.docName} connection status: ${status}`,
-          );
-        }
-      });
+  private handleMqttStatus(status: CollabMqttStatus): void {
+    this.mqttConnected = status === "connected";
+    if (!this.mqttConnected) {
+      this.mqttSynced = false;
+      if (this.mqttSyncTimer) clearTimeout(this.mqttSyncTimer);
+      this.mqttSyncTimer = null;
+      this.emit("sync", false);
+    }
+    this.emit("status", status);
+    if (this.mqttConnected) void this.prepareMqttSync();
+  }
 
-      // Handle errors - log first occurrence, then debug to reduce spam
-      this.wsProvider.on("connection-error", (error: Event) => {
-        if (!this.hasLoggedConnectionError) {
-          this.hasLoggedConnectionError = true;
-          console.warn(
-            `[YjsProvider] ${this.docName} connection error (further retries logged as debug):`,
-            error,
-          );
-        } else {
-          console.debug(
-            `[YjsProvider] ${this.docName} connection retry failed`,
-          );
+  private async prepareMqttSync(): Promise<void> {
+    if (!this.mqttHistoryLoaded) {
+      if (this.mqttHistoryLoad) return this.mqttHistoryLoad;
+      this.mqttHistoryLoad = (async () => {
+        await this.indexeddb?.whenSynced;
+        const history = await loadCollabHistory(this.config.collabDocKey);
+        for (const update of history.updates) {
+          Y.applyUpdate(this.ydoc, update, MQTT_REMOTE_ORIGIN);
         }
-      });
+        this.mqttPersistedStateVector = history.stateVector;
+        this.mqttLastPublishedOwnClock = null;
+        this.mqttHistoryLoaded = true;
+      })();
+      try {
+        await this.mqttHistoryLoad;
+      } catch (error) {
+        this.emit(
+          "connection-error",
+          error instanceof Error ? error : new Error(String(error)),
+        );
+        return;
+      } finally {
+        this.mqttHistoryLoad = null;
+      }
+    }
+    if (!this.mqttConnected || !this.mqttManager) return;
+    this.startMqttSyncRequest();
+    this.publishMqttAwareness();
+    void this.flushMqttLiveUpdates();
+    void this.flushMqttPersistence();
+  }
 
-      // Handle server-initiated close with code 4000 (corrupt state reset)
-      // Clear local IndexedDB to prevent replaying corrupt data on reconnect.
-      // Limit resets to prevent infinite loops.
-      this.wsProvider.on("connection-close", (event: CloseEvent | null) => {
-        if (event?.code === 4000) {
-          this.emit("sync", false);
-          this.emit("status", "disconnected");
-          this.resetCount++;
-          if (this.resetCount > YjsDocProvider.MAX_RESETS) {
-            console.warn(
-              `[YjsProvider] ${this.docName} exceeded max resets (${YjsDocProvider.MAX_RESETS}) — staying disconnected`,
-            );
-            if (this.wsProvider) {
-              this.wsProvider.destroy();
-              this.wsProvider = null;
-            }
-            return;
-          }
-          console.warn(
-            `[YjsProvider] ${this.docName} server rejected corrupt data — clearing local cache (reset ${this.resetCount}/${YjsDocProvider.MAX_RESETS})`,
-          );
-          // 1. Stop auto-reconnect and destroy current provider
-          if (this.wsProvider) {
-            this.wsProvider.destroy();
-            this.wsProvider = null;
-          }
-          // 2. Clear corrupt IndexedDB data
-          this.clearLocalPersistence();
-          // 3. Reset the local Y.Doc and awareness to empty state
-          this.awareness.destroy();
-          this.ydoc.destroy();
-          this.ydoc = new Y.Doc();
-          this.awareness = new Awareness(this.ydoc);
-          // 4. Notify consumers that doc was replaced
-          this.emit("doc-reset", this.ydoc);
-          // 5. Reconnect with fresh state after a short delay
-          this.hasLoggedConnectionError = false;
-          setTimeout(() => this.setupWebSocket(), 1000);
-        }
-      });
+  private async publishMqttFrame(
+    channel: "u" | "p" | "a" | "q",
+    payload: Uint8Array,
+  ): Promise<void> {
+    if (!this.mqttManager || !this.config.collabDocKey) {
+      throw new Error("MQTT collaboration is not configured");
+    }
+    const frames =
+      payload.length > DEFAULT_CHUNK_BYTES
+        ? encodeChunkFrames(globalThis.crypto.randomUUID(), payload)
+        : [payload];
+    await Promise.all(
+      frames.map((frame) =>
+        this.mqttManager!.publish(this.config.collabDocKey!, channel, frame),
+      ),
+    );
+  }
+
+  private startMqttSyncRequest(): void {
+    if (!this.mqttManager || !this.config.collabDocKey) return;
+    if (this.mqttSyncTimer) clearTimeout(this.mqttSyncTimer);
+    this.mqttSyncRequestId = globalThis.crypto.randomUUID();
+    this.mqttSyncReplyCount = 0;
+    const request = encodeSyncRequestFrame(
+      this.mqttSyncRequestId,
+      Y.encodeStateVector(this.ydoc),
+    );
+    void this.publishMqttFrame("q", request)
+      .catch((error: unknown) => this.emitMqttError(error));
+    this.mqttSyncTimer = setTimeout(
+      () => this.markMqttSynced(),
+      MQTT_SYNC_TIMEOUT_MS,
+    );
+  }
+
+  private markMqttSynced(): void {
+    if (this.mqttSynced) return;
+    if (this.mqttSyncTimer) clearTimeout(this.mqttSyncTimer);
+    this.mqttSyncTimer = null;
+    this.mqttSynced = true;
+    this.mqttSyncedAt = Date.now();
+    this.emit("sync", true);
+  }
+
+  private handleMqttMessage(topic: string, payload: Uint8Array): void {
+    try {
+      this.processMqttFrame(topic, decodeCollabFrame(payload));
     } catch (error) {
-      console.error(
-        `[YjsProvider] Failed to setup WebSocket for ${this.docName}:`,
-        error,
+      this.emitMqttError(error);
+    }
+  }
+
+  private processMqttFrame(
+    topic: string,
+    frame: ReturnType<typeof decodeCollabFrame>,
+  ): void {
+    if (frame.type === "chunk") {
+      const assembled = this.mqttChunkAssembler.add(frame);
+      if (assembled) {
+        this.processMqttFrame(topic, decodeCollabFrame(assembled));
+      }
+      return;
+    }
+    if (frame.type === "awareness") {
+      awarenessProtocol.applyAwarenessUpdate(
+        this.awareness,
+        frame.update,
+        MQTT_REMOTE_ORIGIN,
+      );
+      return;
+    }
+    if (frame.type === "sync") {
+      const decoder = decoding.createDecoder(frame.message);
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, COLLAB_FRAME_TYPE.sync);
+      syncProtocol.readSyncMessage(
+        decoder,
+        encoder,
+        this.ydoc,
+        MQTT_REMOTE_ORIGIN,
+      );
+      if (encoding.length(encoder) > 1) {
+        const channel = topic.endsWith("/q") ? "q" : "u";
+        void this.publishMqttFrame(channel, encoding.toUint8Array(encoder))
+          .catch((error: unknown) => this.emitMqttError(error));
+      }
+      return;
+    }
+    if (frame.type === "syncRequest") {
+      this.handleMqttSyncRequest(frame.requestId, frame.stateVector);
+      return;
+    }
+    if (frame.type === "syncResponse") {
+      const observedReplies =
+        this.mqttPeerReplyCounts.get(frame.requestId) ?? 0;
+      this.mqttPeerReplyCounts.set(frame.requestId, observedReplies + 1);
+      if (this.mqttPeerReplyCounts.size > 128) {
+        const oldest = this.mqttPeerReplyCounts.keys().next().value;
+        if (oldest) this.mqttPeerReplyCounts.delete(oldest);
+      }
+      if (frame.requestId !== this.mqttSyncRequestId) return;
+      if (this.mqttSyncReplyCount >= MQTT_MAX_SYNC_REPLIES) return;
+      this.mqttSyncReplyCount++;
+      Y.applyUpdate(this.ydoc, frame.update, MQTT_REMOTE_ORIGIN);
+      this.markMqttSynced();
+      return;
+    }
+    this.handleMqttControl(frame.message);
+  }
+
+  private handleMqttSyncRequest(
+    requestId: string,
+    stateVector: Uint8Array,
+  ): void {
+    if (
+      !this.mqttManager ||
+      !this.config.collabDocKey ||
+      requestId === this.mqttSyncRequestId ||
+      !this.mqttSynced ||
+      Date.now() - this.mqttSyncedAt < 2000 ||
+      (this.mqttPeerReplyCounts.get(requestId) ?? 0) >= MQTT_MAX_SYNC_REPLIES
+    ) {
+      return;
+    }
+    const delay = Math.floor(Math.random() * 251);
+    setTimeout(() => {
+      if (
+        !this.mqttConnected ||
+        (this.mqttPeerReplyCounts.get(requestId) ?? 0) >=
+          MQTT_MAX_SYNC_REPLIES
+      ) {
+        return;
+      }
+      const update = Y.encodeStateAsUpdate(this.ydoc, stateVector);
+      if (!stateVectorHasChanges(Y.encodeStateVector(this.ydoc), stateVector)) {
+        return;
+      }
+      const response = encodeSyncResponseFrame(requestId, update);
+      this.mqttPeerReplyCounts.set(
+        requestId,
+        (this.mqttPeerReplyCounts.get(requestId) ?? 0) + 1,
+      );
+      if (this.mqttPeerReplyCounts.size > 128) {
+        const oldest = this.mqttPeerReplyCounts.keys().next().value;
+        if (oldest) this.mqttPeerReplyCounts.delete(oldest);
+      }
+      void this.publishMqttFrame("q", response)
+        .catch((error: unknown) => this.emitMqttError(error));
+    }, delay);
+  }
+
+  private handleMqttControl(message: CollabControlMessage): void {
+    this.emit("control", message);
+    if (message.kind === "persisted") {
+      this.mqttPersistedStateVector = message.stateVector;
+      this.mqttLastPublishedOwnClock = null;
+    } else if (
+      message.kind === "reset" &&
+      message.docKey === this.config.collabDocKey
+    ) {
+      this.resetMqttDocument(message.reason);
+    } else if (
+      message.kind === "revoked" &&
+      message.docKey === this.config.collabDocKey
+    ) {
+      this.handleMqttRevocation(message.docKey);
+    }
+  }
+
+  private handleMqttRevocation(docKey: string): void {
+    if (docKey !== this.config.collabDocKey) return;
+    this.emit("access-revoked", docKey);
+    this.disconnect();
+    void this.clearLocalPersistence()
+      .then(() => this.clear())
+      .catch((error: unknown) => this.emitMqttError(error));
+  }
+
+  private resetMqttDocument(reason: string): void {
+    this.emit("sync", false);
+    void this.clearLocalPersistence()
+      .then(() => {
+        this.clear();
+        this.mqttPersistedStateVector = new Uint8Array([0]);
+        this.mqttLastPublishedOwnClock = null;
+        this.mqttHistoryLoaded = false;
+        this.emit("doc-reset", this.ydoc);
+        console.warn(`[YjsProvider] ${this.docName} reset by server: ${reason}`);
+        if (this.mqttConnected) void this.prepareMqttSync();
+      })
+      .catch((error: unknown) => this.emitMqttError(error));
+  }
+
+  private async flushMqttLiveUpdates(): Promise<void> {
+    if (this.mqttLiveFlushTimer) clearTimeout(this.mqttLiveFlushTimer);
+    this.mqttLiveFlushTimer = null;
+    if (!this.mqttConnected || !this.mqttManager || !this.config.collabDocKey) {
+      return;
+    }
+    if (this.mqttPendingUpdates.length === 0) return;
+
+    const updates = this.mqttPendingUpdates.splice(0);
+    const merged = Y.mergeUpdates(updates);
+    const message = encodeSyncUpdate(merged);
+    try {
+      await this.publishMqttFrame("u", message);
+    } catch (error) {
+      this.mqttPendingUpdates.unshift(...updates);
+      this.emitMqttError(error);
+      return;
+    }
+    if (this.mqttPendingUpdates.length > 0) {
+      this.mqttLiveFlushTimer = setTimeout(
+        () => void this.flushMqttLiveUpdates(),
+        MQTT_LIVE_FLUSH_MS,
       );
     }
+  }
+
+  private scheduleMqttAwareness(): void {
+    if (this.mqttAwarenessTimer) return;
+    this.mqttAwarenessTimer = setTimeout(() => {
+      this.mqttAwarenessTimer = null;
+      this.publishMqttAwareness();
+    }, MQTT_AWARENESS_FLUSH_MS);
+  }
+
+  private publishMqttAwareness(): void {
+    if (
+      !this.mqttConnected ||
+      !this.mqttManager ||
+      !this.config.collabDocKey
+    ) {
+      return;
+    }
+    const frame = encodeAwarenessFrame(this.awareness, [
+      this.awareness.clientID,
+    ]);
+    void this.publishMqttFrame("a", frame)
+      .catch((error: unknown) => this.emitMqttError(error));
+  }
+
+  private async flushMqttPersistence(): Promise<void> {
+    if (
+      !this.mqttConnected ||
+      !this.mqttHistoryLoaded ||
+      !this.mqttManager ||
+      !this.config.collabDocKey
+    ) {
+      return;
+    }
+    const ownClock = getClientClock(
+      Y.encodeStateVector(this.ydoc),
+      this.ydoc.clientID,
+    );
+    if (
+      ownClock <=
+        getClientClock(this.mqttPersistedStateVector, this.ydoc.clientID) ||
+      (this.mqttLastPublishedOwnClock !== null &&
+        ownClock <= this.mqttLastPublishedOwnClock)
+    ) {
+      return;
+    }
+    if (this.mqttPersistenceInFlight) return;
+    const ownChangesStateVector = stateVectorForOwnChanges(
+      this.ydoc,
+      this.mqttPersistedStateVector,
+    );
+    const update = Y.encodeStateAsUpdate(this.ydoc, ownChangesStateVector);
+    this.mqttPersistenceInFlight = true;
+    try {
+      await this.publishMqttFrame("p", update);
+      this.mqttLastPublishedOwnClock = ownClock;
+    } catch (error) {
+      this.emitMqttError(error);
+    } finally {
+      this.mqttPersistenceInFlight = false;
+    }
+  }
+
+  private emitMqttError(error: unknown): void {
+    this.emit(
+      "connection-error",
+      error instanceof Error ? error : new Error(String(error)),
+    );
+  }
+
+  private stopMqtt(): void {
+    const wasConnected = this.mqttConnected;
+    const wasSynced = this.mqttSynced;
+    this.mqttUnsubscribe?.();
+    this.mqttUnsubscribe = null;
+    this.detachMqttDocumentListeners();
+    for (const timer of [
+      this.mqttLiveFlushTimer,
+      this.mqttAwarenessTimer,
+      this.mqttSyncTimer,
+    ]) {
+      if (timer) clearTimeout(timer);
+    }
+    for (const timer of [
+      this.mqttPersistTimer,
+      this.mqttAwarenessInterval,
+    ]) {
+      if (timer) clearInterval(timer);
+    }
+    this.mqttLiveFlushTimer = null;
+    this.mqttAwarenessTimer = null;
+    this.mqttSyncTimer = null;
+    this.mqttPersistTimer = null;
+    this.mqttAwarenessInterval = null;
+    if (this.mqttPageHideHandler) {
+      window.removeEventListener("pagehide", this.mqttPageHideHandler);
+      this.mqttPageHideHandler = null;
+    }
+    if (this.mqttVisibilityHandler) {
+      document.removeEventListener(
+        "visibilitychange",
+        this.mqttVisibilityHandler,
+      );
+      this.mqttVisibilityHandler = null;
+    }
+    this.mqttChunkAssembler.clear();
+    this.mqttConnected = false;
+    this.mqttSynced = false;
+    if (wasConnected) this.emit("status", "disconnected");
+    if (wasSynced) this.emit("sync", false);
   }
 
   /**
@@ -228,29 +649,25 @@ export class YjsDocProvider {
    * Check if synced with server
    */
   isSynced(): boolean {
-    return this.wsProvider?.synced ?? false;
+    return this.mqttSynced;
   }
 
   isConnected(): boolean {
-    return this.wsProvider?.wsconnected ?? false;
+    return this.mqttConnected;
   }
 
   /**
    * Manually trigger reconnection
    */
   reconnect(): void {
-    if (this.wsProvider) {
-      this.wsProvider.connect();
-    }
+    this.setupMqtt();
   }
 
   /**
-   * Disconnect from WebSocket
+   * Disconnect from MQTT
    */
   disconnect(): void {
-    if (this.wsProvider) {
-      this.wsProvider.disconnect();
-    }
+    this.stopMqtt();
   }
 
   /**
@@ -311,25 +728,33 @@ export class YjsDocProvider {
    * Clear all data locally
    */
   clear(): void {
-    Y.transact(this.ydoc, () => {
+    Y.transact(
+      this.ydoc,
+      () => {
       // Remove all maps and arrays
       this.ydoc.share.forEach((value) => {
         if (value instanceof Y.Map) {
           Array.from(value.keys()).forEach((k) => value.delete(k));
         } else if (value instanceof Y.Array) {
           value.delete(0, value.length);
+        } else if (value instanceof Y.Text) {
+          value.delete(0, value.length);
+        } else if (value instanceof Y.XmlFragment) {
+          value.delete(0, value.length);
         }
       });
-    });
+      },
+      MQTT_REMOTE_ORIGIN,
+    );
   }
 
   /**
    * Clear local IndexedDB persistence for this document.
    * Used to recover from corrupt state without replaying bad data on reconnect.
    */
-  clearLocalPersistence(): void {
+  async clearLocalPersistence(): Promise<void> {
     if (this.indexeddb) {
-      this.indexeddb.clearData();
+      await this.indexeddb.clearData();
       console.log(
         `[YjsProvider] Cleared IndexedDB persistence for "${this.docName}"`,
       );
@@ -367,9 +792,8 @@ export class YjsDocProvider {
    * Destroy provider and clean up resources
    */
   destroy(): void {
-    if (this.wsProvider) {
-      this.wsProvider.destroy();
-    }
+    this.stopMqtt();
+    this.ydoc.off("update", this.updateEventHandler);
     if (this.indexeddb) {
       this.indexeddb.destroy();
     }

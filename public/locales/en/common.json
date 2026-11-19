@@ -92,8 +92,7 @@
       "responseField": "Field",
       "saveScript": "Save script",
       "silenceToFinish": "Silence to finish (ms)",
-      "title": "Edit call-and-response script",
-      "ungroupedQuestions": "Other questions"
+      "title": "Edit call-and-response script"
     },
     "completed": "Call and response complete. {graded} of {total} responses graded.",
     "finishResponse": "Finish response",

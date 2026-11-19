@@ -9,6 +9,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { WorkbookCollaborationProvider, WorkbookUser, WorkbookBlockData, CommentThread, HistoryEntry } from './WorkbookCollaborationProvider'
+import type { BlockCommentStore } from './blockComments'
 
 export interface UseWorkbookCollaborationOptions {
   gradeId: string
@@ -16,10 +17,6 @@ export interface UseWorkbookCollaborationOptions {
   initialData?: string | null // Grade.data JSON string
   onTutorJoin?: (tutor: WorkbookUser) => void
   onTutorLeave?: (tutor: WorkbookUser) => void
-  onSyncToGrade?: (data: string, feedback: Record<string, any>) => void
-  autoSyncToGrade?: boolean
-  syncInterval?: number
-  wsUrl?: string
 }
 
 export interface UseWorkbookCollaborationReturn {
@@ -68,14 +65,6 @@ export interface UseWorkbookCollaborationReturn {
  *     onTutorJoin: (tutor) => {
  *       showNotification(`${tutor.displayName} joined to help`)
  *     },
- *     onSyncToGrade: async (data, feedback) => {
- *       await DataStore.save(
- *         Grade.copyOf(grade, updated => {
- *           updated.data = data
- *           updated.feedback = JSON.stringify(feedback)
- *         })
- *       )
- *     }
  *   })
  * 
  *   return (
@@ -123,9 +112,6 @@ export function useWorkbookCollaboration(options: UseWorkbookCollaborationOption
     const provider = new WorkbookCollaborationProvider({
       gradeId,
       user: latest.user,
-      wsUrl: latest.wsUrl,
-      autoSyncToGrade: latest.autoSyncToGrade ?? true,
-      syncInterval: latest.syncInterval ?? 3000,
       onTutorJoin: (tutor) => {
         setActiveTutors(provider.getActiveTutors())
         optionsRef.current?.onTutorJoin?.(tutor)
@@ -158,17 +144,6 @@ export function useWorkbookCollaboration(options: UseWorkbookCollaborationOption
       setConnectedUsers(provider.getConnectedUsers())
     })
 
-    // Listen for sync events
-    const handleWorkbookSync = (event: CustomEvent) => {
-      if (event.detail.gradeId === gradeId) {
-        optionsRef.current?.onSyncToGrade?.(event.detail.data, event.detail.feedback)
-      }
-    }
-
-    if (typeof window !== 'undefined') {
-      window.addEventListener('workbook-sync', handleWorkbookSync as EventListener)
-    }
-
     // Monitor connection status
     const handleSync = (synced: boolean) => setIsSynced(synced)
     const handleStatus = (status: string) => setIsConnected(status === 'connected')
@@ -182,9 +157,6 @@ export function useWorkbookCollaboration(options: UseWorkbookCollaborationOption
       provider.off('status', handleStatus)
       unsubscribe()
       unsubscribeAwareness()
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('workbook-sync', handleWorkbookSync as EventListener)
-      }
       // Don't destroy provider on unmount - keeps connection alive
     }
   }, [gradeId, username]) // Only reinitialize if gradeId or user changes
@@ -703,13 +675,16 @@ export function usePresenceUsers(
  * ```
  */
 export function useWorkbookComments(
-  provider: WorkbookCollaborationProvider | null,
+  provider: BlockCommentStore | null,
   blockId?: string,
 ) {
   const [threads, setThreads] = useState<CommentThread[]>([])
 
   useEffect(() => {
-    if (!provider) return
+    if (!provider) {
+      setThreads([])
+      return
+    }
 
     const commentsMap = provider.getCommentsMap()
 

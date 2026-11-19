@@ -1,0 +1,211 @@
+{
+ "arm": "nli-refs-claude",
+ "predictionArm": "semantic-nli-refs-claude",
+ "features": 45,
+ "trainRowsReal": 366,
+ "syntheticRows": 0,
+ "syntheticWeight": null,
+ "oofAccuracy": 0.8524590163934426,
+ "oofPassAccuracy": 0.9207650273224044,
+ "reviewThresholds": {
+  "0": 0.95,
+  "1": 0.95,
+  "2": 0.95,
+  "3": 0.95,
+  "4": 0.95
+ },
+ "featureImportance": [
+  {
+   "feature": "ref_knn_score",
+   "gain_share": 0.1902257885548684
+  },
+  {
+   "feature": "ref_nli_correct_max",
+   "gain_share": 0.11632406528801116
+  },
+  {
+   "feature": "nli_r_entails_s",
+   "gain_share": 0.0970158763577174
+  },
+  {
+   "feature": "nli_contra_rs",
+   "gain_share": 0.06747517530395926
+  },
+  {
+   "feature": "ref_nli_partial_max",
+   "gain_share": 0.06302277733874333
+  },
+  {
+   "feature": "ref_margin_correct_wrong",
+   "gain_share": 0.05204021943219719
+  },
+  {
+   "feature": "ref_cos_partial_max",
+   "gain_share": 0.04503545108362421
+  },
+  {
+   "feature": "nli_contra_sr",
+   "gain_share": 0.04011171015161656
+  },
+  {
+   "feature": "len_tokens",
+   "gain_share": 0.03738921827684208
+  },
+  {
+   "feature": "ref_cos_correct_max",
+   "gain_share": 0.03330843063528776
+  },
+  {
+   "feature": "ref_concept_recall",
+   "gain_share": 0.03276238927923739
+  },
+  {
+   "feature": "len_ratio",
+   "gain_share": 0.032503643426955414
+  },
+  {
+   "feature": "lev_sim",
+   "gain_share": 0.020232746229373096
+  },
+  {
+   "feature": "jaro_winkler",
+   "gain_share": 0.01482527531533346
+  },
+  {
+   "feature": "ref_nli_contra_correct_max",
+   "gain_share": 0.014633354820061463
+  },
+  {
+   "feature": "nli_neutral_sr",
+   "gain_share": 0.014010941943469014
+  },
+  {
+   "feature": "ref_recall",
+   "gain_share": 0.012060873413712803
+  },
+  {
+   "feature": "cos_sq",
+   "gain_share": 0.010879552833802698
+  },
+  {
+   "feature": "ref_nli_wrong_max",
+   "gain_share": 0.010826940487432992
+  },
+  {
+   "feature": "nli_s_entails_r",
+   "gain_share": 0.01054856508991815
+  },
+  {
+   "feature": "nli_clause_entail_mean",
+   "gain_share": 0.008648383215838159
+  },
+  {
+   "feature": "clause_best",
+   "gain_share": 0.007929043674996273
+  },
+  {
+   "feature": "clause_cov_mean",
+   "gain_share": 0.007829234447122368
+  },
+  {
+   "feature": "nli_clause_contra_max",
+   "gain_share": 0.007236462710504388
+  },
+  {
+   "feature": "clause_cov_min",
+   "gain_share": 0.006822003925154746
+  },
+  {
+   "feature": "cos_sc",
+   "gain_share": 0.00628650027063387
+  },
+  {
+   "feature": "ref_cos_wrong_max",
+   "gain_share": 0.006237473795474263
+  },
+  {
+   "feature": "cos_sr_minus_sq",
+   "gain_share": 0.005965549612365319
+  },
+  {
+   "feature": "char3_jaccard",
+   "gain_share": 0.00578108416600733
+  },
+  {
+   "feature": "nli_clause_entail_min",
+   "gain_share": 0.00539610944281205
+  },
+  {
+   "feature": "tok_jaccard_demoted",
+   "gain_share": 0.004568972049359462
+  },
+  {
+   "feature": "cos_sr",
+   "gain_share": 0.003933935160762149
+  },
+  {
+   "feature": "stu_precision",
+   "gain_share": 0.003080176774741563
+  },
+  {
+   "feature": "type_short_answer",
+   "gain_share": 0.0015557110552372453
+  },
+  {
+   "feature": "type_custom_criteria",
+   "gain_share": 0.001125428578318369
+  },
+  {
+   "feature": "copy_question",
+   "gain_share": 0.0009623378172226211
+  },
+  {
+   "feature": "type_definition",
+   "gain_share": 0.0006674038973022267
+  },
+  {
+   "feature": "num_recall",
+   "gain_share": 0.0002794823940107956
+  },
+  {
+   "feature": "neg_reference",
+   "gain_share": 0.00020416750040096518
+  },
+  {
+   "feature": "neg_mismatch",
+   "gain_share": 0.00013941721726833085
+  },
+  {
+   "feature": "num_extra",
+   "gain_share": 0.00011812703230374384
+  },
+  {
+   "feature": "neg_student",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "injection",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "no_attempt",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "lang_ja",
+   "gain_share": 0.0
+  }
+ ],
+ "config": {
+  "embed": "Xenova/all-MiniLM-L6-v2",
+  "embedPrefix": null,
+  "embedDtype": "q8",
+  "embedMode": "pooled",
+  "transformersVersion": "3.8.1",
+  "nli": "Xenova/nli-deberta-v3-xsmall",
+  "refs": "data/augment/references-claude-sonnet-5-5.json",
+  "refModel": "claude-sonnet-5-5",
+  "refFeatures": true,
+  "contrast": []
+ }
+}

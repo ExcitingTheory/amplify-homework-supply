@@ -1,0 +1,72 @@
+{
+  "wordParamsByFold": [
+    {
+      "shortLen": 3,
+      "longLen": 8,
+      "jwThreshold": 0.88,
+      "phoneticMaxDist": -1,
+      "useRealWordCheck": true,
+      "acceptRomaji": false
+    },
+    {
+      "shortLen": 3,
+      "longLen": 8,
+      "jwThreshold": 0.88,
+      "phoneticMaxDist": -1,
+      "useRealWordCheck": true,
+      "acceptRomaji": false
+    },
+    {
+      "shortLen": 3,
+      "longLen": 8,
+      "jwThreshold": 0.88,
+      "phoneticMaxDist": -1,
+      "useRealWordCheck": true,
+      "acceptRomaji": false
+    },
+    {
+      "shortLen": 3,
+      "longLen": 8,
+      "jwThreshold": 0.88,
+      "phoneticMaxDist": -1,
+      "useRealWordCheck": true,
+      "acceptRomaji": false
+    },
+    {
+      "shortLen": 3,
+      "longLen": 8,
+      "jwThreshold": 0.88,
+      "phoneticMaxDist": -1,
+      "useRealWordCheck": true,
+      "acceptRomaji": false
+    }
+  ],
+  "shippedSpelling": {
+    "shortLen": 3,
+    "longLen": 8,
+    "jwThreshold": 0.88,
+    "phoneticMaxDist": -1,
+    "useRealWordCheck": true,
+    "acceptRomaji": false
+  },
+  "tsPythonParityMaxAbsDiff": 2.220446049250313e-16,
+  "coldStartMs": 122.51637499999924,
+  "latencyStats": {
+    "word": {
+      "n": 559,
+      "mean": 0.033315513416858074,
+      "p50": 0.007535000000643777,
+      "p95": 0.016468000001623295,
+      "max": 2.2305969999979425
+    },
+    "semantic": {
+      "n": 366,
+      "mean": 2.904369669398915,
+      "p50": 2.1370800000004238,
+      "p95": 6.849417000001267,
+      "max": 23.768350999998802
+    }
+  },
+  "threads": 1,
+  "cpu": "sandbox x86_64, 1 ONNX thread"
+}

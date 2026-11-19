@@ -35,19 +35,33 @@ function toStringList(value: unknown): string[] {
  * Reads `Document.metadata.analysis.reviewWarnings`, which may arrive as an
  * object or as the JSON string the data client stores.
  */
-export function readReviewWarnings(metadata: unknown): string[] {
+export function parseReviewWarnings(metadata: unknown): {
+  warnings: string[];
+  error: unknown | null;
+} {
   let parsed = metadata;
   if (typeof metadata === "string" && metadata) {
     try {
       parsed = JSON.parse(metadata);
-    } catch {
-      return [];
+    } catch (error) {
+      return { warnings: [], error };
     }
   }
-  if (!parsed || typeof parsed !== "object") return [];
+  if (!parsed || typeof parsed !== "object") {
+    return { warnings: [], error: null };
+  }
   const analysis = (parsed as Record<string, unknown>).analysis;
-  if (!analysis || typeof analysis !== "object") return [];
-  return toStringList((analysis as Record<string, unknown>).reviewWarnings);
+  if (!analysis || typeof analysis !== "object") {
+    return { warnings: [], error: null };
+  }
+  return {
+    warnings: toStringList((analysis as Record<string, unknown>).reviewWarnings),
+    error: null,
+  };
+}
+
+export function readReviewWarnings(metadata: unknown): string[] {
+  return parseReviewWarnings(metadata).warnings;
 }
 
 /** Groups warnings by the entry each one names. */

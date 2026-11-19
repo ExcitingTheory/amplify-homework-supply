@@ -22,7 +22,6 @@ export interface UsePeerReviewRoomOptions {
   roomId: string;
   gradeId: string;
   user: PeerReviewUser;
-  wsUrl?: string;
   connect?: boolean;
   persistence?: boolean;
 }
@@ -87,7 +86,6 @@ export function usePeerReviewRoom(
       roomId,
       gradeId: latest.gradeId,
       user: latest.user,
-      wsUrl: latest.wsUrl,
       connect: latest.connect ?? false,
       persistence: latest.persistence ?? false,
     });
@@ -132,14 +130,13 @@ export function usePeerReviewRoom(
     });
 
     // Connection status
-    const wsProvider = (provider as any).wsProvider;
-    if (wsProvider) {
-      wsProvider.on("status", ({ status }: { status: string }) => {
-        setIsConnected(status === "connected");
-      });
-    }
+    const handleStatus = (status: string) => {
+      setIsConnected(status === "connected");
+    };
+    provider.on("status", handleStatus);
 
     return () => {
+      provider.off("status", handleStatus);
       messagesArray.unobserve(handleMessagesChange);
       roomStateMap.unobserve(handleRoomStateChange);
       unsubscribeAwareness();

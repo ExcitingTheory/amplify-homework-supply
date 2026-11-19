@@ -19,8 +19,10 @@ export const NeedsHumanReview: Story = {
   } } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("alert")).toHaveTextContent("Lysosomes");
-    await expect(canvas.getAllByRole("listitem")).toHaveLength(2);
+    await expect(canvas.getByRole("alert")).toHaveTextContent(
+      "Review missing source coverage",
+    );
+    await expect(canvas.getAllByRole("listitem")).toHaveLength(1);
   },
 };
 

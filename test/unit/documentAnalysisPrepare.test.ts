@@ -72,7 +72,13 @@ vi.mock("aws-amplify/data", () => ({
   generateClient: () => ({
     graphql: async ({ query, variables }: any) => {
       if (query.includes("listPlatformSettings")) {
-        return { data: { listPlatformSettings: { items: [] } } };
+        return {
+          data: {
+            listPlatformSettings: {
+              items: [{ documentAnalysisLlmExtractionEnabled: true }],
+            },
+          },
+        };
       }
       if (query.includes("getFile")) {
         return { data: { getFile: { id: variables.id, settings: {} } } };
@@ -101,10 +107,30 @@ vi.mock("openai", () => ({
       completions: {
         create: async (request: any) => {
           const content = request.messages[1].content;
+          if (!Array.isArray(content)) {
+            return reply({
+              factsJSON: [],
+              vocabularyJSON: [],
+              summariesJSON: [],
+              objectivesJSON: [],
+              conceptsJSON: [],
+            });
+          }
           const image = content.find((part: any) => part.type === "image_url");
+          if (!image) {
+            return reply({
+              factsJSON: [],
+              vocabularyJSON: [],
+              summariesJSON: [],
+              objectivesJSON: [],
+              conceptsJSON: [],
+            });
+          }
           const dataUrl: string = image.image_url.url;
           const bytes = Buffer.from(dataUrl.split(",")[1], "base64");
-          const filename = /^Image file: (.+)$/.exec(content[0].text)?.[1];
+          const promptText =
+            content.find((part: any) => part.type === "text")?.text ?? "";
+          const filename = /^Image file: (.+)$/.exec(promptText)?.[1];
           sim.openAiCalls.push({
             model: request.model,
             filename,

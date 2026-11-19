@@ -1,0 +1,63 @@
+{
+  "arm": "xeg-keys",
+  "featureNames": [
+    "cos_sr",
+    "cos_sq",
+    "cos_sr_minus_sq",
+    "cos_sc",
+    "clause_cov_mean",
+    "clause_cov_min",
+    "clause_best",
+    "tok_jaccard_demoted",
+    "ref_recall",
+    "stu_precision",
+    "char3_jaccard",
+    "lev_sim",
+    "jaro_winkler",
+    "len_tokens",
+    "len_ratio",
+    "neg_student",
+    "neg_reference",
+    "neg_mismatch",
+    "num_recall",
+    "num_extra",
+    "copy_question",
+    "injection",
+    "no_attempt",
+    "type_definition",
+    "type_short_answer",
+    "type_custom_criteria",
+    "lang_ja",
+    "ref_cos_correct_max",
+    "ref_cos_partial_max",
+    "ref_cos_wrong_max",
+    "ref_margin_correct_wrong",
+    "ref_knn_score",
+    "ref_concept_recall"
+  ],
+  "config": {
+    "dataset": "en",
+    "embed": "onnx-community/embeddinggemma-300m-ONNX",
+    "embedPrefix": null,
+    "embedDtype": "q4",
+    "embedMode": "sentence_embedding",
+    "transformersVersion": "3.8.1",
+    "nli": null,
+    "refs": "data/augment/references-claude-sonnet-5-5.json",
+    "refModel": "claude-sonnet-5-5",
+    "refFeatures": true,
+    "contrast": []
+  },
+  "counts": {
+    "evalRows": 366,
+    "syntheticRows": 0,
+    "syntheticKinds": {}
+  },
+  "timing": {
+    "evalSeconds": 40.804080905,
+    "nliLatency": null,
+    "machine": "darwin x64",
+    "node": "v24.18.0"
+  },
+  "generated": "2026-11-15T12:06:48.641Z"
+}

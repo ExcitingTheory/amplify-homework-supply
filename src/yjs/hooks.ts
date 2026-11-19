@@ -29,7 +29,6 @@ export function useYjsProvider(config: YjsProviderConfig) {
     }
 
     const provider = providerRef.current
-    const wsProvider = (provider as any).wsProvider
 
     // Listen for sync status
     const handleSync = (synced: boolean) => {
@@ -37,7 +36,7 @@ export function useYjsProvider(config: YjsProviderConfig) {
     }
 
     // Listen for connection status
-    const handleStatus = ({ status }: { status: string }) => {
+    const handleStatus = (status: string) => {
       setIsConnected(status === 'connected')
     }
 
@@ -45,19 +44,16 @@ export function useYjsProvider(config: YjsProviderConfig) {
     const handleDocReset = () => {
       forceUpdate((n) => n + 1)
     }
+    provider.on('sync', handleSync)
+    provider.on('status', handleStatus)
     provider.on('doc-reset', handleDocReset)
-
-    if (wsProvider) {
-      wsProvider.on('sync', handleSync)
-      wsProvider.on('status', handleStatus)
-    }
+    setIsSynced(provider.isSynced())
+    setIsConnected(provider.isConnected())
 
     return () => {
+      provider.off('sync', handleSync)
+      provider.off('status', handleStatus)
       provider.off('doc-reset', handleDocReset)
-      if (wsProvider) {
-        wsProvider.off('sync', handleSync)
-        wsProvider.off('status', handleStatus)
-      }
     }
   }, [docName])
 

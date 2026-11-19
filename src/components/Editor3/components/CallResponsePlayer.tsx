@@ -10,7 +10,7 @@ import getCachedUrl from "../../../utils/getCachedUrl";
 import {
   type CallResponseScript,
   type CallResponseResponseCue,
-} from "../../../utils/callResponse/buildCallResponseScript";
+} from "../../../utils/callResponse/script";
 import { scoreSpokenAnswer } from "../../../utils/callResponse/scoreSpokenAnswer";
 import {
   isCueComplete,

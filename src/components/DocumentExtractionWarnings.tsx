@@ -1,6 +1,9 @@
 import { Alert, Box, Typography } from "@mui/material";
 import { useTranslations } from "next-intl";
-import { groupReviewWarnings, readReviewWarnings } from "../utils/reviewWarnings";
+import {
+  groupReviewWarnings,
+  parseReviewWarnings,
+} from "../utils/reviewWarnings";
 
 interface DocumentExtractionWarningsProps {
   metadata?: unknown;
@@ -21,7 +24,19 @@ export default function DocumentExtractionWarnings({
   itemLabel,
 }: DocumentExtractionWarningsProps) {
   const t = useTranslations("editor.files");
-  const warnings = readReviewWarnings(metadata);
+  const parsed = parseReviewWarnings(metadata);
+  if (parsed.error) {
+    console.error(
+      "[DocumentExtractionWarnings] Unable to parse document review metadata",
+      parsed.error,
+    );
+    return (
+      <Alert severity="warning" sx={{ mt: 2 }}>
+        {t("fileManager2.fileDetails.reviewWarningsUnavailable")}
+      </Alert>
+    );
+  }
+  const warnings = parsed.warnings;
   if (warnings.length === 0) return null;
 
   const grouped = groupReviewWarnings(warnings);
@@ -37,13 +52,18 @@ export default function DocumentExtractionWarnings({
       </Typography>
       <Typography variant="body2">{message}</Typography>
       {grouped.document.length > 0 && (
-        <Box component="ul" sx={{ pl: 2, mb: 0, mt: 1 }}>
-          {grouped.document.slice(0, 5).map((warning, index) => (
-            <li key={index}>
-              <Typography variant="caption">{warning}</Typography>
-            </li>
-          ))}
-        </Box>
+        <>
+          <Typography variant="caption">
+            {t("fileManager2.fileDetails.moreReviewWarnings")}
+          </Typography>
+          <Box component="ul" sx={{ pl: 2, mb: 0, mt: 1 }}>
+            {grouped.document.slice(0, 5).map((warning, index) => (
+              <li key={index}>
+                <Typography variant="caption">{warning}</Typography>
+              </li>
+            ))}
+          </Box>
+        </>
       )}
     </Alert>
   );

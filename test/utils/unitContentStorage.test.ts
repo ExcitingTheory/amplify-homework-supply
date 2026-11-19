@@ -13,8 +13,6 @@ vi.mock("aws-amplify/storage", () => ({
 
 import {
   saveDraftContent,
-  saveYjsSnapshot,
-  loadYjsSnapshot,
   publishContent,
   loadContent,
   loadHistoryVersion,
@@ -41,59 +39,6 @@ describe("unitContentStorage", () => {
         data: '{"root":{}}',
         options: { contentType: "application/json" },
       });
-    });
-  });
-
-  describe("saveYjsSnapshot", () => {
-    it("uploads binary data to the correct protected path", async () => {
-      mockUploadData.mockReturnValue({ result: Promise.resolve({}) });
-      const snapshot = new Uint8Array([1, 2, 3, 4]);
-
-      await saveYjsSnapshot(TEST_IDENTITY_ID, TEST_UNIT_ID, snapshot);
-
-      expect(mockUploadData).toHaveBeenCalledWith({
-        path: `protected/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/yjs-snapshot.bin`,
-        data: expect.any(Blob),
-        options: { contentType: "application/octet-stream" },
-      });
-    });
-  });
-
-  describe("loadYjsSnapshot", () => {
-    it("returns Uint8Array when snapshot exists", async () => {
-      const testData = new Uint8Array([10, 20, 30]);
-      const mockBlob = new Blob([testData]);
-      mockList.mockResolvedValue({
-        items: [
-          {
-            path: `protected/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/yjs-snapshot.bin`,
-          },
-        ],
-      });
-      mockDownloadData.mockReturnValue({
-        result: Promise.resolve({
-          body: { blob: () => Promise.resolve(mockBlob) },
-        }),
-      });
-
-      const result = await loadYjsSnapshot(TEST_IDENTITY_ID, TEST_UNIT_ID);
-
-      expect(result).toBeInstanceOf(Uint8Array);
-      expect(result).toEqual(testData);
-      expect(mockList).toHaveBeenCalledWith({
-        path: `protected/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/yjs-snapshot.bin`,
-      });
-      expect(mockDownloadData).toHaveBeenCalledWith({
-        path: `protected/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/yjs-snapshot.bin`,
-      });
-    });
-
-    it("returns null when snapshot does not exist", async () => {
-      mockList.mockResolvedValue({ items: [] });
-
-      const result = await loadYjsSnapshot(TEST_IDENTITY_ID, TEST_UNIT_ID);
-      expect(result).toBeNull();
-      expect(mockDownloadData).not.toHaveBeenCalled();
     });
   });
 

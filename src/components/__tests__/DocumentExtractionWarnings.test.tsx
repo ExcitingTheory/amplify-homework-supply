@@ -4,7 +4,24 @@ import { describe, expect, it, vi } from "vitest";
 import DocumentExtractionWarnings from "../DocumentExtractionWarnings";
 
 vi.mock("next-intl", () => ({
-  useTranslations: () => Object.assign((key: string) => key, { has: () => false }),
+  useTranslations: () => Object.assign(
+    (key: string, values?: Record<string, unknown>) => {
+      const messages: Record<string, string> = {
+        "fileManager2.fileDetails.reviewCount": "{count} {items} need review",
+        "fileManager2.fileDetails.reviewItems": "entries",
+        "fileManager2.fileDetails.humanReviewMessage":
+          "AI extraction needs human review. Review the reasons below; import remains available.",
+        "fileManager2.fileDetails.reviewWarningsUnavailable":
+          "Unable to read extraction review warnings. Check the source before importing.",
+        "fileManager2.fileDetails.moreReviewWarnings":
+          "Showing the first review warnings. Full details are retained in the analysis artifacts.",
+      };
+      return (messages[key] ?? key)
+        .replace("{count}", String(values?.count ?? ""))
+        .replace("{items}", String(values?.items ?? ""));
+    },
+    { has: () => false },
+  ),
 }));
 
 describe("DocumentExtractionWarnings", () => {

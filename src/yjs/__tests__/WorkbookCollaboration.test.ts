@@ -22,7 +22,7 @@ describe('WorkbookCollaborationProvider', () => {
         displayName: 'Test Student',
         color: '#3b82f6',
       },
-      connect: false, // Don't connect to WebSocket in tests
+      connect: false, // Don't connect to MQTT in tests
       persistence: false, // Don't use IndexedDB in tests
     })
   })
@@ -278,7 +278,6 @@ describe('useWorkbookCollaboration hook', () => {
         gradeId: 'test-grade',
         user: { username: 'student', role: 'student' },
         initialData: gradeData,
-        wsUrl: 'ws://localhost:3001',
       })
     )
 

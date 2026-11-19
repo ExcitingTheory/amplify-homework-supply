@@ -25,6 +25,7 @@ import {
   KEY_ESCAPE_COMMAND,
   KEY_TAB_COMMAND,
 } from 'lexical';
+import { PROMPT_AI_COMPLETION_COMMAND } from '../constants/aiCompletion';
 import { $isHeadingNode } from '@lexical/rich-text';
 import { useCallback, useEffect, useState, useRef, useContext } from 'react';
 import * as React from 'react';
@@ -89,10 +90,12 @@ export default function AIContentCompletionPlugin() {
       return true;
     }
   }, [settings?.metadata]);
-  return enabled && !isLoading ? React.createElement(AIContentCompletion) : null;
+  return React.createElement(AIContentCompletion, {
+    enabled: enabled && !isLoading,
+  });
 }
 
-function AIContentCompletion() {
+function AIContentCompletion({ enabled }) {
   const [editor] = useLexicalComposerContext();
   const suggestionNodeKey = useRef(null);
   const currentSuggestion = useRef(null);
@@ -167,6 +170,14 @@ function AIContentCompletion() {
     abortController.current?.abort();
     clearSuggestion();
   }, [clearSuggestion]);
+
+  useEffect(() => {
+    if (enabled) return;
+    clearTimeout(debounceTimer.current);
+    debounceTimer.current = null;
+    abortController.current?.abort();
+    clearSuggestion();
+  }, [enabled, clearSuggestion]);
 
   // Update or create suggestion node
   const updateSuggestion = useCallback((text) => {
@@ -348,6 +359,10 @@ function AIContentCompletion() {
   // Detect when to trigger suggestions
   useEffect(() => {
     return editor.registerUpdateListener(({ editorState, tags }) => {
+      if (!enabled) {
+        return;
+      }
+
       // Ignore updates from our own operations and history
       if (tags && (tags.has('skip-collab') || tags.has('historic') || tags.has('history-push') || tags.has(ACCEPT_TAG))) {
         return;
@@ -405,7 +420,36 @@ function AIContentCompletion() {
         }, DEBOUNCE_DELAY);
       });
     });
-  }, [editor, fetchSuggestion, clearSuggestion]);
+  }, [enabled, editor, fetchSuggestion, clearSuggestion]);
+
+  // Explicit prompts are independent of automatic autocomplete preferences.
+  useEffect(() => editor.registerCommand(
+    PROMPT_AI_COMPLETION_COMMAND,
+    ({ prompt, nodeKey }) => {
+      const instruction = prompt.trim();
+      if (!instruction) return true;
+
+      if (debounceTimer.current) {
+        clearTimeout(debounceTimer.current);
+        debounceTimer.current = null;
+      }
+
+      const block = $getNodeByKey(nodeKey);
+      if (!block?.isAttached()) return false;
+      block.selectEnd();
+      const blockContent = block.getTextContent();
+
+      const completionPrompt = blockContent.trim()
+        ? `Continue this lesson block according to the instruction below.\n\nInstruction: ${instruction}\n\nCurrent block:\n${blockContent}`
+        : `Create the next lesson content according to this instruction:\n\n${instruction}`;
+      fetchSuggestion(completionPrompt, {
+        subject: 'Japanese language learning',
+        level: 'intermediate',
+      });
+      return true;
+    },
+    COMMAND_PRIORITY_LOW,
+  ), [editor, fetchSuggestion]);
   
   // Accept suggestion
   const acceptSuggestion = useCallback(() => {

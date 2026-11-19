@@ -23,6 +23,7 @@ import { CollaborationPlugin } from "@lexical/react/LexicalCollaborationPlugin";
 import { LexicalCollaboration } from "@lexical/react/LexicalCollaborationContext";
 import type { Provider } from "@lexical/yjs";
 import type { YjsDocProvider } from "@/yjs/YjsProvider";
+import type { Doc } from "yjs";
 
 export interface YjsCollaborationPluginProps {
   provider: YjsDocProvider | null;
@@ -30,6 +31,82 @@ export interface YjsCollaborationPluginProps {
   color?: string;
   shouldBootstrap?: boolean;
   cursorsContainerRef?: React.RefObject<HTMLDivElement | null>;
+}
+
+type ProviderEvent = "sync" | "status" | "update" | "reload";
+type ProviderCallback = (...args: any[]) => void;
+
+class LexicalYjsProviderAdapter implements Provider {
+  readonly awareness: Provider["awareness"];
+  private readonly callbacks = new Map<
+    ProviderEvent,
+    Map<ProviderCallback, ProviderCallback>
+  >();
+
+  constructor(private readonly provider: YjsDocProvider) {
+    const awareness = provider.getAwareness();
+    this.awareness = {
+      getLocalState: () =>
+        awareness.getLocalState() as ReturnType<
+          Provider["awareness"]["getLocalState"]
+        >,
+      getStates: () =>
+        awareness.getStates() as ReturnType<
+          Provider["awareness"]["getStates"]
+        >,
+      on: (_type, callback) => awareness.on("update", callback),
+      off: (_type, callback) => awareness.off("update", callback),
+      setLocalState: (state) => awareness.setLocalState(state),
+      setLocalStateField: (field, value) =>
+        awareness.setLocalStateField(field, value),
+    };
+  }
+
+  connect(): void {
+    this.provider.reconnect();
+  }
+
+  disconnect(): void {
+    this.provider.disconnect();
+  }
+
+  on(type: "sync", callback: (isSynced: boolean) => void): void;
+  on(type: "status", callback: (event: { status: string }) => void): void;
+  on(type: "update", callback: (update: unknown) => void): void;
+  on(type: "reload", callback: (doc: Doc) => void): void;
+  on(type: ProviderEvent, callback: ProviderCallback): void {
+    const wrapped =
+      type === "status"
+        ? (status: string) => callback({ status })
+        : callback;
+    this.storeCallback(type, callback, wrapped);
+    this.provider.on(type === "reload" ? "doc-reset" : type, wrapped);
+  }
+
+  off(type: "sync", callback: (isSynced: boolean) => void): void;
+  off(type: "status", callback: (event: { status: string }) => void): void;
+  off(type: "update", callback: (update: unknown) => void): void;
+  off(type: "reload", callback: (doc: Doc) => void): void;
+  off(type: ProviderEvent, callback: ProviderCallback): void {
+    const callbacks = this.callbacks.get(type);
+    const wrapped = callbacks?.get(callback);
+    if (!wrapped) return;
+    callbacks?.delete(callback);
+    this.provider.off(type === "reload" ? "doc-reset" : type, wrapped);
+  }
+
+  private storeCallback(
+    type: ProviderEvent,
+    callback: ProviderCallback,
+    wrapped: ProviderCallback,
+  ): void {
+    let callbacks = this.callbacks.get(type);
+    if (!callbacks) {
+      callbacks = new Map();
+      this.callbacks.set(type, callbacks);
+    }
+    callbacks.set(callback, wrapped);
+  }
 }
 
 /**
@@ -56,27 +133,11 @@ export default function YjsCollaborationPlugin({
         );
       }
       const doc = provider.getDoc();
-      const awareness = provider.getAwareness();
 
       // Add the Yjs document to the map
       yjsDocMap.set(id, doc);
 
-      // Return a Lexical-compatible Provider
-      return {
-        awareness: {
-          getLocalState: () => awareness.getLocalState() as any,
-          getStates: () => awareness.getStates() as any,
-          off: (type: string, cb: any) => awareness.off(type as any, cb),
-          on: (type: string, cb: any) => awareness.on(type as any, cb),
-          setLocalState: (state: any) => awareness.setLocalState(state),
-          setLocalStateField: (field: string, value: any) =>
-            awareness.setLocalStateField(field, value),
-        },
-        connect: () => provider.reconnect(),
-        disconnect: () => provider.disconnect(),
-        off: () => {},
-        on: () => {},
-      } as Provider;
+      return new LexicalYjsProviderAdapter(provider);
     },
     [provider],
   );

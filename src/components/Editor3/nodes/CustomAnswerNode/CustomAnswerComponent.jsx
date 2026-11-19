@@ -582,7 +582,7 @@ export function CustomAnswerView({
                       <SketchPad
                         excalidrawData={inProgress?.excalidrawData ?? {}}
                         className={className}
-                        expect={answer}
+                        expect={expectedAnswer}
                         questionID={questionID}
                         setFeedback={(data) => {
                           setFeedback({

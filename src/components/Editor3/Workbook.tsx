@@ -39,6 +39,7 @@ import AnswerPlugin from "./plugins/AnswerPlugin";
 import CustomAnswerPlugin from "./plugins/CustomAnswerPlugin";
 import UnitCompletedPlugin from "./plugins/UnitCompletedPlugin";
 import CodeHighlightPlugin from "./plugins/CodeHighlightPlugin";
+import BlockCommentGutterPlugin from "./plugins/BlockCommentGutterPlugin";
 
 import {
   EditorNodes,
@@ -67,7 +68,7 @@ function WorkbookContent({
   timerGateOverlay,
 }: WorkbookProps = {}): React.JSX.Element {
   const t = useTranslations("common");
-  const { showUnitComplete, workbook, workbookEnabled } = React.useContext(UnitContext);
+  const { showUnitComplete, workbook, workbookEnabled, session } = React.useContext(UnitContext);
   const { appBarHeight = 48 } = useAppShell();
   const [openTab, setOpenTab] = React.useState<boolean>(false);
   const [tabValue, setTabValue] = React.useState<number>(0);
@@ -78,6 +79,7 @@ function WorkbookContent({
     React.useState<number>(DRAWER_WIDTH);
   const [isScrolled, setIsScrolled] = React.useState<boolean>(false);
   const contentRef = React.useRef<HTMLDivElement>(null);
+  const [commentAnchor, setCommentAnchor] = React.useState<HTMLDivElement | null>(null);
 
   const handleDrawerOpen = (): void => {
     setOpenTab(true);
@@ -238,6 +240,8 @@ function WorkbookContent({
                         margin: "0",
                         padding: "0",
                         paddingLeft: "1.5rem",
+                        // Right gutter for block comment icons
+                        paddingRight: "5rem",
                         height: "100%",
                         overflowY: scrollLocked ? "hidden" : "auto",
                         width: "100%",
@@ -254,22 +258,40 @@ function WorkbookContent({
                         <TutorPresenceBanner />
                       </Box>
                       <TutorCursorOverlay />
-                      <LessonContentEditable
-                        data-lexical-editor={true}
-                        data-lesson-content
-                        aria-label={t("navigation.workbook")}
+                      <div
+                        ref={setCommentAnchor}
                         style={{
-                          width: "100%",
-                          boxSizing: "border-box",
+                          position: "relative",
+                          display: "flex",
+                          flexDirection: "column",
                           flex: "1 1 auto",
                           minHeight: 0,
                         }}
-                      />
+                      >
+                        <LessonContentEditable
+                          data-lexical-editor={true}
+                          data-lesson-content
+                          aria-label={t("navigation.workbook")}
+                          style={{
+                            width: "100%",
+                            boxSizing: "border-box",
+                            flex: "1 1 auto",
+                            minHeight: 0,
+                          }}
+                        />
+                      </div>
                     </div>
                   }
                   placeholder={null}
                   ErrorBoundary={LexicalErrorBoundary}
                 />
+                {commentAnchor && (
+                  <BlockCommentGutterPlugin
+                    anchorElem={commentAnchor}
+                    store={workbookEnabled ? workbook?.provider ?? null : null}
+                    currentUsername={session?.username || ""}
+                  />
+                )}
               </Box>
               {timerGateOverlay}
             </Box>

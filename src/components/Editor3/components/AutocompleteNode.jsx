@@ -23,7 +23,7 @@ export class AutocompleteNode extends DecoratorNode {
 
   static importJSON(serializedNode) {
     const node = $createAutocompleteNode(serializedNode.uuid);
-    return node;
+    return node.updateFromJSON(serializedNode);
   }
 
   exportJSON() {

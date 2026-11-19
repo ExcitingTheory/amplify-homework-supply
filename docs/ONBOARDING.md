@@ -153,8 +153,9 @@ Service workers remain enabled during setup and recording. The media cache
 handles only GET requests to S3 or the configured CDN, never GraphQL or other
 AWS service endpoints. Worker activation removes the legacy `s3-media-v2`
 cache, which could contain responses cached without their request bodies.
-The instructor walkthrough waits for real AI ghost text, accepts it with Tab,
-and verifies the suggestion became editable lesson text. Content completion
+The instructor walkthrough prompts autocomplete from the editor gutter, waits
+for italic, translucent AI ghost text, accepts it with Tab, and verifies the
+suggestion became editable lesson text without saving the prompt. Content completion
 consumes the route's plain UTF-8 text stream, not the legacy AI SDK data protocol.
 It also imports the cell-biology reading from `test/mocks/biology-cell-structure.md`
 and uploads its matching `biology-cell-structure.pdf`. The PDF is attached through
@@ -166,7 +167,7 @@ For readability, this walkthrough uses the editor's `leftWidth` URL setting for 
 780-pixel width, verifies that width, and closes it while authoring. Application
 defaults are unchanged.
 The instructor flow also names the unit, demonstrates bold and italic text,
-populates definition and meaning-association exercises, verifies the publish
+populates definition, meaning-association, and custom short-answer exercises, verifies the publish
 mutation succeeds, and creates an assignment for the seeded
 `Biology 101 - Period 3` section. Assignment creation is verified against the
 backend response rather than only the success notification.
@@ -180,6 +181,8 @@ empty grade list before authoring.
 Run the instructor capture first and invoke the learner capture only if it
 succeeds; an unsuccessful instructor take must not consume a previous handoff.
 The learner also records a spoken response and draws a separate response.
+It completes the matching modes, vocabulary and custom short answers, and quiz,
+then verifies the assignment results screen.
 For unattended capture, Chromium's microphone input uses the committed
 spoken-answer WAV at `test/mocks/biology-spoken-answer.wav`, which the seed also
 uploads so it survives a sandbox teardown. Regenerate it only when the wording

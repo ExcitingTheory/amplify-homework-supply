@@ -97,7 +97,7 @@ export class YouTubeNode extends DecoratorBlockNode {
   static importJSON(serializedNode) {
     const node = $createYouTubeNode(serializedNode.videoID);
     node.setFormat(serializedNode.format);
-    return node;
+    return node.updateFromJSON(serializedNode);
   }
 
   exportJSON() {

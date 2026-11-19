@@ -46,20 +46,22 @@ npx tsx scripts/test-chat-tools-llm-judge.ts --tool=create_section
 
 ### Generate Story Inventory
 
-**File**: `generate-story-inventory.ts`  
+**File**: `.github/skills/storybook-audit/scripts/generate-story-inventory.ts`
+
 **Purpose**: Catalogs all Storybook stories for validation
 
 ```bash
-npx tsx scripts/generate-story-inventory.ts
+npm run storybook:inventory
 ```
 
 ### Validate Component Mocks
 
-**File**: `validate-component-mocks.ts`  
+**File**: `.github/skills/storybook-audit/scripts/validate-component-mocks.ts`
+
 **Purpose**: Validates that mock data matches component prop types
 
 ```bash
-npx tsx scripts/validate-component-mocks.ts
+npm run storybook:validate-components
 ```
 
 ## Translation Scripts
@@ -136,9 +138,9 @@ All scripts can also be run via npm/yarn:
     "test:integration": "vitest run test/integration",
     
     // Storybook
-    "storybook:inventory": "tsx scripts/generate-story-inventory.ts",
+    "storybook:inventory": "tsx .github/skills/storybook-audit/scripts/generate-story-inventory.ts",
     "storybook:validate-mocks": "vitest run test/storybook/validate-mocks.test.ts",
-    "storybook:validate-components": "tsx scripts/validate-component-mocks.ts",
+    "storybook:validate-components": "tsx .github/skills/storybook-audit/scripts/validate-component-mocks.ts",
     "storybook:test": "npm run storybook:inventory && npm run storybook:validate-mocks && npm run storybook:validate-components && npm run typecheck",
     
     // Admin

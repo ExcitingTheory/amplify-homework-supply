@@ -1,0 +1,19 @@
+{
+  "arm": "llm-favor-gpt-6-luna-low",
+  "judge": "claude-sonnet-5-5",
+  "partial": {
+    "n": 69,
+    "namesRealGap": 98.6,
+    "inventsProblem": 1.4
+  },
+  "correct": {
+    "n": 132,
+    "saysNothingMissing": 56.8,
+    "inventsProblem": 43.2,
+    "listsMissing": 43.2
+  },
+  "judgeTokens": {
+    "in": 145736,
+    "out": 30961
+  }
+}

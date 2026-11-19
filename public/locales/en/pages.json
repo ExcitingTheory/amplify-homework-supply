@@ -1,4 +1,15 @@
 {
+  "storybookRewards": {
+    "title": "Connect Storybook rewards",
+    "approveOrigin": "Allow {origin} to sync your onboarding badges with this account?",
+    "explanation": "Storybook's learner and instructor users stay simulated. Only completed onboarding tasks are submitted for documentation badges. No XP is awarded. This window closes after approval.",
+    "tokenWarning": "Only approve a Storybook site you trust. It will receive a short-lived sign-in token with your account's API permissions, kept in memory until you disconnect, reload, or the token expires. Your password and refresh token are never shared.",
+    "approve": "Approve and close",
+    "cancel": "Cancel",
+    "invalid": "Open this page using Connect rewards account in the Storybook Onboarding panel.",
+    "expired": "Your session has expired. Sign in again before connecting.",
+    "failed": "Could not connect your rewards account."
+  },
   "Peer Review": "Peer Review",
   "common": {
     "cancel": "Cancel"

@@ -20,5 +20,4 @@ export const useYMap = () => ({ get: () => null, set: () => {}, toJSON: () => ({
 export const useYArray = () => ({ toArray: () => [], push: () => {} });
 export const useYText = () => ({ toString: () => '' });
 export const useAwareness = () => ({ users: [], localUser: null });
-export const SyncAdapter = class MockSyncAdapter {};
 export const useWorkbookFeedback = () => ({ feedback: null, setFeedback: () => {} });

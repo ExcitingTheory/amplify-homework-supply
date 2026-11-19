@@ -1,0 +1,30 @@
+{
+  "name": "ai-grader-bench",
+  "private": true,
+  "type": "module",
+  "description": "Decision-model grader vs LLM grader benchmark for Homework Supply. Standalone: does not touch the root package.json.",
+  "scripts": {
+    "dataset:build": "tsx scripts/build-dataset.ts",
+    "features": "tsx scripts/extract-features.ts",
+    "train": "python3 scripts/train_gbdt.py",
+    "bench:decision": "tsx scripts/run-decision.ts",
+    "bench:llm": "tsx scripts/run-llm.ts",
+    "bench:llm:dry": "tsx scripts/run-llm.ts --dry-run",
+    "report": "tsx scripts/report.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ai-sdk/openai": "3.0.120",
+    "@huggingface/transformers": "3.8.1",
+    "ai": "6.0.42",
+    "js-tiktoken": "^1.0.21",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "4.1.11"
+  }
+}

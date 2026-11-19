@@ -1839,8 +1839,6 @@ const UnitProvider = ({ children, id }) => {
             : "#3b82f6",
       },
       initialData: state.grade.data,
-      wsUrl: process.env.NEXT_PUBLIC_YJS_WS_URL || "ws://localhost:3001",
-      autoSyncToGrade: false,
       onTutorJoin: (tutor) => {
         console.log(`[UnitContext] Tutor ${tutor.displayName} joined to help!`);
       },

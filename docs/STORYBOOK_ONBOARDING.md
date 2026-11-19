@@ -29,6 +29,39 @@ User clicks button in a story
   → Progress persisted to localStorage
 ```
 
+## Real rewards account
+
+The Onboarding addon includes **Connect rewards account**, independent of the
+mocked learner/instructor identity used by stories. Enter an HTTPS origin at
+`homework.supply` or a subdomain (no custom port or path). That instance must have
+the `/storybook-rewards` page and `claimStorybookBadges` mutation deployed.
+
+A brief popup uses the selected instance's normal login and explicitly asks
+permission to share a short-lived Cognito ID token with the displayed Storybook
+origin. The popup closes after approval; it does not need to stay open. Only
+approve a trusted Storybook site: this token carries the account's normal API
+permissions, although the rewards client only calls the badge-claim mutation.
+Passwords and refresh tokens never leave the app.
+
+The manager keeps the token **in memory only**, separate from Amplify mocks and
+story membership state. It submits existing progress on connection and new task
+completions automatically, deduplicating task IDs and unchanged snapshots. The
+backend decides which documentation badges to award; this flow awards **no XP**.
+Shared extra-credit tasks do not gate persona certification.
+
+Disconnect, reload Storybook, or token expiry clears the rewards connection.
+Disconnecting does not sign out the app or revoke an already-issued Cognito
+token. Reconnect to resend locally persisted progress. Failed requests appear
+in the panel with **Retry sync**; a blocked/closed popup or unsupported instance
+shows a connection error. AppSync calls use the selected instance's endpoint
+and explicit authorization, not cookies or mocked clients. Only standard AWS
+AppSync endpoints are supported.
+
+The popup verifies the requested origin format and requires explicit approval.
+Storybook accepts credentials only from the popup it opened, at the selected
+origin, with the matching random connection ID. No wildcard `postMessage`
+destination is used.
+
 ## Step-by-Step: Add a New Onboarding Task
 
 ### 1. Define the Task in `onboarding-tasks.ts`

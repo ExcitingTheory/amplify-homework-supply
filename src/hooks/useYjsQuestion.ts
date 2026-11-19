@@ -20,16 +20,12 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useYjsProvider } from "../yjs/hooks";
 import { getAmplifyClient } from "../utils/amplifyClient";
-import {
-  saveModelYjsSnapshot,
-  loadModelYjsSnapshot,
-} from "../utils/unitContentStorage";
 import type { YjsDocProvider } from "../yjs/YjsProvider";
 import * as Y from "yjs";
 
 export interface UseYjsQuestionConfig {
   questionId?: string | null;
-  enableWebSocket?: boolean;
+  connect?: boolean;
   enablePersistence?: boolean;
   saveDebounceMs?: number;
   /** Optional optimistic version bump — call before save to block subscription echo */
@@ -56,7 +52,7 @@ export interface UseYjsQuestionReturn {
  * Hook for managing real-time collaborative question editing with Yjs
  *
  * Features:
- * - Real-time sync via WebSocket (<100ms latency)
+ * - Real-time sync via MQTT
  * - Offline persistence via IndexedDB
  * - Debounced saves to Amplify GraphQL (default 3s)
  * - Automatic conflict resolution via CRDT
@@ -67,7 +63,7 @@ export function useYjsQuestion(
 ): UseYjsQuestionReturn {
   const {
     questionId,
-    enableWebSocket = true,
+    connect: shouldConnect = true,
     enablePersistence = true,
     saveDebounceMs = 3000,
     bumpVersion,
@@ -83,7 +79,8 @@ export function useYjsQuestion(
   // Initialize Yjs provider only if we have a questionId
   const { provider, isSynced, isConnected } = useYjsProvider({
     docName: questionId ? `question-${questionId}` : "question-null",
-    connect: enableWebSocket && !!questionId,
+    collabDocKey: questionId ? `question:${questionId}` : undefined,
+    connect: shouldConnect && !!questionId,
     persistence: enablePersistence && !!questionId,
   });
 
@@ -110,59 +107,6 @@ export function useYjsQuestion(
 
         setQuestion(data);
 
-        // Apply Yjs snapshot from S3 (fall back to DynamoDB field for migration)
-        if (provider) {
-          const identityId = (data as any).identityId || (data as any).owner;
-          let applied = false;
-
-          if (identityId) {
-            const s3Snapshot = await loadModelYjsSnapshot(
-              identityId,
-              "questions",
-              questionId as string,
-            );
-            if (s3Snapshot) {
-              applied = provider.applyUpdate(s3Snapshot);
-              if (applied) {
-                console.log(
-                  `[useYjsQuestion] Applied Yjs snapshot from S3 for question ${questionId}`,
-                );
-              }
-            }
-          }
-
-          // Fall back to DynamoDB field (legacy data)
-          if (!applied && (data as any).yjsSnapshot) {
-            const updateBytes = Buffer.from(
-              (data as any).yjsSnapshot,
-              "base64",
-            );
-            if (provider.applyUpdate(updateBytes)) {
-              console.log(
-                `[useYjsQuestion] Applied legacy DynamoDB snapshot for question ${questionId}`,
-              );
-            } else {
-              console.warn(
-                `[useYjsQuestion] Snapshot for question ${questionId} was corrupt — skipped`,
-              );
-            }
-          }
-        }
-
-        // Initialize metadata if empty (first time or no snapshot)
-        const docMetadata = provider?.getDoc().getMap("metadata");
-        if (docMetadata && docMetadata.size === 0) {
-          docMetadata.set("id", data.id);
-          docMetadata.set("prompt", data.prompt || "");
-          docMetadata.set("hint", data.hint || "");
-          docMetadata.set("answer", data.answer || "");
-          docMetadata.set("audio", data.audio || []);
-          docMetadata.set("updatedAt", new Date().toISOString());
-          console.log(
-            `[useYjsQuestion] Initialized metadata for question ${questionId}`,
-          );
-        }
-
         setError(null);
       } catch (err) {
         console.error(
@@ -176,7 +120,23 @@ export function useYjsQuestion(
     }
 
     loadQuestion();
-  }, [questionId, provider, client.models.Question]);
+  }, [questionId, client.models.Question]);
+
+  useEffect(() => {
+    if (!provider || !question || (shouldConnect && !isSynced)) return;
+    const docMetadata = provider.getDoc().getMap("metadata");
+    if (docMetadata.size > 0) return;
+
+    docMetadata.set("id", question.id);
+    docMetadata.set("prompt", question.prompt || "");
+    docMetadata.set("hint", question.hint || "");
+    docMetadata.set("answer", question.answer || "");
+    docMetadata.set("audio", question.audio || []);
+    docMetadata.set("updatedAt", new Date().toISOString());
+    console.log(
+      `[useYjsQuestion] Initialized metadata for question ${questionId}`,
+    );
+  }, [provider, question, shouldConnect, isSynced, questionId]);
 
   // Save to Amplify when Yjs doc updates
   const saveToGraphQL = useCallback(async () => {
@@ -192,18 +152,6 @@ export function useYjsQuestion(
       if (metadata.has("hint")) updates.hint = metadata.get("hint");
       if (metadata.has("answer")) updates.answer = metadata.get("answer");
       if (metadata.has("audio")) updates.audio = metadata.get("audio");
-
-      // Save Yjs snapshot to S3 (not DynamoDB)
-      const yjsState = Y.encodeStateAsUpdate(provider!.getDoc());
-      const identityId = question?.identityId || question?.owner;
-      if (identityId) {
-        await saveModelYjsSnapshot(
-          identityId,
-          "questions",
-          questionId,
-          yjsState,
-        );
-      }
 
       // Optimistic version bump to block subscription echo
       const currentVersion = question?._version;
@@ -241,7 +189,6 @@ export function useYjsQuestion(
   }, [
     questionId,
     metadata,
-    provider,
     client.models.Question,
     question,
     bumpVersion,

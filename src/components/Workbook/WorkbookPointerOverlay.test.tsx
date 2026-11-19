@@ -14,7 +14,6 @@ function provider(username: string) {
     user: { username, role: "student", displayName: username },
     connect: false,
     persistence: false,
-    autoSyncToGrade: false,
   });
 }
 

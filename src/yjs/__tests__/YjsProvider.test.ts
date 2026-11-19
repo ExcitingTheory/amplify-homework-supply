@@ -15,7 +15,7 @@ describe('YjsDocProvider', () => {
   beforeEach(() => {
     provider = new YjsDocProvider({
       docName: 'test-doc',
-      connect: false, // Don't connect to WebSocket in tests
+      connect: false, // Don't connect to MQTT in tests
       persistence: false, // Don't use IndexedDB in tests
     })
   })

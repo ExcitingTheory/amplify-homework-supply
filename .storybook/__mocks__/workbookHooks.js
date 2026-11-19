@@ -16,7 +16,7 @@ const workbookDataStore = {};
  * Matches the API from yjs/workbookHooks.ts useWorkbookCollaboration
  */
 export function useWorkbookCollaboration(options = {}) {
-  const { gradeId, user, initialData, onTutorJoin, onTutorLeave, onSyncToGrade, autoSyncToGrade = true, syncInterval = 3000 } = options || {};
+  const { gradeId, user, initialData, onTutorJoin, onTutorLeave } = options || {};
   const [workbookData, setWorkbookData] = useState({});
   const [isSynced, setIsSynced] = useState(false);
   const [isConnected, setIsConnected] = useState(false);

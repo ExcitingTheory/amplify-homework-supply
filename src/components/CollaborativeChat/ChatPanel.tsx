@@ -30,8 +30,6 @@ export interface ChatPanelProps {
   scopeContext: ChatScopeContext
   /** Section members for @mention autocomplete */
   members?: MemberInfo[]
-  /** WebSocket URL override */
-  wsUrl?: string
   /** Height of the panel */
   height?: number | string
   /**
@@ -46,7 +44,6 @@ export default function ChatPanel({
   user,
   scopeContext,
   members = [],
-  wsUrl,
   height = 500,
   richInput = false,
 }: ChatPanelProps) {
@@ -64,7 +61,6 @@ export default function ChatPanel({
     roomType: 'section',
     roomId: sectionId,
     user,
-    wsUrl,
   })
 
   // Topics

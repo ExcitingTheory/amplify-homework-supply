@@ -22,7 +22,6 @@ import {
 export interface UsePracticeCollaborationOptions {
   sessionId: string
   user: PracticeUser
-  wsUrl?: string
   connect?: boolean
   persistence?: boolean
   onParticipantJoin?: (user: PracticeUser) => void
@@ -96,7 +95,6 @@ export function usePracticeCollaboration(
     const provider = new PracticeCollaborationProvider({
       sessionId,
       user: latest.user,
-      wsUrl: latest.wsUrl,
       connect: latest.connect ?? true,
       persistence: latest.persistence ?? true,
       onParticipantJoin: latest.onParticipantJoin,
@@ -134,12 +132,10 @@ export function usePracticeCollaboration(
     })
 
     // Connection status
-    const wsProvider = (provider as any).wsProvider
-    if (wsProvider) {
-      wsProvider.on('status', ({ status }: { status: string }) => {
-        setIsConnected(status === 'connected')
-      })
+    const handleStatus = (status: string) => {
+      setIsConnected(status === 'connected')
     }
+    provider.on('status', handleStatus)
 
     // Initial state
     setGroupStats(provider.getGroupStats())
@@ -147,6 +143,7 @@ export function usePracticeCollaboration(
     setParticipants(provider.getActiveParticipants())
 
     return () => {
+      provider.off('status', handleStatus)
       answersMap.unobserve(handleAnswersChange)
       groupStatsMap.unobserve(handleGroupStatsChange)
       messagesArray.unobserve(handleMessagesChange)

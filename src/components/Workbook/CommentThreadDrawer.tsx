@@ -25,6 +25,7 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline'
 import ReplyIcon from '@mui/icons-material/Reply'
 import SendIcon from '@mui/icons-material/Send'
 import type { CommentThread, CommentReply } from '../../yjs/WorkbookCollaborationProvider'
+import { commentThreadKey } from '../../yjs/blockComments'
 import { ProfileAvatarLink } from '../ProfileAvatarLink'
 
 // ============================================================================
@@ -269,7 +270,7 @@ export function CommentThreadDrawer({
             <ThreadItem
               key={thread.id}
               thread={thread}
-              threadKey={`${blockId}:${thread.id}`}
+              threadKey={commentThreadKey(blockId, thread.id)}
               onReply={onReply}
               onResolve={onResolve}
             />

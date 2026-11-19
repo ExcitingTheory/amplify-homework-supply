@@ -1,0 +1,112 @@
+diff --git a/src/components/Editor3/nodes/CustomAnswerNode/CustomAnswerComponent.jsx b/src/components/Editor3/nodes/CustomAnswerNode/CustomAnswerComponent.jsx
+index 2fa2251..7f69fd7 100644
+--- a/src/components/Editor3/nodes/CustomAnswerNode/CustomAnswerComponent.jsx
++++ b/src/components/Editor3/nodes/CustomAnswerNode/CustomAnswerComponent.jsx
+@@ -30,6 +30,23 @@ import DictionaryContext from "../../../../context/dictionaryContext";
+ import { WorkbookBlockEnhancements } from "../../components/WorkbookBlockEnhancements";
+ import { useVerifyContext } from "../../../../hooks/useVerifyContext";
+ import { getCustomAnswerDirectionPair } from "./direction";
++import { transcribeSubmission } from "../../../../utils/transcribeSubmission";
++
++/**
++ * verifyShortAnswer returns `{ correct, score, feedback }` as text (sometimes in
++ * a code fence); this component reads `{ answer, reason }`. Used by the text and
++ * audio paths so both show results.
++ */
++function parseShortAnswerResult(rawText) {
++  const raw = JSON.parse(
++    String(rawText ?? "").match(/\{[\s\S]*\}/)?.[0] ?? "{}",
++  );
++  return {
++    ...raw,
++    answer: raw.answer ?? raw.correct,
++    reason: raw.reason ?? raw.feedback,
++  };
++}
+ 
+ function LinearProgressWithLabel({ value }) {
+   return (
+@@ -178,6 +195,12 @@ export function CustomAnswerView({
+           answers[firstQuestionId] || inProgress?.userResponse;
+         const feedbackText =
+           feedback[firstQuestionId]?.reason || "All questions completed";
++        // Score the block from the graded answers (fraction correct, 0-1)
++        // instead of saving 1.0 for every completed attempt.
++        const correctCount = questionIDs.filter(
++          (qid) => feedback[qid]?.answer === true,
++        ).length;
++        const accuracy = correctCount / questionIDs.length;
+ 
+         // Update this exercise's data while preserving all other exercise data
+         const updatedData = {
+@@ -187,7 +210,9 @@ export function CustomAnswerView({
+             complete: true,
+             userResponse: userResponse,
+             feedback: feedbackText,
+-            accuracy: 1.0,
++            accuracy,
++            correctCount,
++            totalQuestions: questionIDs.length,
+           },
+         };
+         saveGrade(updatedData);
+@@ -456,15 +481,7 @@ export function CustomAnswerView({
+ 
+                           console.log("response", response);
+ 
+-                          // verifyShortAnswer returns { correct, score, feedback } (sometimes in a code fence);
+-                          // this component reads { answer, reason }.
+-                          const rawText = String(response?.data ?? "");
+-                          const raw = JSON.parse(rawText.match(/\{[\s\S]*\}/)?.[0] ?? "{}");
+-                          const data = {
+-                            ...raw,
+-                            answer: raw.answer ?? raw.correct,
+-                            reason: raw.reason ?? raw.feedback,
+-                          };
++                          const data = parseShortAnswerResult(response?.data);
+ 
+                           setFeedback({
+                             ...feedback,
+@@ -534,15 +551,28 @@ export function CustomAnswerView({
+                               };
+                               saveGrade(updatedGradeData);
+ 
+-                              // Verify the recorded audio
++                              // Verify the recorded audio. The grader reads text, so the
++                              // recording is transcribed first; sending the file path
++                              // graded the path instead of what the student said.
+                               try {
+                                 const client = getAmplifyClient();
+-                                const audioUrl =
++                                const audioPath =
+                                   audioFile?.path || uploadResult?.path;
+-                                if (audioUrl) {
++                                if (audioPath) {
++                                  const transcript =
++                                    await transcribeSubmission(audioPath);
++                                  // Keep the transcript with the grade so the
++                                  // instructor can see what was actually heard.
++                                  saveGrade({
++                                    ...updatedGradeData,
++                                    [audioNodeKey]: {
++                                      ...updatedGradeData[audioNodeKey],
++                                      transcript,
++                                    },
++                                  });
+                                   const { data, errors } =
+                                     await client.queries.verifyShortAnswer({
+-                                      answer: audioUrl,
++                                      answer: transcript,
+                                       prompt: questionPrompt,
+                                       expected: expectedAnswer,
+                                       // eslint-disable-next-line i18next/no-literal-string -- model identifier
+@@ -551,7 +581,8 @@ export function CustomAnswerView({
+                                       contentContext,
+                                     });
+                                   if (!errors && data) {
+-                                    const feedbackData = JSON.parse(data);
++                                    const feedbackData =
++                                      parseShortAnswerResult(data);
+                                     setFeedback((prev) => ({
+                                       ...prev,
+                                       [questionID]: feedbackData,

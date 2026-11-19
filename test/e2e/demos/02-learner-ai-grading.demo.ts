@@ -1,8 +1,8 @@
 /**
  * Demo video 2: Learner completes an AI-graded exercise.
  *
- * Storyline: open the newly authored instructor workbook -> answer
- * each question in free text -> AI grades with a score and feedback.
+ * Storyline: open the newly authored instructor workbook -> answer the
+ * AI exercise -> complete the vocabulary, custom answer, and quiz blocks.
  *
  * Requires a successful instructor recording and its instructor-lesson.json
  * handoff, Biology 101 enrollment, and a working grading backend.
@@ -253,7 +253,78 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
       }
 
 
-      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "smooth" }));
+      await demo.chapter(
+        "Match words and meanings",
+        "Complete each practice mode for the lesson vocabulary",
+      );
+      const meaning = page.locator('[data-block-type="meaning-association"]').first();
+      await meaning.scrollIntoViewIfNeeded();
+      const progress = meaning.getByRole("progressbar", { name: /^Progress:/ });
+      for (const mode of ["Learn", "Easy", "Hard"] as const) {
+        const tab = meaning.getByRole("tab", { name: new RegExp(`^${mode}`) });
+        if (await tab.getAttribute("aria-selected") !== "true") await tab.click();
+        await expect(tab).toHaveAttribute("aria-selected", "true");
+        for (let index = 0; index < 2; index++) {
+          const target = meaning.locator(
+            mode === "Learn"
+              ? '[data-testid="drop-target-learn"][data-is-matched="false"]:visible'
+              : '[data-testid="drop-target"]:visible',
+          ).first();
+          await expect(target).toBeVisible();
+          const wordId = await target.getAttribute("data-word-id");
+          if (!wordId) throw new Error(`Missing target word ID in ${mode} mode`);
+          const card = meaning.locator(
+            `[data-testid="drag-box"][data-word-id=${JSON.stringify(wordId)}]:visible`,
+          );
+          await expect(card).toBeVisible();
+          const previousProgress = Number(await progress.getAttribute("aria-valuenow"));
+          await card.dragTo(target);
+          await expect.poll(async () =>
+            Number(await progress.getAttribute("aria-valuenow")),
+          ).toBeGreaterThan(previousProgress);
+          await demo.beat(1000);
+        }
+      }
+      await expect(progress).toHaveAttribute("aria-valuenow", "100");
+
+      await demo.chapter(
+        "Answer vocabulary questions",
+        "Use the definitions to identify the cell structures",
+      );
+      const vocabularyAnswer = page.locator('[data-block-type="answer"]').first();
+      const vocabularyInputs = vocabularyAnswer.getByTestId("answer-input");
+      await expect(vocabularyInputs).toHaveCount(Object.keys(lesson.answerWordById).length);
+      for (let index = 0; index < await vocabularyInputs.count(); index++) {
+        const input = vocabularyInputs.nth(index);
+        const wordId = await input.getAttribute("data-word-id");
+        const answer = wordId && lesson.answerWordById[wordId];
+        if (!answer) throw new Error(`No recorded vocabulary answer for ${wordId}`);
+        const panel = input.locator("xpath=ancestor::li[1]");
+        await input.scrollIntoViewIfNeeded();
+        await demo.type(input, answer);
+        await panel.getByRole("button", { name: /^Submit/i }).click();
+        await expect(input).toHaveAttribute("contenteditable", "false", { timeout: 90_000 });
+        await demo.beat(1500);
+      }
+
+      await demo.chapter(
+        "Answer a custom question",
+        "Explain another idea from the reading",
+      );
+      const customInput = page.getByTestId("custom-answer-input").first();
+      const customPanel = customInput.locator("xpath=ancestor::li[1]");
+      await expect(customPanel).toContainText(lesson.customQuestionPrompt);
+      await customInput.scrollIntoViewIfNeeded();
+      await demo.type(customInput, lesson.customQuestionAnswer);
+      await customPanel.getByRole("button", { name: /^Submit/i }).click();
+      await expect(customInput).toHaveAttribute("contenteditable", "false", { timeout: 90_000 });
+      await demo.beat(2000);
+
+      await demo.chapter("Complete the quiz", "Choose the cell membrane's structure");
+      const quiz = page.locator('[data-tour="quiz-block"]').first();
+      await quiz.scrollIntoViewIfNeeded();
+      await quiz.getByRole("checkbox", { name: "Phospholipid bilayer" }).check();
+      await expect(page.locator('[data-tour="results"]')).toBeVisible({ timeout: 90_000 });
       await demo.beat(3500);
     },
   );

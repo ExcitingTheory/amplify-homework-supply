@@ -12,6 +12,7 @@ import { type Schema } from "../../data/resource";
 import { Amplify } from "aws-amplify";
 import { generateClient } from "aws-amplify/data";
 import { GroupManager } from "./groupManager";
+import { InvokeCommand, LambdaClient } from "@aws-sdk/client-lambda";
 import {
   createNotification,
   createNotificationsForRecipients,
@@ -543,6 +544,31 @@ function getClient() {
   return client;
 }
 
+let lambdaClient: LambdaClient | undefined;
+
+/**
+ * Synchronously runs collabRevoker so removed members lose live collaboration
+ * access before this mutation returns (plan §4.5).
+ */
+async function revokeCollabAccessForSubs(subs: string[]): Promise<void> {
+  const functionName = process.env.COLLAB_REVOKER_FUNCTION_NAME;
+  if (!functionName) {
+    throw new Error("Missing required environment variable: COLLAB_REVOKER_FUNCTION_NAME");
+  }
+  lambdaClient ??= new LambdaClient({ region: process.env.AWS_REGION });
+  const response = await lambdaClient.send(
+    new InvokeCommand({
+      FunctionName: functionName,
+      InvocationType: "RequestResponse",
+      Payload: new TextEncoder().encode(JSON.stringify({ action: "revoke", subs })),
+    }),
+  );
+  if (response.FunctionError) {
+    const detail = response.Payload ? new TextDecoder().decode(response.Payload) : "";
+    throw new Error(`Collaboration revocation failed: ${response.FunctionError} ${detail}`);
+  }
+}
+
 export const handler: Handler = async (event: any, context: any) => {
   // Extract operation name from AppSync event
   const operationName = event.info?.fieldName || event.fieldName;
@@ -576,6 +602,8 @@ export const handler: Handler = async (event: any, context: any) => {
     const groupManager = new GroupManager(
       userPoolId,
       process.env.AWS_REGION || "us-east-1",
+      process.env.COLLAB_GROUP_MEMBERSHIP_TABLE_NAME || "",
+      revokeCollabAccessForSubs,
     );
 
     switch (operationName) {

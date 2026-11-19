@@ -1,24 +1,20 @@
 #!/usr/bin/env node
 /**
- * Runs the production (standalone) build locally over HTTPS, with the Yjs
- * collaboration WebSocket server over WSS.
+ * Runs the production (standalone) build locally over HTTPS.
  *
  *   https://localhost:3000  ->  TLS proxy  ->  .next/standalone/server.js (plain HTTP, 127.0.0.1:3010)
- *   wss://localhost:3001    ->  scripts/yjs-dev-server.ts (terminates TLS itself)
  *
  * `next start --experimental-https` does not work with `output: "standalone"`, so
  * the standalone server stays on plain HTTP and this script terminates TLS in front
- * of it. The proxy forwards WebSocket upgrades as well.
+ * of it. MQTT collaboration connects directly to the configured MQTT endpoint.
  *
  * Usage:
- *   node scripts/serve-standalone-https.mjs [--build] [--no-yjs] [--port 3000]
- *                                           [--app-port 3010] [--yjs-port 3001]
+ *   node scripts/serve-standalone-https.mjs [--build] [--port 3000]
+ *                                           [--app-port 3010]
  *
- *   --build   run `next build` (+ serwist) first, with NEXT_PUBLIC_YJS_WS_URL pointed
- *             at the local Yjs server. Needed because NEXT_PUBLIC_* values are inlined
- *             at build time. Deliberately skips scripts/prune-standalone.mjs, which
- *             deletes build tooling from the root node_modules.
- *   --no-yjs  do not start the local Yjs server
+ *   --build   run `next build` (+ serwist) first. Deliberately skips
+ *             scripts/prune-standalone.mjs, which deletes build tooling from the
+ *             root node_modules.
  *   --no-quick-login  do not enable the seeded-user quick login card
  *
  * Quick login (/api/dev/quick-login) is enabled by default via
@@ -30,7 +26,6 @@ import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
-import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -42,20 +37,15 @@ process.chdir(root);
 const { values: args } = parseArgs({
   options: {
     build: { type: "boolean", default: false },
-    "no-yjs": { type: "boolean", default: false },
     "no-quick-login": { type: "boolean", default: false },
     port: { type: "string", default: "3000" },
     "app-port": { type: "string", default: "3010" },
-    "yjs-port": { type: "string", default: "3001" },
   },
 });
 
 const httpsPort = Number(args.port);
 const appPort = Number(args["app-port"]);
-const yjsPort = Number(args["yjs-port"]);
-const useYjs = !args["no-yjs"];
 const useQuickLogin = !args["no-quick-login"];
-const yjsUrl = `wss://localhost:${yjsPort}`;
 
 dotenv.config({ path: ".env.local", quiet: true });
 
@@ -81,9 +71,8 @@ const bin = (name) => path.join(root, "node_modules", ".bin", name);
 
 if (args.build) {
   const env = { ...process.env };
-  if (useYjs) env.NEXT_PUBLIC_YJS_WS_URL = yjsUrl;
   if (useQuickLogin) env.NEXT_PUBLIC_DEMO_QUICK_LOGIN = "true";
-  console.log(`[serve] Building (NEXT_PUBLIC_YJS_WS_URL=${env.NEXT_PUBLIC_YJS_WS_URL ?? "<default>"})...`);
+  console.log("[serve] Building standalone app...");
   const steps = [[bin("next"), ["build"]]];
   if (existsSync(bin("serwist"))) {
     steps.push([bin("serwist"), ["build", "serwist.config.mjs"]]);
@@ -157,7 +146,7 @@ const internalOrigin = new RegExp(
 );
 const publicOrigin = `https://localhost:${httpsPort}`;
 
-// TLS-terminating reverse proxy: HTTPS requests and WebSocket upgrades -> plain HTTP app.
+// TLS-terminating reverse proxy for HTTPS requests to the standalone app.
 const proxy = https.createServer(tls, (req, res) => {
   const upstream = http.request(
     {
@@ -187,26 +176,6 @@ const proxy = https.createServer(tls, (req, res) => {
   req.pipe(upstream);
 });
 
-proxy.on("upgrade", (req, clientSocket, head) => {
-  const upstream = net.connect(appPort, "localhost", () => {
-    const headers = Object.entries({ ...req.headers, host: `localhost:${appPort}` })
-      .map(([name, value]) => `${name}: ${value}`)
-      .join("\r\n");
-    upstream.write(
-      `${req.method} ${req.url} HTTP/${req.httpVersion}\r\n${headers}\r\n\r\n`,
-    );
-    if (head?.length) upstream.write(head);
-    upstream.pipe(clientSocket);
-    clientSocket.pipe(upstream);
-  });
-  const destroyBoth = () => {
-    upstream.destroy();
-    clientSocket.destroy();
-  };
-  upstream.on("error", destroyBoth);
-  clientSocket.on("error", destroyBoth);
-});
-
 if (useQuickLogin && !process.env.TEST_USER_PASSWORD_SEED) {
   console.warn(
     "[serve] TEST_USER_PASSWORD_SEED is not set (.env.local); quick login will return an error.",
@@ -220,21 +189,9 @@ run("next", process.execPath, [serverEntry], {
   NODE_ENV: "production",
 });
 
-if (useYjs) {
-  run("yjs", bin("tsx"), ["scripts/yjs-dev-server.ts"], {
-    YJS_PORT: String(yjsPort),
-  });
-}
-
 proxy.listen(httpsPort, () => {
   console.log(`[serve] https://localhost:${httpsPort}  (app on http://localhost:${appPort})`);
-  if (useYjs) console.log(`[serve] ${yjsUrl}  (Yjs collaboration)`);
   console.log(`[serve] Using certs from ${certDir}/`);
-  if (useYjs) {
-    console.log(
-      `[serve] If collaboration doesn't connect, open https://localhost:${yjsPort} once and accept the certificate.`,
-    );
-  }
 });
 
 process.on("SIGINT", () => shutdown(0));

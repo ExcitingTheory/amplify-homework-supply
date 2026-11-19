@@ -3,7 +3,6 @@ import {
   appendQuestionCues,
   attachAudioFiles,
   collectAudioRequests,
-  questionCardKey,
 } from "../../src/utils/callResponse/authoring";
 import {
   generateCueAudio,
@@ -12,11 +11,12 @@ import {
 import {
   isCallResponseScript,
   isCallResponseSlide,
+  migrateCallResponseScript,
   type CallResponseScript,
-} from "../../src/utils/callResponse/buildCallResponseScript";
+} from "../../src/utils/callResponse/script";
 
 const baseScript: CallResponseScript = {
-  cardKey: "custom-1",
+  id: "custom-1",
   title: "Planets",
   voices: { narrator: "alloy", answer: "nova" },
   cues: [],
@@ -27,10 +27,9 @@ describe("appendQuestionCues", () => {
     const script = appendQuestionCues(baseScript, [
       {
         id: "q1",
-        prompt: "What is the planet of The Magus?",
+        prompt: "Which planet is closest to the Sun?",
         answer: "Mercury",
         metadata: JSON.stringify({
-          card: "trump-i-the-magus",
           field: "planet",
           accept: ["Hermes"],
         }),
@@ -58,11 +57,11 @@ describe("appendQuestionCues", () => {
     expect(appendQuestionCues(once, [question]).cues).toHaveLength(3);
   });
 
-  it("reads the card key from question metadata and tolerates bad metadata", () => {
-    expect(
-      questionCardKey({ id: "q", metadata: JSON.stringify({ card: "a" }) }),
-    ).toBe("a");
-    expect(questionCardKey({ id: "q", metadata: "{not json" })).toBeNull();
+  it("ignores malformed question metadata", () => {
+    const script = appendQuestionCues(baseScript, [
+      { id: "q1", prompt: "Q?", answer: "A", metadata: "{not json" },
+    ]);
+    expect(script.cues[1]).toMatchObject({ field: "question", accept: [] });
   });
 });
 
@@ -149,7 +148,7 @@ describe("audio generation planning", () => {
 
 describe("slide validation", () => {
   it("accepts text and lexical slides and rejects malformed ones", () => {
-    expect(isCallResponseSlide({ type: "text", text: "The Magus" })).toBe(true);
+    expect(isCallResponseSlide({ type: "text", text: "Planets" })).toBe(true);
     expect(isCallResponseSlide({ type: "text", text: "  " })).toBe(false);
     expect(
       isCallResponseSlide({
@@ -169,5 +168,34 @@ describe("slide validation", () => {
         cues: [{ id: "p", kind: "prompt", text: "Hi", slide: { type: "nope" } }],
       }),
     ).toBe(false);
+  });
+});
+
+describe("script validation", () => {
+  const script = appendQuestionCues(baseScript, [
+    { id: "q1", prompt: "Planet?", answer: "Mercury" },
+  ]);
+
+  it("rejects duplicate cue ids and impossible response timing", () => {
+    expect(isCallResponseScript(script)).toBe(true);
+    expect(
+      isCallResponseScript({ ...script, cues: [script.cues[0], script.cues[0]] }),
+    ).toBe(false);
+    expect(
+      isCallResponseScript({
+        ...script,
+        cues: script.cues.map((cue) =>
+          cue.kind === "response" ? { ...cue, maxMs: cue.minMs - 1 } : cue,
+        ),
+      }),
+    ).toBe(false);
+  });
+
+  it("upgrades scripts saved with the legacy cardKey identifier", () => {
+    const { id, ...rest } = script;
+    const migrated = migrateCallResponseScript({ ...rest, cardKey: id });
+    expect(migrated).toEqual(script);
+    expect(isCallResponseScript(migrated)).toBe(true);
+    expect(migrateCallResponseScript(script)).toBe(script);
   });
 });

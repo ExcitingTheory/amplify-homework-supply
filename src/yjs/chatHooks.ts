@@ -26,7 +26,6 @@ export interface UseChatRoomOptions {
   roomType: ChatRoomType;
   roomId: string;
   user: ChatUser;
-  wsUrl?: string;
   connect?: boolean;
   persistence?: boolean;
 }
@@ -102,7 +101,6 @@ export function useChatRoom(
       roomType,
       roomId,
       user: latest.user,
-      wsUrl: latest.wsUrl,
       connect: latest.connect ?? true,
       persistence: latest.persistence ?? true,
     });
@@ -110,17 +108,16 @@ export function useChatRoom(
     providerRef.current = provider;
 
     // Track connection & sync status
-    const wsProvider = (provider as any).wsProvider;
-    if (wsProvider) {
-      wsProvider.on("status", ({ status }: { status: string }) => {
-        setIsConnected(status === "connected");
-      });
-      wsProvider.on("sync", (synced: boolean) => {
-        setIsSynced(synced);
-      });
-    }
+    const handleStatus = (status: string) => {
+      setIsConnected(status === "connected");
+    };
+    const handleSync = (synced: boolean) => setIsSynced(synced);
+    provider.on("status", handleStatus);
+    provider.on("sync", handleSync);
 
     return () => {
+      provider.off("status", handleStatus);
+      provider.off("sync", handleSync);
       provider.destroy();
       providerRef.current = null;
       setIsConnected(false);

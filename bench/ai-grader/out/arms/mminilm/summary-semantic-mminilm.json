@@ -1,0 +1,135 @@
+{
+ "arm": "mminilm",
+ "predictionArm": "semantic-mminilm",
+ "features": 27,
+ "trainRowsReal": 366,
+ "syntheticRows": 0,
+ "syntheticWeight": null,
+ "oofAccuracy": 0.6666666666666666,
+ "oofPassAccuracy": 0.8032786885245902,
+ "reviewThresholds": {
+  "0": 0.95,
+  "1": 0.95,
+  "2": 0.95,
+  "3": 0.95,
+  "4": 0.95
+ },
+ "featureImportance": [
+  {
+   "feature": "cos_sr",
+   "gain_share": 0.10311497085321833
+  },
+  {
+   "feature": "len_ratio",
+   "gain_share": 0.09520442386721216
+  },
+  {
+   "feature": "len_tokens",
+   "gain_share": 0.08220950960191445
+  },
+  {
+   "feature": "ref_recall",
+   "gain_share": 0.0812447664082812
+  },
+  {
+   "feature": "jaro_winkler",
+   "gain_share": 0.07193098924877514
+  },
+  {
+   "feature": "clause_cov_mean",
+   "gain_share": 0.07154381996317194
+  },
+  {
+   "feature": "tok_jaccard_demoted",
+   "gain_share": 0.06571555141307144
+  },
+  {
+   "feature": "clause_best",
+   "gain_share": 0.06484326480242682
+  },
+  {
+   "feature": "lev_sim",
+   "gain_share": 0.0599932045092864
+  },
+  {
+   "feature": "clause_cov_min",
+   "gain_share": 0.05936734873889118
+  },
+  {
+   "feature": "cos_sr_minus_sq",
+   "gain_share": 0.05154775596830866
+  },
+  {
+   "feature": "cos_sq",
+   "gain_share": 0.049338408739110946
+  },
+  {
+   "feature": "char3_jaccard",
+   "gain_share": 0.04699690354918363
+  },
+  {
+   "feature": "cos_sc",
+   "gain_share": 0.027071279558228852
+  },
+  {
+   "feature": "stu_precision",
+   "gain_share": 0.02513873035972848
+  },
+  {
+   "feature": "copy_question",
+   "gain_share": 0.015615303367921133
+  },
+  {
+   "feature": "type_short_answer",
+   "gain_share": 0.007557736777969453
+  },
+  {
+   "feature": "neg_mismatch",
+   "gain_share": 0.005233138207479243
+  },
+  {
+   "feature": "type_definition",
+   "gain_share": 0.003714438871455902
+  },
+  {
+   "feature": "num_recall",
+   "gain_share": 0.003561186143945688
+  },
+  {
+   "feature": "type_custom_criteria",
+   "gain_share": 0.0031230475168091284
+  },
+  {
+   "feature": "neg_student",
+   "gain_share": 0.002285926150479368
+  },
+  {
+   "feature": "num_extra",
+   "gain_share": 0.0018263072199228478
+  },
+  {
+   "feature": "neg_reference",
+   "gain_share": 0.0018219881632076278
+  },
+  {
+   "feature": "injection",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "no_attempt",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "lang_ja",
+   "gain_share": 0.0
+  }
+ ],
+ "config": {
+  "embed": "Xenova/paraphrase-multilingual-MiniLM-L12-v2",
+  "nli": null,
+  "refs": null,
+  "refModel": null,
+  "refFeatures": false,
+  "contrast": []
+ }
+}

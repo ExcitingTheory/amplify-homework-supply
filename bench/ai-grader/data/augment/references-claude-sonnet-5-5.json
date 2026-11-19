@@ -1,0 +1,3983 @@
+{
+ "model": "claude-sonnet-5-5",
+ "generated": "2026-11-15T11:03:14.040Z",
+ "questions": {
+  "def-bio-homeostasis": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "when a living thing keeps its inside conditions stable even if the outside changes",
+     "how the body keeps everything balanced inside, like temperature and water",
+     "an organism's way of keeping its internal environment steady",
+     "keeping the inside stable",
+     "it's when your body regulates itself to maintain a constant internal state, like sweating to cool down"
+    ],
+    "partials": [
+     "keeping balance",
+     "when the body stays the same",
+     "how your body reacts to changes"
+    ],
+    "wrongs": [
+     "when an organism grows and gets bigger over time",
+     "the process of cells dividing to make new cells",
+     "when the body can't keep its internal conditions stable and changes with the outside temperature",
+     "it is when an organism's surroundings change its internal conditions to match the environment",
+     "the body keeps its temperature at exactly 50 degrees at all times",
+     "the way plants make food from sunlight"
+    ],
+    "concepts": [
+     {
+      "concept": "keeping conditions stable",
+      "synonyms": [
+       "maintain balance",
+       "steady",
+       "constant",
+       "regulate",
+       "equilibrium"
+      ]
+     },
+     {
+      "concept": "internal conditions",
+      "synonyms": [
+       "inside the body",
+       "internal environment",
+       "inside the organism",
+       "body temperature and water"
+      ]
+     },
+     {
+      "concept": "living thing or organism",
+      "synonyms": [
+       "body",
+       "cell",
+       "organism",
+       "living things"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 922,
+    "outputTokens": 393
+   },
+   "latencyMs": 6076.303811000001
+  },
+  "def-bio-enzyme": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "An enzyme is a protein that makes chemical reactions in living things go faster and doesn't get used up.",
+     "a protein that speeds up reactions in cells and isn't consumed",
+     "protein that works as a catalyst in your body and can be reused",
+     "Enzymes are proteins in organisms that help reactions happen quicker without being changed or used up.",
+     "speeds up reactions in living things, stays the same afterward"
+    ],
+    "partials": [
+     "A protein that speeds up reactions.",
+     "It helps reactions go faster in your body.",
+     "An enzyme is a protein in living things that helps with digestion."
+    ],
+    "wrongs": [
+     "An enzyme is a protein that gets used up when it speeds up a reaction.",
+     "An enzyme is a type of sugar that gives cells energy.",
+     "An enzyme is a protein that slows down chemical reactions in living things.",
+     "An enzyme is a chemical reaction that makes proteins speed up in a cell.",
+     "An enzyme speeds up reactions by exactly 100 times in every living thing and then breaks down.",
+     "An enzyme is a molecule that carries genetic information in the cell."
+    ],
+    "concepts": [
+     {
+      "concept": "is a protein",
+      "synonyms": [
+       "protein",
+       "protein molecule",
+       "made of protein"
+      ]
+     },
+     {
+      "concept": "speeds up chemical reactions",
+      "synonyms": [
+       "makes reactions faster",
+       "catalyst",
+       "speeds up reactions",
+       "helps reactions happen quicker"
+      ]
+     },
+     {
+      "concept": "in living things",
+      "synonyms": [
+       "in cells",
+       "in organisms",
+       "in the body",
+       "biological"
+      ]
+     },
+     {
+      "concept": "not used up",
+      "synonyms": [
+       "not consumed",
+       "can be reused",
+       "stays unchanged",
+       "isn't used up"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 924,
+    "outputTokens": 526
+   },
+   "latencyMs": 6200.474871
+  },
+  "def-bio-osmosis": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Osmosis is when water moves through a semipermeable membrane from where there's less solute to where there's more solute.",
+     "water diffusing across a selectively permeable membrane toward the side with more dissolved stuff (higher solute concentration)",
+     "Water goes through a membrane from low solute to high solute concentration.",
+     "movement of water across a semi-permeable membrane, low solute -> high solute",
+     "When water passes through a cell membrane to the side that has more solute, so it goes from the less concentrated side to the more concentrated side."
+    ],
+    "partials": [
+     "Osmosis is the movement of water across a membrane.",
+     "It's when water moves from low solute concentration to high solute concentration.",
+     "Water moves through a semipermeable membrane to balance things out."
+    ],
+    "wrongs": [
+     "Osmosis is when water moves from an area of higher solute concentration to an area of lower solute concentration.",
+     "Osmosis is when a cell uses energy to pump water across the membrane against the concentration gradient.",
+     "Osmosis is when water does not move across a semipermeable membrane, because the membrane blocks it.",
+     "Solutes move across the membrane from high to low concentration, and the water stays where it is.",
+     "Osmosis moves water across a membrane until the solute concentration is exactly 50% on each side.",
+     "Osmosis is how plants make food from sunlight, water, and carbon dioxide."
+    ],
+    "concepts": [
+     {
+      "concept": "movement of water",
+      "synonyms": [
+       "water moves",
+       "water diffuses",
+       "water travels",
+       "diffusion of water",
+       "water goes through"
+      ]
+     },
+     {
+      "concept": "across a semipermeable membrane",
+      "synonyms": [
+       "semipermeable membrane",
+       "selectively permeable membrane",
+       "through a membrane",
+       "cell membrane",
+       "semi-permeable membrane"
+      ]
+     },
+     {
+      "concept": "from lower solute concentration to higher solute concentration",
+      "synonyms": [
+       "low solute to high solute",
+       "less concentrated to more concentrated",
+       "toward more dissolved stuff",
+       "toward higher solute side",
+       "low -> high solute"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 940,
+    "outputTokens": 633
+   },
+   "latencyMs": 6722.874193
+  },
+  "def-bio-photosynthesis": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "It's how plants make their own food using sunlight, water, and carbon dioxide, and they give off oxygen.",
+     "plants turn sunlight + water + CO2 into sugar and O2",
+     "when plants use light energy to make glucose from water and carbon dioxide and release oxygen",
+     "Plants make food from sunlight.",
+     "The process where a plant takes in sunlight, water and CO2 to make sugar for energy and puts out oxygen as a byproduct."
+    ],
+    "partials": [
+     "It's how plants make food from sunlight.",
+     "Plants take in carbon dioxide and give off oxygen.",
+     "The process plants use to make energy."
+    ],
+    "wrongs": [
+     "Plants breathe in oxygen and give off carbon dioxide, like how animals breathe.",
+     "Plants take in food from the soil through their roots and that is photosynthesis.",
+     "Photosynthesis is when plants do not need sunlight and make glucose in the dark without using carbon dioxide.",
+     "Plants use glucose and oxygen to make sunlight, water, and carbon dioxide.",
+     "Plants use 50 times more oxygen than carbon dioxide to make nitrogen during photosynthesis.",
+     "Photosynthesis is when plants break down sugar to release energy for the cell, which is cellular respiration."
+    ],
+    "concepts": [
+     {
+      "concept": "uses light energy from the sun",
+      "synonyms": [
+       "sunlight",
+       "light energy",
+       "energy from the sun",
+       "solar energy",
+       "light"
+      ]
+     },
+     {
+      "concept": "uses water and carbon dioxide as inputs",
+      "synonyms": [
+       "water and carbon dioxide",
+       "H2O and CO2",
+       "water and CO2",
+       "CO2 and water"
+      ]
+     },
+     {
+      "concept": "produces glucose (sugar/food)",
+      "synonyms": [
+       "glucose",
+       "sugar",
+       "makes food",
+       "makes its own food",
+       "C6H12O6"
+      ]
+     },
+     {
+      "concept": "releases oxygen",
+      "synonyms": [
+       "oxygen",
+       "O2",
+       "gives off oxygen",
+       "releases O2",
+       "oxygen as a byproduct"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 938,
+    "outputTokens": 631
+   },
+   "latencyMs": 7414.263124
+  },
+  "def-earth-condensation": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "when water vapor turns into liquid water",
+     "gas water cooling down and becoming liquid",
+     "water vapor -> liquid water",
+     "it's when water in the air changes from a gas to a liquid, like drops on a cold glass",
+     "vapor becomes water"
+    ],
+    "partials": [
+     "water changing states",
+     "when water vapor cools down",
+     "it's how clouds and dew form"
+    ],
+    "wrongs": [
+     "when liquid water turns into water vapor",
+     "it's when water freezes into ice",
+     "when water is heated and it evaporates into the air",
+     "the water vapor turns into liquid and then it's called evaporation",
+     "when water falls from clouds as rain, snow, or hail",
+     "when water soaks into the ground",
+     "it's when water vapor changes to a solid at 100 degrees",
+     "the water cycle in general"
+    ],
+    "concepts": [
+     {
+      "concept": "starts as water vapor",
+      "synonyms": [
+       "water vapor",
+       "gas",
+       "water gas",
+       "vapor",
+       "water in the air"
+      ]
+     },
+     {
+      "concept": "changes into liquid water",
+      "synonyms": [
+       "turns into liquid",
+       "becomes water",
+       "liquid water",
+       "becomes droplets",
+       "gas to liquid"
+      ]
+     },
+     {
+      "concept": "a change of state",
+      "synonyms": [
+       "changes",
+       "turns into",
+       "becomes",
+       "converts"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 914,
+    "outputTokens": 382
+   },
+   "latencyMs": 4181.044975
+  },
+  "def-bio-mutation": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "A mutation is when the DNA sequence of an organism changes.",
+     "a change in an organism's DNA",
+     "when the genes or DNA code get changed, like a letter in the sequence is swapped, added, or deleted",
+     "DNA gets altered",
+     "It's a permanent change in the order of the bases in a living thing's DNA."
+    ],
+    "partials": [
+     "A change in an organism.",
+     "It has to do with DNA and genes.",
+     "A change in the genes that can make something different."
+    ],
+    "wrongs": [
+     "A mutation is when an organism changes its body to adapt to its environment during its life, like growing thicker fur.",
+     "A mutation is always a harmful change that gives an organism a disease or makes it a monster.",
+     "A mutation is when the DNA stays exactly the same and doesn't change when it is copied.",
+     "A mutation is when the DNA changes the organism so the organism's traits cause the DNA to change, not the other way around.",
+     "A mutation is when an organism gets 46 extra chromosomes added to its cells.",
+     "A mutation is when DNA gets copied before a cell divides."
+    ],
+    "concepts": [
+     {
+      "concept": "a change or alteration",
+      "synonyms": [
+       "change",
+       "alteration",
+       "altered",
+       "swapped",
+       "different",
+       "mistake in"
+      ]
+     },
+     {
+      "concept": "DNA sequence",
+      "synonyms": [
+       "DNA",
+       "genes",
+       "genetic code",
+       "gene sequence",
+       "base order"
+      ]
+     },
+     {
+      "concept": "in an organism",
+      "synonyms": [
+       "living thing",
+       "organism",
+       "cell",
+       "individual",
+       "genome"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 916,
+    "outputTokens": 463
+   },
+   "latencyMs": 5227.007320000001
+  },
+  "def-earth-erosion": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Erosion is when water, wind, or ice wears away rock and soil and carries it somewhere else.",
+     "when wind or water breaks down rocks and dirt and moves it to a new place",
+     "soil and rock getting worn away and carried off by water, wind, or ice",
+     "Rock and dirt being moved by a river, wind, or glacier",
+     "wearing away and moving land"
+    ],
+    "partials": [
+     "when rock gets worn away",
+     "Erosion is when dirt and rock get moved from one place to another.",
+     "something about water changing the land"
+    ],
+    "wrongs": [
+     "Erosion is when rock and soil pile up in a new place to build new land.",
+     "Erosion is when rocks melt into magma deep inside the earth.",
+     "Erosion is when nothing happens to rock and soil because water, wind, and ice cannot move them.",
+     "Erosion is when rock and soil build up and make new land, and the wind or water is the result of that.",
+     "Erosion is when rock breaks down over about 5 minutes and is gone.",
+     "Erosion is when plants and animals die and decay into the soil."
+    ],
+    "concepts": [
+     {
+      "concept": "wearing away of rock and soil",
+      "synonyms": [
+       "breaking down rock and dirt",
+       "wearing down land",
+       "eating away at rock",
+       "erodes rock and soil",
+       "breaking apart earth materials"
+      ]
+     },
+     {
+      "concept": "moving or carrying the material to another place",
+      "synonyms": [
+       "transported",
+       "carried away",
+       "moved somewhere else",
+       "washed away",
+       "taken to a new place"
+      ]
+     },
+     {
+      "concept": "caused by water, wind, or ice",
+      "synonyms": [
+       "rivers, wind, glaciers",
+       "moving water or air",
+       "rain, wind, ice",
+       "water wind ice"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 925,
+    "outputTokens": 522
+   },
+   "latencyMs": 6019.203459
+  },
+  "def-earth-magma": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "melted rock under the ground",
+     "hot liquid rock below the Earth's surface",
+     "magma is rock that is so hot it melted and it's underground",
+     "molten rock inside the earth",
+     "rock that's melted beneath the crust"
+    ],
+    "partials": [
+     "hot rock",
+     "it's underground and really hot",
+     "melted stuff inside the earth"
+    ],
+    "wrongs": [
+     "melted rock that comes out of a volcano on the surface",
+     "it's lava",
+     "magma is solid rock deep inside the earth",
+     "magma is rock that is cold and hard under the ground",
+     "magma is the layer of Earth that is made of liquid metal",
+     "it's the ash and gas that erupts from a volcano"
+    ],
+    "concepts": [
+     {
+      "concept": "molten or melted rock",
+      "synonyms": [
+       "molten rock",
+       "melted rock",
+       "liquid rock",
+       "hot liquid rock",
+       "rock that melted"
+      ]
+     },
+     {
+      "concept": "located beneath Earth's surface",
+      "synonyms": [
+       "underground",
+       "below the surface",
+       "under the crust",
+       "inside the earth",
+       "beneath the ground"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 915,
+    "outputTokens": 322
+   },
+   "latencyMs": 4123.850736
+  },
+  "def-earth-sediment": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Sediment is tiny bits of rock, sand, and dirt that water, wind, or ice carry and then drop somewhere.",
+     "small pieces of broken rock and sand moved around and left by water or wind",
+     "bits of rock and sand that settle",
+     "Sediment is the little particles like sand, mud, and gravel that get picked up and dropped off by rivers, wind, or glaciers.",
+     "Stuff like sand and crushed rock that gets transported and deposited by water, wind, or ice."
+    ],
+    "partials": [
+     "Sediment is small pieces of rock.",
+     "It's sand and dirt at the bottom of a river.",
+     "Stuff that gets carried by water or wind."
+    ],
+    "wrongs": [
+     "Sediment is a type of rock that forms deep underground from magma cooling.",
+     "Sediment is the liquid part of water that dissolves minerals, like salt in the ocean.",
+     "Sediment is not made of rock or sand, it only comes from living things and never gets moved by water or wind.",
+     "Sediment is when big boulders carry water, wind, and ice and deposit them in pieces of rock.",
+     "Sediment is a huge mass of solid rock bigger than a mile that never breaks apart.",
+     "Sediment is the process where rock slowly breaks down into smaller pieces, which is called weathering."
+    ],
+    "concepts": [
+     {
+      "concept": "small pieces of rock or other material",
+      "synonyms": [
+       "bits of rock",
+       "tiny particles",
+       "sand and dirt",
+       "broken rock fragments",
+       "grains of sand, mud, gravel"
+      ]
+     },
+     {
+      "concept": "carried or moved by water, wind, or ice",
+      "synonyms": [
+       "transported",
+       "moved by rivers",
+       "blown by wind",
+       "carried by glaciers",
+       "picked up"
+      ]
+     },
+     {
+      "concept": "deposited or left in a new place",
+      "synonyms": [
+       "dropped off",
+       "settles",
+       "left behind",
+       "laid down",
+       "deposited"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 932,
+    "outputTokens": 588
+   },
+   "latencyMs": 7669.9684609999995
+  },
+  "def-earth-precipitation": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Precipitation is water that falls from the clouds like rain, snow, sleet, or hail.",
+     "when water falls from the sky as rain or snow or hail",
+     "rain, snow, sleet, hail",
+     "It's any kind of water coming down from clouds, such as rain, snow, sleet and hail.",
+     "Water in liquid or frozen form that drops out of clouds to the ground, like rain or snow."
+    ],
+    "partials": [
+     "it's rain",
+     "Water that comes from the sky.",
+     "when it snows or hails"
+    ],
+    "wrongs": [
+     "Precipitation is water vapor rising from the ground into the air when it gets heated up.",
+     "It's when water vapor cools and turns into clouds.",
+     "Precipitation is when it's dry and no water falls from the clouds.",
+     "Water falls from clouds only as rain, and snow, sleet, and hail aren't precipitation.",
+     "Precipitation is the amount of water in rivers and lakes that flows into the ocean.",
+     "Precipitation is the study of weather and how to predict storms."
+    ],
+    "concepts": [
+     {
+      "concept": "water",
+      "synonyms": [
+       "moisture",
+       "liquid water",
+       "water or ice",
+       "H2O"
+      ]
+     },
+     {
+      "concept": "falls from clouds",
+      "synonyms": [
+       "falls from the sky",
+       "comes down from clouds",
+       "drops from the atmosphere",
+       "falls to the ground"
+      ]
+     },
+     {
+      "concept": "forms like rain, snow, sleet, hail",
+      "synonyms": [
+       "rain or snow",
+       "rain, snow, sleet, hail",
+       "rain and hail",
+       "sleet"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 926,
+    "outputTokens": 478
+   },
+   "latencyMs": 5321.298029
+  },
+  "def-civics-amendment": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "A change or addition to the Constitution that is made officially.",
+     "an official change or something added to the Constitution",
+     "It's when they add to or change the Constitution in a formal way.",
+     "Amendment = a formal addition or change to the Constitution",
+     "a change to the Constitution"
+    ],
+    "partials": [
+     "A change to a law.",
+     "Something that is added to the Constitution.",
+     "It's a formal change to something."
+    ],
+    "wrongs": [
+     "The first ten amendments, which are the Bill of Rights, and nothing else.",
+     "A rule that the president makes without Congress.",
+     "An amendment is when the Constitution is never allowed to change.",
+     "It's a change or addition that is informal and has no official process, not the Constitution.",
+     "It is when the Constitution is removed and replaced with a brand new one by the Supreme Court.",
+     "A formal introduction at the start of the Constitution explaining its goals."
+    ],
+    "concepts": [
+     {
+      "concept": "change or addition",
+      "synonyms": [
+       "change",
+       "addition",
+       "add to",
+       "revision",
+       "modify"
+      ]
+     },
+     {
+      "concept": "to the Constitution",
+      "synonyms": [
+       "Constitution",
+       "U.S. Constitution",
+       "country's founding document",
+       "constitutional"
+      ]
+     },
+     {
+      "concept": "formal or official",
+      "synonyms": [
+       "formal",
+       "official",
+       "legal",
+       "made officially",
+       "proper process"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 915,
+    "outputTokens": 394
+   },
+   "latencyMs": 4688.268678
+  },
+  "def-civics-suffrage": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "the right to vote",
+     "being allowed to vote in elections",
+     "when people get to vote",
+     "voting rights",
+     "ability to cast a ballot and vote for leaders"
+    ],
+    "partials": [
+     "something to do with voting",
+     "it's about elections",
+     "a right that people have in a democracy"
+    ],
+    "wrongs": [
+     "the right to free speech and expression",
+     "when people suffer because of the government",
+     "the right to NOT vote",
+     "the government picks leaders and citizens can't vote",
+     "the right to run for office and hold a position",
+     "the right to a fair trial by a jury"
+    ],
+    "concepts": [
+     {
+      "concept": "a right or ability",
+      "synonyms": [
+       "right",
+       "allowed",
+       "ability",
+       "permission",
+       "freedom"
+      ]
+     },
+     {
+      "concept": "voting",
+      "synonyms": [
+       "vote",
+       "voting",
+       "cast a ballot",
+       "elections",
+       "choose leaders"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 908,
+    "outputTokens": 249
+   },
+   "latencyMs": 4174.935464999999
+  },
+  "def-civics-tariff": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "A tax a country puts on goods that are brought in from other countries.",
+     "a tax on imports",
+     "It's when the government charges extra money on stuff imported from another country.",
+     "A fee or tax on foreign products coming into a country, which makes them cost more.",
+     "tax on things bought from other countries and brought in"
+    ],
+    "partials": [
+     "A tax on goods.",
+     "A fee the government charges for trade with other countries.",
+     "It makes imported stuff cost more."
+    ],
+    "wrongs": [
+     "A tax on goods a country sells to other countries, like exports.",
+     "A tax on everything you buy in a store, like sales tax.",
+     "A tariff is not a tax, it is a free pass that lets foreign goods in without any charge.",
+     "A payment foreign countries get from the government when it buys their imported goods.",
+     "A tax of 50% that is put on every import.",
+     "A rule that says only a certain amount of goods can be imported into a country."
+    ],
+    "concepts": [
+     {
+      "concept": "it is a tax or fee",
+      "synonyms": [
+       "tax",
+       "fee",
+       "charge",
+       "duty",
+       "extra money"
+      ]
+     },
+     {
+      "concept": "applies to imported goods",
+      "synonyms": [
+       "imports",
+       "imported goods",
+       "foreign products",
+       "goods from other countries",
+       "stuff brought into a country"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 910,
+    "outputTokens": 381
+   },
+   "latencyMs": 4548.280277999998
+  },
+  "def-civics-boycott": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "when people refuse to buy or use something to protest against it",
+     "not buying a company's products because you disagree with what they do",
+     "to stop using a store or service as a way of protesting",
+     "refusing to buy stuff to make a statement",
+     "refuse to buy as protest"
+    ],
+    "partials": [
+     "not buying something",
+     "to protest against something",
+     "when people refuse to go to a place or use a product"
+    ],
+    "wrongs": [
+     "when people march in the streets and hold signs to protest",
+     "a type of strike where workers stop working until they get better pay",
+     "when you buy lots of things from a company to support it",
+     "to ban a product by making a law so nobody can sell it",
+     "when a store raises its prices so customers can't afford the goods",
+     "to go on a long trip to a faraway place"
+    ],
+    "concepts": [
+     {
+      "concept": "refusing to buy or use",
+      "synonyms": [
+       "not buying",
+       "won't buy",
+       "stop using",
+       "refuse to purchase",
+       "avoid buying"
+      ]
+     },
+     {
+      "concept": "goods or services",
+      "synonyms": [
+       "products",
+       "stuff",
+       "a company's products",
+       "a store",
+       "items"
+      ]
+     },
+     {
+      "concept": "as a protest",
+      "synonyms": [
+       "to protest",
+       "to show disapproval",
+       "make a statement",
+       "to object to something",
+       "in protest"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 921,
+    "outputTokens": 364
+   },
+   "latencyMs": 8068.814141000001
+  },
+  "def-civics-veto": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "when the president or a governor says no to a bill the legislature passed",
+     "the power of a governor or president to reject a law that congress passed",
+     "president can shoot down a bill so it doesn't become a law",
+     "a veto is when the leader refuses to sign a bill and rejects it",
+     "president rejects a bill"
+    ],
+    "partials": [
+     "to reject a bill",
+     "when someone says no to something",
+     "the president can stop a law"
+    ],
+    "wrongs": [
+     "when the president or governor signs a bill into law",
+     "a vote by the people to pick a new president",
+     "when congress votes to pass a bill",
+     "the president can't reject any bill that congress passes",
+     "when congress rejects a bill that the president wrote and the president has to accept it",
+     "a veto is when the Supreme Court decides a law is unconstitutional"
+    ],
+    "concepts": [
+     {
+      "concept": "power to reject or say no",
+      "synonyms": [
+       "reject",
+       "say no",
+       "refuse",
+       "block",
+       "shoot down"
+      ]
+     },
+     {
+      "concept": "done by the president or a governor",
+      "synonyms": [
+       "president",
+       "governor",
+       "executive",
+       "leader of the state",
+       "chief executive"
+      ]
+     },
+     {
+      "concept": "applies to a bill passed by the legislature",
+      "synonyms": [
+       "bill",
+       "law",
+       "legislation",
+       "passed by congress",
+       "passed by the legislature"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 923,
+    "outputTokens": 380
+   },
+   "latencyMs": 8836.387269
+  },
+  "def-geo-perimeter": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "the distance all the way around a shape",
+     "how far it is around the outside of something",
+     "add up all the sides and you get the perimeter, which is the total length around the edge",
+     "the length of the boundary of a figure",
+     "distance around"
+    ],
+    "partials": [
+     "the edge of a shape",
+     "it's the outside of a shape",
+     "the sides added up"
+    ],
+    "wrongs": [
+     "the amount of space inside a shape, like length times width",
+     "the area of a shape",
+     "it's the distance across the middle of a shape",
+     "the perimeter is the inside of the shape, not the outside",
+     "how many sides a shape has",
+     "the distance from the center of a circle to the edge"
+    ],
+    "concepts": [
+     {
+      "concept": "distance or length",
+      "synonyms": [
+       "total length",
+       "how far",
+       "total distance",
+       "sum of sides",
+       "add up the sides"
+      ]
+     },
+     {
+      "concept": "around the outside",
+      "synonyms": [
+       "around the edge",
+       "all the way around",
+       "boundary",
+       "outline",
+       "around the outside"
+      ]
+     },
+     {
+      "concept": "of a shape",
+      "synonyms": [
+       "figure",
+       "polygon",
+       "object",
+       "a shape"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 915,
+    "outputTokens": 315
+   },
+   "latencyMs": 3523.9415380000028
+  },
+  "def-geo-hypotenuse": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "the longest side of a right triangle, the one across from the right angle",
+     "it's the side opposite the 90 degree angle and it's the longest one",
+     "longest side in a right triangle",
+     "the biggest side of a right triangle that doesn't touch the right angle, it's directly across from it",
+     "In a right triangle, c is the hypotenuse: the long slanted side facing the right angle"
+    ],
+    "partials": [
+     "the longest side of a triangle",
+     "the side across from the right angle",
+     "a side of a right triangle"
+    ],
+    "wrongs": [
+     "one of the two shorter sides of a right triangle, the legs that make the right angle",
+     "the side at the bottom of a triangle, the base",
+     "the shortest side of a right triangle, opposite the right angle",
+     "the longest side of a right triangle, next to the right angle",
+     "a side that is equal to the sum of the other two sides in any triangle",
+     "the formula a squared plus b squared equals c squared"
+    ],
+    "concepts": [
+     {
+      "concept": "longest side",
+      "synonyms": [
+       "biggest side",
+       "longest edge",
+       "largest side",
+       "greatest length"
+      ]
+     },
+     {
+      "concept": "right triangle",
+      "synonyms": [
+       "triangle with a 90 degree angle",
+       "90 degree triangle",
+       "triangle with a right angle"
+      ]
+     },
+     {
+      "concept": "opposite the right angle",
+      "synonyms": [
+       "across from the right angle",
+       "across from the 90 degree angle",
+       "faces the right angle",
+       "doesn't touch the right angle"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 923,
+    "outputTokens": 439
+   },
+   "latencyMs": 4154.829741000001
+  },
+  "def-geo-circumference": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "the distance around a circle",
+     "how far it is around the outside of a circle",
+     "the perimeter of a circle",
+     "its the length of the edge of a circle, all the way around",
+     "C = 2πr, the distance around"
+    ],
+    "partials": [
+     "the outside of a circle",
+     "it's the edge of a circle",
+     "a measurement of a circle"
+    ],
+    "wrongs": [
+     "the distance across a circle through the center",
+     "the distance from the center of a circle to the edge",
+     "the space inside a circle, how much it covers",
+     "it is not the distance around a circle, it's just the middle part",
+     "the distance around a square or rectangle, not a circle",
+     "pi times 2, which is about 6.28 for every circle"
+    ],
+    "concepts": [
+     {
+      "concept": "distance or length",
+      "synonyms": [
+       "distance",
+       "length",
+       "measurement",
+       "how far",
+       "how long"
+      ]
+     },
+     {
+      "concept": "around the outside",
+      "synonyms": [
+       "around",
+       "all the way around",
+       "outside edge",
+       "perimeter",
+       "boundary"
+      ]
+     },
+     {
+      "concept": "of a circle",
+      "synonyms": [
+       "circle",
+       "circular shape",
+       "round shape"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 909,
+    "outputTokens": 321
+   },
+   "latencyMs": 3754.567543000001
+  },
+  "def-ela-metaphor": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "A metaphor compares two different things without using like or as.",
+     "when you say one thing is another thing to show a similarity, like \"time is money\"",
+     "comparing 2 unlike things but not with like or as",
+     "It's a figure of speech that says something IS something else instead of saying it's similar to it, no like or as.",
+     "a comparison w/o like or as"
+    ],
+    "partials": [
+     "A metaphor is a comparison between two things.",
+     "It's when you say something is something else.",
+     "It's a figure of speech that doesn't use like or as."
+    ],
+    "wrongs": [
+     "A metaphor is a comparison between two things using like or as.",
+     "It's when you give human qualities to an object or animal.",
+     "A metaphor is a comparison that does not use like or as, but it compares two things that are exactly the same.",
+     "It's an extreme exaggeration that isn't meant to be taken literally.",
+     "A metaphor is when you compare two things using the words like or as, and a simile is the one without them.",
+     "A metaphor is a word that sounds like the thing it describes, like buzz or boom."
+    ],
+    "concepts": [
+     {
+      "concept": "comparison of two things",
+      "synonyms": [
+       "compares two things",
+       "says one thing is another",
+       "likens one thing to another",
+       "figure of speech comparing"
+      ]
+     },
+     {
+      "concept": "the two things are unlike",
+      "synonyms": [
+       "unlike things",
+       "different things",
+       "not similar things",
+       "dissimilar things"
+      ]
+     },
+     {
+      "concept": "does not use like or as",
+      "synonyms": [
+       "without like or as",
+       "no like or as",
+       "doesn't use like or as",
+       "not using like or as",
+       "without using the words like or as"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 918,
+    "outputTokens": 480
+   },
+   "latencyMs": 4744.553091999998
+  },
+  "def-geo-isosceles": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "a triangle that has two sides that are the same length",
+     "triangle with 2 equal sides",
+     "It's when a triangle has at least two congruent sides, like two sides that match.",
+     "A triangle where two of the sides are equal. Can be all three too.",
+     "triangle w/ two = sides"
+    ],
+    "partials": [
+     "a type of triangle",
+     "it has equal sides",
+     "a triangle with some sides that are kind of the same"
+    ],
+    "wrongs": [
+     "a triangle with all three sides the same length",
+     "a triangle with a right angle",
+     "a triangle where no sides are equal",
+     "a triangle with three different side lengths",
+     "a triangle with exactly 3 equal angles and 3 equal sides",
+     "a shape with four sides where opposite sides are equal"
+    ],
+    "concepts": [
+     {
+      "concept": "describes a triangle",
+      "synonyms": [
+       "triangle",
+       "three-sided shape",
+       "3 sided figure",
+       "type of triangle"
+      ]
+     },
+     {
+      "concept": "two sides equal in length",
+      "synonyms": [
+       "two equal sides",
+       "2 congruent sides",
+       "two sides the same length",
+       "two sides match",
+       "2 sides ="
+      ]
+     },
+     {
+      "concept": "at least two (can be all three)",
+      "synonyms": [
+       "at least 2",
+       "two or more",
+       "could be all three",
+       "2 or 3 equal sides"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 920,
+    "outputTokens": 385
+   },
+   "latencyMs": 6665.2851630000005
+  },
+  "def-geo-perpendicular": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Lines that cross or meet to make a 90 degree angle.",
+     "two lines that form a right angle where they meet",
+     "Perpendicular means the lines make an L shape, like a corner of a square.",
+     "lines that intersect at 90°",
+     "right angle lines"
+    ],
+    "partials": [
+     "Lines that cross each other.",
+     "It has to do with a right angle.",
+     "Lines that make an angle when they meet."
+    ],
+    "wrongs": [
+     "Lines that never touch and stay the same distance apart, like railroad tracks.",
+     "Lines that go straight up and down only.",
+     "Lines that meet at an angle that is not a right angle.",
+     "Lines that make a 180 degree angle when they meet, so they form a straight line.",
+     "Lines that meet at a 45 degree angle.",
+     "Lines that split a shape into two equal halves, like a line of symmetry."
+    ],
+    "concepts": [
+     {
+      "concept": "lines meet or intersect",
+      "synonyms": [
+       "cross",
+       "intersect",
+       "meet",
+       "touch",
+       "form an angle where they meet"
+      ]
+     },
+     {
+      "concept": "right angle",
+      "synonyms": [
+       "90 degrees",
+       "90°",
+       "right angle",
+       "L shape",
+       "square corner"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 917,
+    "outputTokens": 355
+   },
+   "latencyMs": 5925.863230000003
+  },
+  "def-ela-protagonist": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The main character in a story.",
+     "the person the story is mostly about",
+     "the lead character, the one the story follows",
+     "main guy or girl in a book or movie",
+     "The hero or central character of a story, the one we follow most."
+    ],
+    "partials": [
+     "a character in the story",
+     "the good guy",
+     "someone important in a story"
+    ],
+    "wrongs": [
+     "The bad guy in the story, the villain who causes problems.",
+     "The person who writes the story, the author.",
+     "The protagonist is not the main character of the story, just a minor one.",
+     "The character who the main character fights against, so the main character is the opposite of the protagonist.",
+     "The two main characters in a story, a hero and a sidekick.",
+     "The person who tells the story, the narrator."
+    ],
+    "concepts": [
+     {
+      "concept": "main character",
+      "synonyms": [
+       "central character",
+       "lead character",
+       "main person",
+       "hero",
+       "star of the story"
+      ]
+     },
+     {
+      "concept": "in a story",
+      "synonyms": [
+       "in a book",
+       "in a novel",
+       "in a movie",
+       "in a narrative",
+       "in a play"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 909,
+    "outputTokens": 301
+   },
+   "latencyMs": 5534.540700000001
+  },
+  "def-ela-onomatopoeia": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "a word that sounds like the noise it stands for",
+     "when a word is spelled like it sounds, like buzz or boom, it copies the sound of the thing",
+     "words that imitate sounds, like splash",
+     "a word that mimics the sound of what it is describing",
+     "it's a word that sounds like what it means, like a sound effect word such as sizzle"
+    ],
+    "partials": [
+     "a word that sounds cool",
+     "words like buzz and boom",
+     "a word that has to do with sound"
+    ],
+    "wrongs": [
+     "a word that means the same as another word",
+     "when you compare two things using like or as",
+     "a word that sounds the opposite of what it describes",
+     "a word that is spelled the same forwards and backwards",
+     "a word that has the same beginning sound repeated in a sentence like silly snakes sizzle",
+     "a figure of speech that gives human traits to objects"
+    ],
+    "concepts": [
+     {
+      "concept": "a word",
+      "synonyms": [
+       "words",
+       "term",
+       "sound word",
+       "sound-effect word"
+      ]
+     },
+     {
+      "concept": "imitates or sounds like",
+      "synonyms": [
+       "imitates",
+       "mimics",
+       "copies",
+       "sounds like",
+       "resembles the sound"
+      ]
+     },
+     {
+      "concept": "the sound it describes",
+      "synonyms": [
+       "the noise it names",
+       "the sound of the thing",
+       "what it is describing",
+       "the sound it stands for"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 918,
+    "outputTokens": 392
+   },
+   "latencyMs": 5651.646386
+  },
+  "def-ja-gakkou": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "it means school",
+     "a school, where kids go to learn",
+     "the place where students go to study and have classes",
+     "school (building where teachers teach students)"
+    ],
+    "partials": [
+     "a place where people go",
+     "it's a building with teachers",
+     "learning or studying"
+    ],
+    "wrongs": [
+     "hospital",
+     "a library where you borrow books",
+     "a store where you buy things",
+     "it does not mean school, it means home",
+     "a teacher",
+     "a college student's dormitory"
+    ],
+    "concepts": [
+     {
+      "concept": "school",
+      "synonyms": [
+       "school",
+       "a school",
+       "schoolhouse",
+       "place where students learn",
+       "educational institution"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 902,
+    "outputTokens": 181
+   },
+   "latencyMs": 3364.365144000003
+  },
+  "def-ela-personification": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "when you give human traits to something that isn't human",
+     "making an animal, object, or idea act like a person",
+     "it's when a nonhuman thing gets human qualities, like 'the wind whispered'",
+     "giving human feelings or actions to objects or animals",
+     "human traits on non-human things"
+    ],
+    "partials": [
+     "when you describe an object in a cool way",
+     "giving something human qualities",
+     "it's a type of figurative language about animals and objects"
+    ],
+    "wrongs": [
+     "comparing two things using like or as",
+     "when you exaggerate something to make a point, like saying I'm so hungry I could eat a horse",
+     "giving animal qualities to a human",
+     "when a person is described as having no human qualities",
+     "giving nonhuman traits to a person, like saying he is a pig",
+     "when a word sounds like the sound it makes, like buzz or boom"
+    ],
+    "concepts": [
+     {
+      "concept": "giving human qualities or traits",
+      "synonyms": [
+       "human traits",
+       "human characteristics",
+       "acts like a person",
+       "human feelings or actions",
+       "makes it seem human"
+      ]
+     },
+     {
+      "concept": "to something not human",
+      "synonyms": [
+       "nonhuman things",
+       "animals or objects",
+       "inanimate objects",
+       "things that aren't people",
+       "ideas or animals"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 914,
+    "outputTokens": 370
+   },
+   "latencyMs": 5359.480290999996
+  },
+  "def-ela-hyperbole": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "When you exaggerate something a lot to make a point.",
+     "a huge exaggeration for emphasis",
+     "Saying something is way bigger or worse than it really is to stress it, like 'I'm so hungry I could eat a horse.'",
+     "It's an over-the-top exaggeration that you don't mean literally, used to emphasize something.",
+     "extreme overstatement to stress a point"
+    ],
+    "partials": [
+     "It's an exaggeration.",
+     "When someone says something that isn't true.",
+     "Using over-the-top statements like 'I've told you a million times.'"
+    ],
+    "wrongs": [
+     "A comparison using like or as, such as 'she is as fast as lightning.'",
+     "When you give human qualities to an object or animal.",
+     "It's when you downplay something and make it sound smaller than it really is.",
+     "Hyperbole is when you say the opposite of what you mean, like saying 'great weather' during a storm.",
+     "A word that imitates a sound, like buzz or boom.",
+     "A figure of speech about a story's main character and his or her struggle."
+    ],
+    "concepts": [
+     {
+      "concept": "exaggeration",
+      "synonyms": [
+       "overstatement",
+       "stretching the truth",
+       "making something bigger than it is",
+       "over the top",
+       "blowing things out of proportion"
+      ]
+     },
+     {
+      "concept": "extreme degree",
+      "synonyms": [
+       "extreme",
+       "huge",
+       "very big",
+       "a lot",
+       "excessive"
+      ]
+     },
+     {
+      "concept": "used for emphasis",
+      "synonyms": [
+       "to stress a point",
+       "to emphasize",
+       "for effect",
+       "to make a point",
+       "to show strong feeling"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 919,
+    "outputTokens": 473
+   },
+   "latencyMs": 5732.1556779999955
+  },
+  "def-ja-tomodachi": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "it means friend",
+     "a friend, like someone you hang out with",
+     "buddy or pal",
+     "a person you like and are close to, a friend"
+    ],
+    "partials": [
+     "a person you know",
+     "someone nice",
+     "a person you talk to sometimes"
+    ],
+    "wrongs": [
+     "teacher",
+     "family member like a brother or sister",
+     "enemy",
+     "not a friend",
+     "friends",
+     "a stranger you just met"
+    ],
+    "concepts": [
+     {
+      "concept": "friend",
+      "synonyms": [
+       "friend",
+       "buddy",
+       "pal",
+       "companion",
+       "mate"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 903,
+    "outputTokens": 163
+   },
+   "latencyMs": 2920.6189890000023
+  },
+  "def-ja-taberu": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "it means eat",
+     "eating food",
+     "to have a meal / to eat food",
+     "eat"
+    ],
+    "partials": [
+     "something to do with food",
+     "it's about meals",
+     "to consume something"
+    ],
+    "wrongs": [
+     "to drink",
+     "to cook",
+     "to not eat",
+     "to be eaten",
+     "to eat two times a day",
+     "to buy food"
+    ],
+    "concepts": [
+     {
+      "concept": "eat",
+      "synonyms": [
+       "to eat",
+       "eating",
+       "eat food",
+       "have a meal",
+       "consume food"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 905,
+    "outputTokens": 147
+   },
+   "latencyMs": 3274.0573340000046
+  },
+  "def-ja-sensei": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "it means teacher",
+     "a person who teaches at a school",
+     "teacher (like sensei)",
+     "someone who teaches students in class, a teacher"
+    ],
+    "partials": [
+     "a person you respect",
+     "someone with a job at a school",
+     "a title used after a name"
+    ],
+    "wrongs": [
+     "Mr. or sir, like a polite title for any man",
+     "student",
+     "it does not mean teacher, it means doctor",
+     "a teacher is the student and the student is the teacher",
+     "three teachers",
+     "a school building where you learn"
+    ],
+    "concepts": [
+     {
+      "concept": "teacher",
+      "synonyms": [
+       "teacher",
+       "instructor",
+       "sensei",
+       "person who teaches",
+       "one who teaches students"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 904,
+    "outputTokens": 207
+   },
+   "latencyMs": 3759.4403870000024
+  },
+  "def-ja-kinou": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "the day before today",
+     "it means yesterday, like the day that just passed",
+     "day before now",
+     "the previous day, yesterday"
+    ],
+    "partials": [
+     "a day in the past",
+     "a time word for a day",
+     "a day that already happened, like last week"
+    ],
+    "wrongs": [
+     "today",
+     "tomorrow",
+     "not yesterday",
+     "the day after today, so tomorrow comes after today",
+     "two days ago",
+     "last year"
+    ],
+    "concepts": [
+     {
+      "concept": "yesterday",
+      "synonyms": [
+       "yesterday",
+       "the day before today",
+       "previous day",
+       "the day just passed",
+       "day before now"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 906,
+    "outputTokens": 178
+   },
+   "latencyMs": 3659.307495000001
+  },
+  "sa-mitochondria-why": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Mitochondria break down food through cellular respiration to make ATP, which gives the cell energy to do its jobs.",
+     "They make energy for the cell. Cellular respiration happens there and produces ATP.",
+     "mitochondria = make ATP from food so the cell can work",
+     "The cell needs mitochondria to turn glucose and oxygen into usable energy (ATP) so it can carry out its activities.",
+     "Energy"
+    ],
+    "partials": [
+     "Mitochondria give the cell energy.",
+     "They do cellular respiration.",
+     "Mitochondria are the powerhouse of the cell."
+    ],
+    "wrongs": [
+     "Mitochondria make food for the cell by photosynthesis using sunlight.",
+     "Mitochondria store the cell's DNA and control everything the cell does.",
+     "Mitochondria do not give the cell any energy; the cell gets its energy from the nucleus.",
+     "Mitochondria take in ATP and turn it into food and glucose for the cell.",
+     "Mitochondria make 2 ATP from each glucose in photosynthesis, which is why the cell needs them.",
+     "Mitochondria protect the cell and give it its shape, like a wall."
+    ],
+    "concepts": [
+     {
+      "concept": "cellular respiration",
+      "synonyms": [
+       "respiration",
+       "breaks down food",
+       "burns glucose",
+       "converts food to energy"
+      ]
+     },
+     {
+      "concept": "produces ATP / energy",
+      "synonyms": [
+       "makes ATP",
+       "releases energy",
+       "makes energy",
+       "provides usable energy",
+       "powerhouse"
+      ]
+     },
+     {
+      "concept": "energy is used by the cell to do work",
+      "synonyms": [
+       "cell uses it for activities",
+       "power cell functions",
+       "to do its jobs",
+       "to work"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 930,
+    "outputTokens": 522
+   },
+   "latencyMs": 5099.055577000006
+  },
+  "sa-photosynthesis-products": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Sugar and oxygen",
+     "glucose and O2",
+     "The plant makes glucose, which is sugar, and releases oxygen.",
+     "sugar (C6H12O6) + oxygen",
+     "oxygen and glucose"
+    ],
+    "partials": [
+     "Glucose",
+     "Oxygen",
+     "It makes sugar and something else the plant needs."
+    ],
+    "wrongs": [
+     "Carbon dioxide and water",
+     "Carbon dioxide and oxygen",
+     "Photosynthesis makes carbon dioxide and water, not sugar or oxygen.",
+     "Plants take in oxygen and give off glucose as the reactants, and the products are carbon dioxide and water.",
+     "It produces 6 glucose and 1 oxygen.",
+     "Chlorophyll and sunlight"
+    ],
+    "concepts": [
+     {
+      "concept": "glucose is produced",
+      "synonyms": [
+       "glucose",
+       "sugar",
+       "C6H12O6",
+       "carbohydrate",
+       "food for the plant"
+      ]
+     },
+     {
+      "concept": "oxygen is produced",
+      "synonyms": [
+       "oxygen",
+       "O2",
+       "oxygen gas",
+       "releases oxygen"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 909,
+    "outputTokens": 343
+   },
+   "latencyMs": 6186.9043200000015
+  },
+  "sa-seasons": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Seasons happen because Earth's axis is tilted, so sunlight hits different parts of Earth more directly at different times as it goes around the Sun.",
+     "The tilt of the Earth. When your hemisphere is tilted toward the sun it gets more direct light and it's summer, and when it's tilted away it's winter.",
+     "earth is tilted on its axis and orbits the sun so each hemisphere gets direct vs slanted sunlight at different times of year",
+     "Axial tilt.",
+     "Because Earth is tilted, the sun's rays are more direct on one half of the planet and spread out on the other half, and this switches as Earth revolves around the sun, giving us seasons."
+    ],
+    "partials": [
+     "The Earth is tilted.",
+     "Seasons depend on how direct the sunlight is in each part of Earth.",
+     "Earth moves around the sun and that changes the seasons."
+    ],
+    "wrongs": [
+     "Seasons happen because Earth gets closer to the sun in summer and farther away in winter.",
+     "The seasons are caused by the Earth spinning on its axis, which makes day and night and the seasons.",
+     "Earth's tilt has nothing to do with seasons, the sunlight hits everywhere the same all year.",
+     "The sun moves closer to the hemisphere tilted away, so the direct sunlight makes it warmer when the hemisphere is tilted away from the sun.",
+     "Earth's axis is tilted at about 90 degrees, which causes the seasons.",
+     "The seasons are caused by the moon's phases and its gravity pulling on Earth."
+    ],
+    "concepts": [
+     {
+      "concept": "Earth's axis is tilted",
+      "synonyms": [
+       "axial tilt",
+       "tilt of the Earth",
+       "Earth is tilted",
+       "tilted axis",
+       "tilted on its axis"
+      ]
+     },
+     {
+      "concept": "changes how directly sunlight hits each hemisphere",
+      "synonyms": [
+       "direct sunlight",
+       "more direct rays",
+       "sunlight angle",
+       "sun's rays hit more directly",
+       "slanted vs direct light"
+      ]
+     },
+     {
+      "concept": "Earth orbits the Sun",
+      "synonyms": [
+       "revolves around the sun",
+       "goes around the sun",
+       "orbit",
+       "as Earth moves around the sun"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 934,
+    "outputTokens": 692
+   },
+   "latencyMs": 6073.7480279999945
+  },
+  "sa-sedimentary": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Sediment like sand and mud settles in layers, then gets squished together and glued into rock over time.",
+     "Layers of sediment pile up and the weight compacts them and minerals cement them into solid rock.",
+     "sediments get deposited, compacted, then cemented = sedimentary rock",
+     "Bits of rock and dirt settle down in layers and over a long time the pressure presses them together and they stick to form rock.",
+     "Deposition of sediment layer by layer, buried and compressed, then cemented together."
+    ],
+    "partials": [
+     "Sediments pile up in layers.",
+     "It forms when sediments get compacted and pressed together.",
+     "Little pieces of rock and sand settle and turn into rock over time."
+    ],
+    "wrongs": [
+     "Magma cools and hardens into rock, and that is how sedimentary rock forms.",
+     "Heat and pressure deep underground change an existing rock into a new one.",
+     "Sediments never get pressed or stuck together, they just stay loose and never become rock.",
+     "Sediments get cemented first, then they are deposited in layers on top of each other and compacted into rock.",
+     "It takes only a few minutes for sediment to pile up and turn into solid rock.",
+     "Weathering and erosion break rocks into small pieces and carry them away."
+    ],
+    "concepts": [
+     {
+      "concept": "sediments are deposited in layers",
+      "synonyms": [
+       "sediment settles in layers",
+       "deposition",
+       "layers pile up",
+       "sand and mud build up",
+       "sediments accumulate"
+      ]
+     },
+     {
+      "concept": "compaction",
+      "synonyms": [
+       "compacted",
+       "pressed together",
+       "squished",
+       "pressure from weight",
+       "squeezed"
+      ]
+     },
+     {
+      "concept": "cementation",
+      "synonyms": [
+       "cemented",
+       "glued together",
+       "minerals stick the grains together",
+       "bonded",
+       "stuck together"
+      ]
+     },
+     {
+      "concept": "occurs over a long time",
+      "synonyms": [
+       "over time",
+       "over millions of years",
+       "slowly",
+       "gradually"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 918,
+    "outputTokens": 589
+   },
+   "latencyMs": 7878.261521
+  },
+  "sa-branches": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "legislative, executive, judicial",
+     "The executive, legislative, and judicial branches.",
+     "congress, the president, and the courts",
+     "judicial, legislative and executive",
+     "exec, legislative, judicial"
+    ],
+    "partials": [
+     "legislative and executive",
+     "Congress and the president",
+     "the judicial branch, which is the courts"
+    ],
+    "wrongs": [
+     "Democrats, Republicans, and Independents",
+     "federal, state, and local",
+     "The legislative, executive, and judicial branches are the same as the president, vice president, and cabinet, and nothing else.",
+     "There are no separate branches because the president controls everything.",
+     "legislative, executive, judicial, and military",
+     "The Senate, the House, and the Constitution"
+    ],
+    "concepts": [
+     {
+      "concept": "legislative branch",
+      "synonyms": [
+       "legislative",
+       "legislature",
+       "Congress",
+       "makes laws"
+      ]
+     },
+     {
+      "concept": "executive branch",
+      "synonyms": [
+       "executive",
+       "president",
+       "presidency",
+       "enforces laws"
+      ]
+     },
+     {
+      "concept": "judicial branch",
+      "synonyms": [
+       "judicial",
+       "judiciary",
+       "courts",
+       "Supreme Court",
+       "judges"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 907,
+    "outputTokens": 340
+   },
+   "latencyMs": 3318.651543
+  },
+  "sa-evaporation": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The liquid water gets heat and turns into a gas called water vapor.",
+     "It absorbs heat and changes from liquid to gas.",
+     "water takes in heat energy and becomes vapor",
+     "Liquid -> gas when it heats up.",
+     "When water heats up it gains energy and the liquid changes into water vapor that goes into the air."
+    ],
+    "partials": [
+     "It turns into a gas.",
+     "The water gets heated up.",
+     "It goes up into the air."
+    ],
+    "wrongs": [
+     "The water disappears and is gone forever.",
+     "The water turns into oxygen and hydrogen gas.",
+     "Water vapor cools down and turns into liquid water.",
+     "Water releases heat and changes from gas into liquid.",
+     "The water freezes into ice when it loses heat.",
+     "Water falls from clouds as rain."
+    ],
+    "concepts": [
+     {
+      "concept": "water absorbs heat energy",
+      "synonyms": [
+       "gains heat",
+       "takes in heat",
+       "heats up",
+       "absorbs energy",
+       "gets energy"
+      ]
+     },
+     {
+      "concept": "liquid changes to gas",
+      "synonyms": [
+       "liquid becomes gas",
+       "turns into vapor",
+       "changes state to gas",
+       "liquid to gas",
+       "goes from liquid to vapor"
+      ]
+     },
+     {
+      "concept": "water vapor is the gas",
+      "synonyms": [
+       "water vapor",
+       "vapor",
+       "gaseous water",
+       "steam"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 918,
+    "outputTokens": 414
+   },
+   "latencyMs": 7619.083874999997
+  },
+  "sa-rectangle-area": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "24 cm²",
+     "The area is 24 square centimeters because 6 times 4 is 24.",
+     "24 square cm",
+     "6 x 4 = 24 cm squared",
+     "It's 24 sq cm"
+    ],
+    "partials": [
+     "24",
+     "It's 24 cm",
+     "You multiply 6 times 4 to find the area."
+    ],
+    "wrongs": [
+     "20 cm, because you add all the sides: 6+4+6+4.",
+     "10 square centimeters, because you add 6 and 4 together.",
+     "The area is not 24 square centimeters.",
+     "The area is 4 divided by 6, which is about 0.67 square centimeters.",
+     "28 square centimeters",
+     "The perimeter is 20 cm."
+    ],
+    "concepts": [
+     {
+      "concept": "The numerical value is 24",
+      "synonyms": [
+       "24",
+       "twenty-four",
+       "6 times 4",
+       "6 x 4"
+      ]
+     },
+     {
+      "concept": "Units are square centimeters",
+      "synonyms": [
+       "square centimeters",
+       "cm²",
+       "cm squared",
+       "sq cm",
+       "square cm"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 922,
+    "outputTokens": 316
+   },
+   "latencyMs": 3209.5340959999958
+  },
+  "sa-first-amendment": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "It protects freedom of speech, religion, and the press.",
+     "Your right to say what you want, practice any religion, and peacefully protest.",
+     "speech, press, religion, assembly, petition",
+     "The First Amendment protects free speech, freedom of the press, freedom of religion, the right to assemble, and the right to petition the government.",
+     "religion, speech, and press"
+    ],
+    "partials": [
+     "It protects freedom of speech.",
+     "It protects free speech and freedom of religion.",
+     "It protects people's basic freedoms and rights."
+    ],
+    "wrongs": [
+     "It protects the right to bear arms, the right to a fair trial, and freedom of speech.",
+     "It protects your right to say anything you want with no limits, even threats, so there are no restrictions at all.",
+     "It does not protect freedom of speech or religion, only the press.",
+     "It lets the government control what newspapers print and which religion people follow.",
+     "It protects 10 freedoms, like voting and owning a gun.",
+     "It protects the right to vote and the right to be free from unreasonable searches."
+    ],
+    "concepts": [
+     {
+      "concept": "freedom of speech",
+      "synonyms": [
+       "free speech",
+       "right to speak",
+       "say what you want",
+       "expression"
+      ]
+     },
+     {
+      "concept": "freedom of religion",
+      "synonyms": [
+       "religious freedom",
+       "practice any religion",
+       "worship freely",
+       "choose your religion"
+      ]
+     },
+     {
+      "concept": "freedom of the press",
+      "synonyms": [
+       "free press",
+       "press",
+       "media",
+       "newspapers can print"
+      ]
+     },
+     {
+      "concept": "freedom of assembly and petition",
+      "synonyms": [
+       "assembly",
+       "assemble peacefully",
+       "peaceful protest",
+       "petition the government",
+       "petition"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 923,
+    "outputTokens": 500
+   },
+   "latencyMs": 4593.7360469999985
+  },
+  "sa-stamp-act": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Parliament taxed them but they had no representatives in Parliament, so it wasn't fair.",
+     "taxation without representation",
+     "They didn't get a vote in Parliament but still had to pay the tax.",
+     "The colonists were forced to pay a tax that Parliament made even though nobody there spoke for them.",
+     "No say in Parliament = no right to tax us"
+    ],
+    "partials": [
+     "They didn't want to pay the tax.",
+     "Because it was an unfair tax from Britain.",
+     "They had no representation in Parliament."
+    ],
+    "wrongs": [
+     "They objected because the Stamp Act made them house British soldiers in their homes.",
+     "They thought stamps were too expensive to buy for mailing letters, so they just wanted cheaper stamps.",
+     "The colonists were happy to pay the Stamp Act because they had representatives in Parliament.",
+     "The colonial governments taxed the British, and Parliament thought that was unfair.",
+     "The Stamp Act taxed tea, and the colonists dumped it in Boston Harbor.",
+     "The Stamp Act closed Boston Harbor until the colonists paid for the damage."
+    ],
+    "concepts": [
+     {
+      "concept": "Parliament taxed the colonists",
+      "synonyms": [
+       "Britain taxed them",
+       "British government made them pay a tax",
+       "tax from Parliament",
+       "England taxed the colonies"
+      ]
+     },
+     {
+      "concept": "no representation in Parliament",
+      "synonyms": [
+       "no representatives",
+       "no vote in Parliament",
+       "no say in government",
+       "nobody spoke for them",
+       "taxation without representation"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 926,
+    "outputTokens": 479
+   },
+   "latencyMs": 8053.775944999994
+  },
+  "sa-theme": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The theme is the main message or lesson the author wants you to learn from the story.",
+     "it's the big idea about life that the story is trying to teach you",
+     "The lesson of the story, like what the author wants readers to take away about life.",
+     "main message",
+     "Its the underlying point the writer is making about life or people, the moral readers are supposed to get."
+    ],
+    "partials": [
+     "It's what the story is mostly about.",
+     "The theme is the lesson.",
+     "It is a big idea in the story, like love or friendship."
+    ],
+    "wrongs": [
+     "The theme is the setting, where and when the story takes place.",
+     "The theme is the plot, what happens first, next, and last in the story.",
+     "The theme is the story's title and has nothing to do with a message or lesson.",
+     "The theme is the main character's problem, not a message the author wants to teach.",
+     "The theme is the author's life story and facts about who wrote it.",
+     "The theme is the way the author uses figurative language and rhyme to describe things."
+    ],
+    "concepts": [
+     {
+      "concept": "central message or lesson",
+      "synonyms": [
+       "main message",
+       "lesson",
+       "moral",
+       "central idea",
+       "big idea"
+      ]
+     },
+     {
+      "concept": "about life or human nature",
+      "synonyms": [
+       "about life",
+       "life lesson",
+       "about people",
+       "about the world",
+       "universal truth"
+      ]
+     },
+     {
+      "concept": "author wants readers to understand",
+      "synonyms": [
+       "author wants you to learn",
+       "writer's point",
+       "what readers take away",
+       "author is trying to teach",
+       "author's message"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 914,
+    "outputTokens": 436
+   },
+   "latencyMs": 4769.3801010000025
+  },
+  "sa-circumference": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The circumference is 6π units, which is about 18.85 units.",
+     "C = 2πr = 2π(3) = 6π units",
+     "6π units",
+     "It's 6π, or roughly 18.85 units, since you multiply 2 times pi times the radius of 3.",
+     "6π units long, about 18.85 if you use 3.14 for pi"
+    ],
+    "partials": [
+     "6π",
+     "About 18.85",
+     "2 × π × 3, so the circumference is 18.8 something"
+    ],
+    "wrongs": [
+     "9π units, because you do π times r squared",
+     "The circumference is 3π units, because you just multiply pi by the radius",
+     "The circumference is not 6π units, it is 9π units",
+     "The circumference is 3π units because it's π times the radius, with 6 being the diameter",
+     "The circumference is 28.27 units",
+     "The area is 9π square units, about 28.27 square units"
+    ],
+    "concepts": [
+     {
+      "concept": "Answer of 6π",
+      "synonyms": [
+       "6π",
+       "6 pi",
+       "6 times pi",
+       "2π(3)",
+       "2 × π × 3"
+      ]
+     },
+     {
+      "concept": "Approximate decimal value of about 18.85",
+      "synonyms": [
+       "18.85",
+       "about 18.85",
+       "approximately 18.85",
+       "18.8",
+       "18.84 with 3.14"
+      ]
+     },
+     {
+      "concept": "Units of length",
+      "synonyms": [
+       "units",
+       "unit",
+       "linear units"
+      ]
+     },
+     {
+      "concept": "Uses formula C = 2πr",
+      "synonyms": [
+       "2πr",
+       "C = 2πr",
+       "2 times pi times radius",
+       "πd"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 916,
+    "outputTokens": 468
+   },
+   "latencyMs": 7983.132218999999
+  },
+  "sa-simile-metaphor": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "A simile compares two things using like or as, but a metaphor compares them without using like or as.",
+     "simile = uses like/as, metaphor = doesn't use like or as. both compare things",
+     "They both compare two different things. Similes say one thing is 'like' or 'as' the other and metaphors just say it is the other thing.",
+     "simile has like or as, metaphor doesn't",
+     "A metaphor says something IS something else directly while a simile says it's like or as something else. Both are comparisons."
+    ],
+    "partials": [
+     "A simile uses like or as.",
+     "They both compare two things.",
+     "A metaphor compares two things directly and says one thing is another thing."
+    ],
+    "wrongs": [
+     "A simile compares things and a metaphor is just a regular description that doesn't compare anything.",
+     "A metaphor is when you exaggerate something a lot and a simile is a comparison.",
+     "A simile doesn't use like or as, but a metaphor does.",
+     "A metaphor uses like or as and a simile just says something is something else.",
+     "A simile compares three things and a metaphor compares two things.",
+     "A simile is a word that sounds like what it means and a metaphor is a comparison."
+    ],
+    "concepts": [
+     {
+      "concept": "Both are comparisons of two unlike things",
+      "synonyms": [
+       "both compare",
+       "compare two different things",
+       "both compare two things",
+       "both are comparisons"
+      ]
+     },
+     {
+      "concept": "A simile uses like or as",
+      "synonyms": [
+       "simile uses like or as",
+       "simile has like/as",
+       "simile says like or as",
+       "simile uses the words like or as"
+      ]
+     },
+     {
+      "concept": "A metaphor does not use like or as",
+      "synonyms": [
+       "metaphor doesn't use like or as",
+       "metaphor has no like or as",
+       "metaphor says is directly",
+       "metaphor without like or as"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 930,
+    "outputTokens": 539
+   },
+   "latencyMs": 8094.950108999998
+  },
+  "sa-pythagorean": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "In a right triangle, if you square the two shorter sides and add them, you get the square of the longest side (the hypotenuse).",
+     "a² + b² = c² for right triangles, where c is the hypotenuse",
+     "The hypotenuse squared is equal to the two legs squared added together, but only in a right triangle.",
+     "For a triangle with a 90 degree angle, leg one squared plus leg two squared equals the longest side squared.",
+     "a squared plus b squared equals c squared in a right triangle"
+    ],
+    "partials": [
+     "a² + b² = c²",
+     "It's about the sides of a right triangle and how you add the squares of them.",
+     "The hypotenuse squared equals the sum of the squares of the other sides."
+    ],
+    "wrongs": [
+     "It says that the three angles in a triangle add up to 180 degrees.",
+     "It works for any triangle, you just do a² + b² = c² with the sides.",
+     "The Pythagorean theorem does not work for right triangles, the squares of the sides are never related.",
+     "The square of one of the legs equals the hypotenuse squared plus the other leg squared, so a² = b² + c².",
+     "In a right triangle, the hypotenuse plus the other two sides equals 90, so a + b + c = 90.",
+     "It is the formula for finding the area of a triangle, which is half base times height."
+    ],
+    "concepts": [
+     {
+      "concept": "applies to right triangles",
+      "synonyms": [
+       "right triangle",
+       "90 degree angle",
+       "right angle triangle",
+       "triangle with a right angle"
+      ]
+     },
+     {
+      "concept": "relates the squares of the sides",
+      "synonyms": [
+       "squares of the sides",
+       "a squared and b squared",
+       "side lengths squared",
+       "square each side"
+      ]
+     },
+     {
+      "concept": "sum of squares of the two legs equals square of the hypotenuse",
+      "synonyms": [
+       "a² + b² = c²",
+       "a squared plus b squared equals c squared",
+       "legs squared added equals hypotenuse squared",
+       "two shorter sides squared added equal longest side squared"
+      ]
+     },
+     {
+      "concept": "hypotenuse is the longest side opposite the right angle",
+      "synonyms": [
+       "hypotenuse",
+       "longest side",
+       "side across from the right angle",
+       "c"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 938,
+    "outputTokens": 667
+   },
+   "latencyMs": 9065.795275999997
+  },
+  "sa-vaccine": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "A vaccine gives your body a weak or dead version of a germ so your immune system learns to make antibodies and remembers it, so it fights the real one faster next time.",
+     "it shows the immune system a harmless piece of the germ so the body makes antibodies and memory cells and can attack the real germ quicker later",
+     "Vaccines train your immune system with a fake/safe germ so it remembers how to fight the real germ.",
+     "It puts a harmless part of a germ in you, your body makes antibodies + memory cells, so if the real germ comes you fight it fast.",
+     "teaches the immune system to recognize a germ without getting sick"
+    ],
+    "partials": [
+     "A vaccine has a weak germ in it so your body can make antibodies.",
+     "It helps your immune system fight germs.",
+     "Vaccines let your body remember a germ so you don't get sick."
+    ],
+    "wrongs": [
+     "A vaccine kills all the germs that are already in your body when you get the shot.",
+     "A vaccine is a medicine that cures you after you are already sick, like an antibiotic.",
+     "A vaccine stops your immune system from reacting so the body does not make antibodies to the germ.",
+     "The vaccine gives you the real germ first and then the body makes antibodies after the vaccine is gone, so the vaccine does the fighting later.",
+     "You need to get a vaccine every day for it to keep protecting your body.",
+     "A vaccine makes your skin thicker so germs can't get into the body."
+    ],
+    "concepts": [
+     {
+      "concept": "exposes immune system to harmless/weakened germ or piece",
+      "synonyms": [
+       "weak germ",
+       "dead germ",
+       "harmless part of germ",
+       "safe version of germ",
+       "piece of the germ"
+      ]
+     },
+     {
+      "concept": "body makes antibodies",
+      "synonyms": [
+       "antibodies",
+       "immune response",
+       "immune system makes antibodies",
+       "body learns to fight"
+      ]
+     },
+     {
+      "concept": "memory cells / immune memory",
+      "synonyms": [
+       "memory cells",
+       "remembers the germ",
+       "remembers how to fight",
+       "immunological memory"
+      ]
+     },
+     {
+      "concept": "faster response to real germ later",
+      "synonyms": [
+       "fights real germ faster",
+       "protects from future infection",
+       "quicker next time",
+       "prevents getting sick"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 939,
+    "outputTokens": 682
+   },
+   "latencyMs": 6893.837768000005
+  },
+  "sa-underground-railroad": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "It was a secret system of people and hiding places that helped slaves escape to the North and Canada.",
+     "It helped enslaved people run away to freedom using secret routes and safe houses.",
+     "a secret network that helped slaves get free in the North or Canada",
+     "The Underground Railroad's purpose was to help slaves escape from the South to freedom, with people hiding them in safe houses along the way.",
+     "to help slaves escape"
+    ],
+    "partials": [
+     "It was a secret network of safe houses.",
+     "It helped people get to the North.",
+     "It was to help slaves and hide them from slave catchers."
+    ],
+    "wrongs": [
+     "It was a real underground train that carried slaves to the North.",
+     "It was a subway system built under the ground for transportation in cities.",
+     "It was a network that helped slaves stay hidden on plantations in the South so they could keep working.",
+     "It was meant to capture runaway slaves and return them to their owners.",
+     "It helped about 50 slaves escape to Mexico in total.",
+     "It was a group that fought in the Civil War to end slavery by battle."
+    ],
+    "concepts": [
+     {
+      "concept": "secret network of people and safe houses",
+      "synonyms": [
+       "secret network",
+       "safe houses",
+       "hiding places",
+       "secret routes",
+       "people who helped in secret"
+      ]
+     },
+     {
+      "concept": "helped enslaved people escape",
+      "synonyms": [
+       "help slaves escape",
+       "helped slaves run away",
+       "free slaves",
+       "get slaves out of the South",
+       "helped runaway slaves"
+      ]
+     },
+     {
+      "concept": "to freedom in the North and Canada",
+      "synonyms": [
+       "to freedom",
+       "to the North",
+       "to Canada",
+       "free states",
+       "northern states"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 931,
+    "outputTokens": 497
+   },
+   "latencyMs": 4718.358466999998
+  },
+  "sa-judicial": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The judicial branch interprets the laws and decides if they are constitutional using the courts.",
+     "It explains what laws mean and checks whether a law goes against the Constitution, and the courts do this.",
+     "they interpret laws and rule on if laws are constitutional in court",
+     "Judges in the court system figure out what laws mean and strike down laws that break the Constitution.",
+     "Interprets laws + decides constitutionality"
+    ],
+    "partials": [
+     "It interprets the laws.",
+     "It decides if laws are constitutional.",
+     "The judicial branch runs the courts and the judges decide cases."
+    ],
+    "wrongs": [
+     "The judicial branch makes the laws for the country.",
+     "The judicial branch enforces the laws and makes sure people follow them, like the police.",
+     "The judicial branch does not decide whether laws are constitutional, it only makes laws.",
+     "The judicial branch carries out the laws and the courts write them, so the president and judges swap jobs.",
+     "The judicial branch has 9 judges who each make a law every year.",
+     "The judicial branch declares war and controls the military."
+    ],
+    "concepts": [
+     {
+      "concept": "interprets laws",
+      "synonyms": [
+       "interpret the laws",
+       "explains what laws mean",
+       "explain laws",
+       "understands laws",
+       "reads the laws"
+      ]
+     },
+     {
+      "concept": "decides constitutionality",
+      "synonyms": [
+       "decides if laws are constitutional",
+       "checks laws against the Constitution",
+       "strikes down unconstitutional laws",
+       "judicial review",
+       "laws follow the Constitution"
+      ]
+     },
+     {
+      "concept": "through the courts",
+      "synonyms": [
+       "court system",
+       "courts",
+       "judges",
+       "Supreme Court"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 917,
+    "outputTokens": 499
+   },
+   "latencyMs": 5841.330288000005
+  },
+  "sa-red-blood-cells": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "They carry oxygen from the lungs to all the cells and tissues in the body.",
+     "red blood cells transport O2 around the body and bring CO2 back to the lungs",
+     "They take oxygen to the body parts that need it.",
+     "Red blood cells pick up oxygen in the lungs and deliver it to the tissues, then carry carbon dioxide back to be breathed out.",
+     "carry O2 to the body"
+    ],
+    "partials": [
+     "They carry stuff around the body in the blood.",
+     "They carry carbon dioxide away from the body's tissues back to the lungs.",
+     "They help the body get oxygen."
+    ],
+    "wrongs": [
+     "Red blood cells fight infections and kill germs that get into the body.",
+     "They help the blood clot when you get a cut so you stop bleeding.",
+     "Red blood cells do not carry oxygen, they only carry carbon dioxide.",
+     "They carry oxygen from the body's tissues to the lungs and carry carbon dioxide from the lungs to the tissues.",
+     "Red blood cells make up about 90 percent of the blood and carry nitrogen to the cells.",
+     "They carry nutrients and digested food from the intestines to the cells."
+    ],
+    "concepts": [
+     {
+      "concept": "carry or transport oxygen",
+      "synonyms": [
+       "carry oxygen",
+       "transport O2",
+       "deliver oxygen",
+       "take oxygen",
+       "bring oxygen"
+      ]
+     },
+     {
+      "concept": "from the lungs to body tissues",
+      "synonyms": [
+       "lungs to the body",
+       "to the cells",
+       "to tissues",
+       "to body parts",
+       "around the body"
+      ]
+     },
+     {
+      "concept": "help carry carbon dioxide back (optional detail)",
+      "synonyms": [
+       "carry CO2 back",
+       "take carbon dioxide to lungs",
+       "removes carbon dioxide",
+       "carries CO2 away"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 925,
+    "outputTokens": 557
+   },
+   "latencyMs": 5422.640530999997
+  },
+  "sa-salty-ocean": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Rivers wash salts and minerals from rocks into the ocean, and when the water evaporates the salt is left behind so it builds up over time.",
+     "Rocks break down and rivers carry the minerals to the sea. Water evaporates but the salt doesn't, so the ocean gets saltier.",
+     "salt from eroded rocks gets carried by rivers to the ocean and stays there when water evaporates",
+     "Minerals dissolve out of rock, flow down rivers into the sea, and since only the water evaporates the salts collect.",
+     "Rivers bring dissolved salt from rocks, evaporation leaves the salt behind"
+    ],
+    "partials": [
+     "Rivers carry salt and minerals from rocks into the ocean.",
+     "When ocean water evaporates the salt stays behind and builds up.",
+     "Because of minerals and salts from rocks that get into the water."
+    ],
+    "wrongs": [
+     "The ocean is salty because fish and sea animals put salt in the water when they live there.",
+     "Someone dumped a lot of salt into the ocean a long time ago, and that's why it's salty.",
+     "Rivers carry only fresh water with no salt or minerals, so the salt does not come from rivers or rocks. Salt evaporates away with the water.",
+     "The salt evaporates and then it goes up into the air, then rain brings the water back and the salt stays in the ocean, so rivers make the ocean salty by evaporating.",
+     "The ocean is salty because it contains about 90% salt, which is why it tastes that way.",
+     "The ocean is salty because of the tides and waves from the moon's gravity moving the water around."
+    ],
+    "concepts": [
+     {
+      "concept": "Rivers carry salts/minerals to the ocean",
+      "synonyms": [
+       "rivers carry salt",
+       "runoff brings minerals",
+       "streams wash salt into the sea",
+       "rivers flow into ocean with minerals"
+      ]
+     },
+     {
+      "concept": "Salts and minerals come from weathered/eroded rocks",
+      "synonyms": [
+       "rocks break down",
+       "erosion of rocks",
+       "weathering of rock",
+       "minerals dissolve from rocks"
+      ]
+     },
+     {
+      "concept": "Evaporation leaves salt behind",
+      "synonyms": [
+       "water evaporates but salt stays",
+       "salt left behind",
+       "only water evaporates",
+       "salt doesn't evaporate"
+      ]
+     },
+     {
+      "concept": "Salt accumulates over time",
+      "synonyms": [
+       "builds up",
+       "collects",
+       "gets saltier over time",
+       "concentrates"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 937,
+    "outputTokens": 764
+   },
+   "latencyMs": 10330.699639000006
+  },
+  "sa-linear-equation": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "x is 4",
+     "4",
+     "I subtracted 6 from both sides to get 2x = 8, then divided by 2 and x = 4",
+     "the answer is 4 because 2(4)+6 = 14"
+    ],
+    "partials": [
+     "2x = 8",
+     "subtract 6 from both sides and then divide",
+     "x equals something small like 4 or so but I didn't show work"
+    ],
+    "wrongs": [
+     "x = 10 because 14 - 6 = 8 and 8 + 2 = 10",
+     "x = 7 because I divided 14 by 2 and forgot the 6",
+     "x is not 4",
+     "x = 8",
+     "x = 20 because 14 + 6 = 20",
+     "you solve it by finding the slope of the line"
+    ],
+    "concepts": [
+     {
+      "concept": "x equals 4",
+      "synonyms": [
+       "x = 4",
+       "x is 4",
+       "the answer is 4",
+       "4"
+      ]
+     },
+     {
+      "concept": "subtract 6 from both sides to get 2x = 8",
+      "synonyms": [
+       "2x = 8",
+       "subtract 6",
+       "14 - 6 = 8",
+       "minus 6 from both sides"
+      ]
+     },
+     {
+      "concept": "divide by 2 to isolate x",
+      "synonyms": [
+       "divide by 2",
+       "8/2 = 4",
+       "8 divided by 2",
+       "divide both sides by 2"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 901,
+    "outputTokens": 396
+   },
+   "latencyMs": 7258.394534999999
+  },
+  "sa-foreshadowing": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "It gives hints about what's going to happen later in the story so the reader is prepared and it builds suspense.",
+     "to hint at future events and make the reader anticipate what's coming",
+     "The author drops clues early on about later events, which creates suspense and gets us ready for it.",
+     "hints at what happens next",
+     "Foreshadowing is used to suggest stuff that will happen later so readers aren't totally surprised and they keep wanting to read to find out."
+    ],
+    "partials": [
+     "It gives hints about what will happen later.",
+     "To build suspense in the story.",
+     "It prepares the reader for the ending."
+    ],
+    "wrongs": [
+     "It tells the reader exactly what happens at the end so they don't have to read the whole thing.",
+     "It is when the author describes the setting and the background of the characters at the beginning.",
+     "It makes sure the reader is never surprised and takes away all suspense.",
+     "It shows events that already happened in the past, like a flashback, to explain the story.",
+     "It gives three hints at the beginning, one for each part of the plot, and that's the only place it is used.",
+     "It is to make the story funnier by using exaggeration and jokes."
+    ],
+    "concepts": [
+     {
+      "concept": "gives hints or clues",
+      "synonyms": [
+       "hints",
+       "clues",
+       "suggests",
+       "signals",
+       "foreshadows"
+      ]
+     },
+     {
+      "concept": "about future or later events",
+      "synonyms": [
+       "what will happen later",
+       "upcoming events",
+       "what happens next",
+       "future events",
+       "later in the story"
+      ]
+     },
+     {
+      "concept": "builds suspense or anticipation",
+      "synonyms": [
+       "suspense",
+       "tension",
+       "makes reader curious",
+       "keeps reader interested",
+       "anticipation"
+      ]
+     },
+     {
+      "concept": "prepares the reader",
+      "synonyms": [
+       "gets reader ready",
+       "prepares readers",
+       "not a total surprise",
+       "readies the audience"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 921,
+    "outputTokens": 542
+   },
+   "latencyMs": 6052.55646800001
+  },
+  "sa-decomposers": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "They break down dead plants and animals and put the nutrients back in the soil.",
+     "Decomposers eat dead stuff and recycle the nutrients back into the ground.",
+     "they rot dead organisms and give nutrients back to the soil so plants can use them",
+     "Break down dead things and return nutrients.",
+     "They decompose dead organisms like fungi and bacteria do, which releases nutrients into the soil."
+    ],
+    "partials": [
+     "They break down dead plants and animals.",
+     "They return nutrients to the soil.",
+     "They clean up the ecosystem and recycle things."
+    ],
+    "wrongs": [
+     "They make food from sunlight for the ecosystem.",
+     "Decomposers hunt and eat live animals to control the population.",
+     "Decomposers do not break down dead things, they only live in the soil and leave nutrients alone.",
+     "They take nutrients out of the soil and put them into dead plants and animals.",
+     "Decomposers break down dead things and return about 50% of the nutrients to the air only.",
+     "They spread seeds and pollinate flowers."
+    ],
+    "concepts": [
+     {
+      "concept": "break down dead organisms",
+      "synonyms": [
+       "decompose dead plants and animals",
+       "rot dead things",
+       "eat dead matter",
+       "break down dead stuff",
+       "feed on dead organisms"
+      ]
+     },
+     {
+      "concept": "return nutrients to soil",
+      "synonyms": [
+       "recycle nutrients",
+       "put nutrients back in the ground",
+       "give nutrients back to soil",
+       "release nutrients into the soil",
+       "enrich the soil"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 916,
+    "outputTokens": 465
+   },
+   "latencyMs": 5255.702145999996
+  },
+  "sa-weather-climate": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Weather is what the atmosphere is like right now or over a few days, and climate is the average weather in a place over a lot of years.",
+     "weather = short term, climate = long term average",
+     "Weather changes day to day like rain or sun today, but climate is the usual pattern of weather in an area over decades.",
+     "Climate is the average of weather over a long time, while weather is just the conditions at a certain time and place.",
+     "Weather is today's temperature, wind, and rain; climate is what the weather is normally like in a region over many years, like 30 years."
+    ],
+    "partials": [
+     "Weather is short term and changes quickly.",
+     "Climate is the weather over a long time.",
+     "Weather is what it is like outside today and climate is different."
+    ],
+    "wrongs": [
+     "Weather is the long-term pattern and climate is the short-term condition.",
+     "Weather is the temperature and climate is the rain, they are two different measurements.",
+     "Weather and climate are the same thing, there is no difference.",
+     "Climate changes every day and weather stays the same for years.",
+     "Weather is the average over 100 years and climate is what happens in one hour.",
+     "Climate is caused by the ocean and weather is caused by the moon's gravity pulling on the air."
+    ],
+    "concepts": [
+     {
+      "concept": "weather is short-term atmospheric conditions",
+      "synonyms": [
+       "weather is short term",
+       "day to day conditions",
+       "conditions right now",
+       "what it's like today",
+       "a certain time and place"
+      ]
+     },
+     {
+      "concept": "climate is long-term average pattern",
+      "synonyms": [
+       "average weather over many years",
+       "long term pattern",
+       "weather over decades",
+       "typical weather of a region",
+       "30 years average"
+      ]
+     },
+     {
+      "concept": "difference is time scale",
+      "synonyms": [
+       "short vs long time",
+       "time length",
+       "hours days vs years",
+       "short term vs long term"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 929,
+    "outputTokens": 544
+   },
+   "latencyMs": 6470.0673439999955
+  },
+  "sa-checks-balances": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "So no one branch gets too much power, because each branch can limit the other branches.",
+     "It stops one branch from taking over by letting the branches check each other.",
+     "Each branch can block or limit the others so power stays balanced.",
+     "so no branch is too powerful",
+     "To make sure the president, Congress, and courts all keep each other in check so none of them becomes a dictator."
+    ],
+    "partials": [
+     "So the branches can check each other.",
+     "To keep the government from having too much power.",
+     "To balance the power in government."
+    ],
+    "wrongs": [
+     "So the president has the most power and can control the other branches.",
+     "To make sure the government can pass laws quickly and easily without arguments.",
+     "Checks and balances lets one branch have all the power so the government stays strong.",
+     "The branches are supposed to give each other all their power, so the states can limit the national government.",
+     "The Constitution has 5 branches that each check the others to keep power equal.",
+     "To protect the rights of citizens by listing them in the Bill of Rights."
+    ],
+    "concepts": [
+     {
+      "concept": "prevent any one branch from becoming too powerful",
+      "synonyms": [
+       "no branch too powerful",
+       "stop one branch taking over",
+       "prevent abuse of power",
+       "avoid dictatorship",
+       "keep power balanced"
+      ]
+     },
+     {
+      "concept": "each branch limits or checks the others",
+      "synonyms": [
+       "branches check each other",
+       "branches limit each other",
+       "branches can block each other",
+       "each branch has power over the others",
+       "balance each other"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 923,
+    "outputTokens": 440
+   },
+   "latencyMs": 5167.674851000003
+  },
+  "sa-half-decimal": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Equal, because 1/2 is the same as 0.5.",
+     "They're equal. If you divide 1 by 2 you get 0.5.",
+     "equal, 0.5 = 1/2",
+     "It's equal because half of 1 is 0.5, so both are the same amount.",
+     "0.5 is the same as 1/2 since 5/10 simplifies to 1/2, so neither is bigger."
+    ],
+    "partials": [
+     "Equal.",
+     "They are the same.",
+     "They are close to each other because 1/2 is a fraction and 0.5 is a decimal."
+    ],
+    "wrongs": [
+     "Greater, because 0.5 has a decimal point so it is bigger than 1/2.",
+     "0.5 is less than 1/2 because 5 is smaller than the 1 and 2 added up.",
+     "Not equal, because one is a fraction and one is a decimal so they can't be the same.",
+     "1/2 is greater than 0.5 because 1/2 is a whole fraction and 0.5 is only part of one.",
+     "They are equal because 1/2 = 0.2.",
+     "To compare you have to find a common denominator, like 1/2 and 2/4."
+    ],
+    "concepts": [
+     {
+      "concept": "Answer is equal",
+      "synonyms": [
+       "equal",
+       "the same",
+       "equals",
+       "=",
+       "same value"
+      ]
+     },
+     {
+      "concept": "1/2 converts to 0.5 (same value in fraction and decimal)",
+      "synonyms": [
+       "1/2 = 0.5",
+       "1 divided by 2 is 0.5",
+       "half is 0.5",
+       "5/10 simplifies to 1/2",
+       "different forms of the same number"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 922,
+    "outputTokens": 492
+   },
+   "latencyMs": 4953.671394999998
+  },
+  "cc-water-cycle": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The sun heats water in oceans and lakes and it evaporates into vapor, the vapor cools and condenses into clouds, then it falls as rain or snow and flows back to the ocean and the cycle starts again.",
+     "Water evaporates, condenses to make clouds, then precipitates as rain, snow, or hail, and collects in rivers, lakes and oceans to repeat.",
+     "evaporation -> condensation -> precipitation -> collection, over and over",
+     "Heat from the sun turns liquid water into gas that rises up. When it gets cold up high it turns back into tiny droplets and forms clouds. Then the droplets get heavy and fall as rain or snow and the water runs back into bodies of water.",
+     "Water goes up by evaporating, makes clouds by condensing, comes down as precipitation, and then gathers in the ocean, lakes, or underground so the cycle keeps going."
+    ],
+    "partials": [
+     "The water evaporates from the ocean and goes up into the sky.",
+     "Water falls as rain and goes into rivers and the ocean.",
+     "Clouds form and then it rains."
+    ],
+    "wrongs": [
+     "Water evaporates and goes into space, so it is gone and never comes back to Earth.",
+     "Rain comes from clouds dumping out water they got from the ocean directly, with no evaporation or condensation needed.",
+     "The water cycle does not move water around. Water stays in one place and never evaporates or falls.",
+     "First it rains, then the water condenses into clouds, and then it evaporates into the ocean.",
+     "The water cycle takes about 24 hours for all the water to go around once and then it stops.",
+     "The water cycle is how the water we drink gets cleaned at a water treatment plant and sent through pipes to houses."
+    ],
+    "concepts": [
+     {
+      "concept": "evaporation",
+      "synonyms": [
+       "evaporates",
+       "water turns to vapor",
+       "liquid to gas",
+       "heated by the sun and rises"
+      ]
+     },
+     {
+      "concept": "condensation",
+      "synonyms": [
+       "condenses",
+       "vapor cools into clouds",
+       "gas to liquid",
+       "clouds form"
+      ]
+     },
+     {
+      "concept": "precipitation",
+      "synonyms": [
+       "rain",
+       "snow",
+       "falls from clouds",
+       "rain, snow, sleet, hail"
+      ]
+     },
+     {
+      "concept": "collection and repeat",
+      "synonyms": [
+       "collects in oceans and lakes",
+       "runoff",
+       "cycle repeats",
+       "goes back to the ocean"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 1034,
+    "outputTokens": 751
+   },
+   "latencyMs": 7018.381798999995
+  },
+  "cc-revolution-cause": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The British taxed the colonists with things like the Stamp Act even though colonists had no representatives in Parliament, so they were mad.",
+     "Taxation without representation. Colonists had to pay taxes to Britain but had no vote or say in Parliament, which made them angry.",
+     "The Stamp Act made colonists pay tax on paper goods and they got angry because Parliament passed it without their consent.",
+     "no taxation w/o representation - colonists were upset about being taxed by a government they couldn't vote for",
+     "Britain passed the Intolerable Acts to punish Boston after the Tea Party, and colonists were furious because it took away their rights and self-government."
+    ],
+    "partials": [
+     "The Stamp Act.",
+     "Taxes by Britain caused the American Revolution.",
+     "Taxation without representation."
+    ],
+    "wrongs": [
+     "The Revolution started because the colonists wanted to take over France and expand their land.",
+     "The colonists were angry because Britain would not let them have any taxes at all, so they wanted to pay more.",
+     "The colonists liked the Stamp Act because it gave them representation in Parliament, so they had no reason to be mad.",
+     "Colonists taxed Britain without representation, and that made the British angry enough to start the war.",
+     "The Stamp Act was passed in 1812 and it made the colonists fight the British.",
+     "The colonists wanted to end slavery, so they fought Britain."
+    ],
+    "concepts": [
+     {
+      "concept": "names a specific cause",
+      "synonyms": [
+       "Stamp Act",
+       "taxation without representation",
+       "taxes",
+       "Intolerable Acts",
+       "Proclamation of 1763"
+      ]
+     },
+     {
+      "concept": "British or Parliament imposed it on colonists",
+      "synonyms": [
+       "Britain taxed colonists",
+       "Parliament passed",
+       "King George",
+       "British government"
+      ]
+     },
+     {
+      "concept": "colonists had no representation or say",
+      "synonyms": [
+       "no representation",
+       "no vote in Parliament",
+       "no say",
+       "without consent"
+      ]
+     },
+     {
+      "concept": "it angered colonists",
+      "synonyms": [
+       "angry",
+       "upset",
+       "mad",
+       "protested",
+       "unfair",
+       "furious"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 1049,
+    "outputTokens": 642
+   },
+   "latencyMs": 6213.544141999999
+  },
+  "cc-metaphor-sentence": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "My brother is a bulldozer. This compares my brother to a bulldozer.",
+     "Her smile was the sun. The two things compared are her smile and the sun.",
+     "Life is a roller coaster. It compares life and a roller coaster.",
+     "The test was a nightmare - compares the test to a nightmare.",
+     "Time is a thief. Time and a thief are being compared."
+    ],
+    "partials": [
+     "The classroom was a zoo.",
+     "Her voice is music.",
+     "My room is a pigsty. It's comparing two things."
+    ],
+    "wrongs": [
+     "The classroom was like a zoo. It compares the classroom to a zoo.",
+     "The classroom was loud and messy today. It compares the classroom to a zoo.",
+     "He runs as fast as a cheetah. It compares him and a cheetah.",
+     "The zoo was a classroom. It compares the zoo to the classroom, but the sentence has no metaphor.",
+     "A metaphor says one thing is another using like or as, so my sentence is: She is as brave as a lion.",
+     "I went to the zoo and saw lots of animals. It compares the zoo to animals."
+    ],
+    "concepts": [
+     {
+      "concept": "sentence contains a true metaphor",
+      "synonyms": [
+       "says one thing is another",
+       "direct comparison without like or as",
+       "X is a Y",
+       "figurative statement"
+      ]
+     },
+     {
+      "concept": "does not use like or as",
+      "synonyms": [
+       "no like or as",
+       "not a simile",
+       "no 'like' or 'as'"
+      ]
+     },
+     {
+      "concept": "identifies both things being compared",
+      "synonyms": [
+       "names the two things",
+       "compares X to Y",
+       "X and Y are compared",
+       "subject and what it is compared to"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 1041,
+    "outputTokens": 505
+   },
+   "latencyMs": 6267.591837999993
+  },
+  "cc-food-chain": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "A food chain shows how energy moves from one living thing to another when they eat each other. Example: grass → rabbit → fox.",
+     "It's the order of who eats who, so energy gets passed along. Like algae → small fish → big fish → shark.",
+     "food chain = path of energy through organisms that eat each other, ex. plant → caterpillar → bird → hawk",
+     "Energy is transferred from one organism to the next by eating. Example is corn → mouse → snake → owl.",
+     "a chain of what eats what. grass → cow → human",
+     "Who eats who to pass energy: phytoplankton → zooplankton → fish → seal"
+    ],
+    "partials": [
+     "A food chain shows how energy passes from one organism to another by eating.",
+     "grass → grasshopper → frog → snake",
+     "It shows what eats what in nature."
+    ],
+    "wrongs": [
+     "A food chain is a list of foods that people should eat to be healthy, like fruits, vegetables, and grains.",
+     "A food chain shows how animals and plants compete for space, and the biggest one wins. Example: lion, tiger, bear.",
+     "A food chain does not show energy moving. Organisms live separately and don't eat each other. Example: grass, frog, snake.",
+     "A food chain goes snake → frog → grasshopper → grass, because the predator gives energy to the animals it eats.",
+     "A food chain only has two organisms, like grass → cow, and energy is lost after that.",
+     "A food web shows the water cycle where water evaporates and falls as rain, like ocean → cloud → rain."
+    ],
+    "concepts": [
+     {
+      "concept": "energy is transferred from one organism to another",
+      "synonyms": [
+       "energy passes along",
+       "energy moves between living things",
+       "energy flows through organisms",
+       "energy gets passed on"
+      ]
+     },
+     {
+      "concept": "organisms are linked by eating each other",
+      "synonyms": [
+       "who eats who",
+       "what eats what",
+       "predator and prey",
+       "feeding relationships",
+       "one eats the next"
+      ]
+     },
+     {
+      "concept": "valid example with at least three organisms",
+      "synonyms": [
+       "grass → grasshopper → frog → snake",
+       "plant → rabbit → fox",
+       "algae → small fish → big fish",
+       "three organisms in a feeding line"
+      ]
+     },
+     {
+      "concept": "example in correct order from producer toward consumers",
+      "synonyms": [
+       "arrow points to the eater",
+       "starts with plant or producer",
+       "producer → consumer → predator",
+       "food source first, eater next"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 1038,
+    "outputTokens": 744
+   },
+   "latencyMs": 7522.942548999999
+  },
+  "cc-solve-steps": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "3(x-2)=12 so 3x-6=12, add 6 to get 3x=18, divide by 3 and x=6",
+     "divide both sides by 3 first: x-2=4, then add 2, x=6",
+     "I distributed the 3 to get 3x - 6 = 12. Then 3x = 18. x = 6",
+     "x - 2 = 4 so x = 6",
+     "3x-6=12 -> 3x=18 -> x=6. Checked: 3(6-2)=12"
+    ],
+    "partials": [
+     "x = 6",
+     "3x - 6 = 12, 3x = 18, x = 5",
+     "Distribute the 3 to get 3x - 6 = 12, then add 6 and divide by 3"
+    ],
+    "wrongs": [
+     "3x - 2 = 12, 3x = 14, x = 14/3",
+     "3(x-2)=12 so 3x-6=12, subtract 6 to get 3x=6, x=2",
+     "x = 6 is not right; the answer is x = 4",
+     "12 divided by 3 is 4, then I subtract 2 and get x = 2",
+     "3x - 6 = 12, 3x = 18, x = 15",
+     "You solve an equation by finding the value of the variable that makes it true"
+    ],
+    "concepts": [
+     {
+      "concept": "Apply the distributive property or divide both sides by 3",
+      "synonyms": [
+       "distribute the 3",
+       "3x - 6",
+       "multiply 3 by x and 2",
+       "divide both sides by 3",
+       "x - 2 = 4"
+      ]
+     },
+     {
+      "concept": "Use inverse operations to isolate x",
+      "synonyms": [
+       "add 6 to both sides",
+       "3x = 18",
+       "add 2 to both sides",
+       "divide by 3"
+      ]
+     },
+     {
+      "concept": "Final answer x = 6",
+      "synonyms": [
+       "x = 6",
+       "x equals 6",
+       "6"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 1026,
+    "outputTokens": 562
+   },
+   "latencyMs": 5980.6937180000095
+  },
+  "cc-heart": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The heart pumps blood around the whole body.",
+     "It pumps blood to all the organs and tissues so they get oxygen and nutrients.",
+     "pumps blood",
+     "Its job is to push blood through your body so every cell gets oxygen and food.",
+     "The heart keeps blood moving through the body, carrying oxygen and nutrients to the cells."
+    ],
+    "partials": [
+     "It beats all the time.",
+     "The heart moves stuff around the body.",
+     "It circulates things through the body so we can live."
+    ],
+    "wrongs": [
+     "The heart's main job is to clean the blood and filter out toxins.",
+     "The heart makes oxygen for the body to use.",
+     "The heart does not pump anything, the lungs and blood vessels move the blood on their own.",
+     "The body pumps blood into the heart, and the heart's job is to store it.",
+     "The heart pumps blood to only the lungs, and it has 2 chambers.",
+     "The heart helps you breathe by taking air in and out."
+    ],
+    "concepts": [
+     {
+      "concept": "heart pumps",
+      "synonyms": [
+       "pumps",
+       "pushes",
+       "moves",
+       "forces"
+      ]
+     },
+     {
+      "concept": "blood",
+      "synonyms": [
+       "blood",
+       "red blood cells"
+      ]
+     },
+     {
+      "concept": "throughout the body",
+      "synonyms": [
+       "around the body",
+       "to all organs",
+       "through the body",
+       "to every cell",
+       "circulates"
+      ]
+     },
+     {
+      "concept": "delivers oxygen and nutrients (optional)",
+      "synonyms": [
+       "carries oxygen",
+       "brings nutrients",
+       "oxygen and food",
+       "delivers oxygen"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 1028,
+    "outputTokens": 470
+   },
+   "latencyMs": 4955.338893000007
+  },
+  "cc-ja-student": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "わたしはがくせいです。",
+     "私は学生です",
+     "わたしは学生です",
+     "私はがくせいです"
+    ],
+    "partials": [
+     "私は学生",
+     "わたわはがくせいです",
+     "私が学生です"
+    ],
+    "wrongs": [
+     "私は先生です。",
+     "私は学生じゃないです。",
+     "あなたは学生です。",
+     "学生は私です。",
+     "私は三人の学生です。",
+     "私は日本人です。"
+    ],
+    "concepts": [
+     {
+      "concept": "私は (I as topic)",
+      "synonyms": [
+       "私は",
+       "わたしは",
+       "私わ"
+      ]
+     },
+     {
+      "concept": "学生 (student)",
+      "synonyms": [
+       "学生",
+       "がくせい",
+       "ガクセイ"
+      ]
+     },
+     {
+      "concept": "です (copula, polite)",
+      "synonyms": [
+       "です",
+       "でした",
+       "だ"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 1018,
+    "outputTokens": 249
+   },
+   "latencyMs": 6349.2739839999995
+  },
+  "cc-moon-phases": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "The Moon doesn't make its own light, it reflects sunlight. As it goes around Earth we see different parts of the lit half, so it looks like it changes shape.",
+     "Moon phases happen because the Moon orbits Earth and we view its sunlit side from different angles. The Moon just reflects light from the Sun.",
+     "Sun always lights up half of the Moon. When the Moon moves around Earth, we see more or less of that bright half.",
+     "It reflects the sun's light and orbits Earth so we see different amounts of the lit part.",
+     "Moon orbit + reflected sunlight = we see different parts of the lit side"
+    ],
+    "partials": [
+     "The Moon orbits the Earth so we see it from different positions.",
+     "Because the Moon reflects light from the Sun.",
+     "The Moon moves around Earth and that changes how it looks."
+    ],
+    "wrongs": [
+     "Phases happen because Earth's shadow falls on the Moon. When the shadow covers more of it, we get different phases.",
+     "The Moon makes its own light, and it gets brighter and dimmer during the month.",
+     "The Moon does not orbit Earth and it doesn't reflect sunlight, so the phases have nothing to do with where it is.",
+     "Earth orbits the Moon, and the Moon's light reflects off Earth, which causes the phases.",
+     "The Moon takes 365 days to orbit Earth, so the phases change once a year with the seasons.",
+     "Phases are caused by clouds and the atmosphere blocking part of the Moon, and by the tilt of Earth's axis."
+    ],
+    "concepts": [
+     {
+      "concept": "Moon reflects sunlight",
+      "synonyms": [
+       "reflects sunlight",
+       "reflects light from the Sun",
+       "doesn't make its own light",
+       "sun lights up the Moon",
+       "sunlit half"
+      ]
+     },
+     {
+      "concept": "Moon orbits Earth",
+      "synonyms": [
+       "orbits Earth",
+       "goes around Earth",
+       "revolves around Earth",
+       "moves around the Earth",
+       "Moon's position changes"
+      ]
+     },
+     {
+      "concept": "we see different amounts of the lit half",
+      "synonyms": [
+       "see different parts of the lit side",
+       "different portions lit",
+       "viewing angle changes",
+       "see more or less of the bright half",
+       "different angles"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 1051,
+    "outputTokens": 696
+   },
+   "latencyMs": 9477.746677000003
+  },
+  "cc-declaration": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "It said the colonies were free from Britain in 1776 and that everyone has natural rights and the government only gets power if the people agree to it.",
+     "It's when the 13 colonies broke away from England, and it said people have rights like life and liberty and that government needs the consent of the people.",
+     "Declared independence from Britain and said governments get their power from the people they govern.",
+     "It announced the colonies were no longer part of Britain and explained that people have unalienable rights, so the government has to protect them.",
+     "Independence from Britain + natural rights + government gets power from the people's consent",
+     "It was important because it separated America from Great Britain in 1776 and set up the idea that people are born with rights and that the people choose their government."
+    ],
+    "partials": [
+     "It declared independence from Britain.",
+     "It said that all people have natural rights like life, liberty, and the pursuit of happiness.",
+     "It said the government gets its power from the people who are governed."
+    ],
+    "wrongs": [
+     "It set up the three branches of government and the laws of the United States.",
+     "It's the document that made the Constitution and the Bill of Rights for the country.",
+     "It didn't matter much because the colonies stayed under British rule after it was written.",
+     "It said that the king has the power and the people have to obey the government no matter what.",
+     "It declared independence from Britain in 1812 and ended the war with the British.",
+     "It was a list of taxes the colonies had to pay, like the Stamp Act and the Tea Act."
+    ],
+    "concepts": [
+     {
+      "concept": "Declared independence from Britain",
+      "synonyms": [
+       "colonies became free from England",
+       "broke away from Britain",
+       "separated from Great Britain",
+       "announced independence",
+       "colonies no longer ruled by Britain"
+      ]
+     },
+     {
+      "concept": "Natural rights",
+      "synonyms": [
+       "unalienable rights",
+       "life, liberty and pursuit of happiness",
+       "people are born with rights",
+       "all men are created equal",
+       "people have rights"
+      ]
+     },
+     {
+      "concept": "Government by consent of the governed",
+      "synonyms": [
+       "government gets power from the people",
+       "people agree to be governed",
+       "power comes from the people",
+       "consent of the people"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 1048,
+    "outputTokens": 634
+   },
+   "latencyMs": 6382.03893699999
+  },
+  "cc-states-of-matter": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Solid like ice, liquid like water, and gas like steam.",
+     "solid - rock, liquid - juice, gas - oxygen",
+     "The three states are solid (a desk), liquid (milk), and gas (air).",
+     "Solids: ice. Liquids: water. Gases: steam.",
+     "solid ice, liquid water, gas water vapor"
+    ],
+    "partials": [
+     "Solid, liquid, and gas.",
+     "Solid (ice), liquid (water), and gas.",
+     "The states of matter are solid, liquid and gas, like ice and water."
+    ],
+    "wrongs": [
+     "Solid, liquid, and plasma. Examples are ice, water, and lightning.",
+     "Solid, liquid, gas. Examples are steam for solid, ice for liquid, and water for gas.",
+     "Matter has only two states, solid and liquid, like ice and water.",
+     "There are four states of matter: solid, liquid, gas, and energy.",
+     "The three states are hot, cold, and warm, like fire, ice, and water.",
+     "The three states are atoms, molecules, and elements, like hydrogen, water, and salt."
+    ],
+    "concepts": [
+     {
+      "concept": "Solid is a state of matter, with a correct example",
+      "synonyms": [
+       "solid",
+       "solid like ice",
+       "solid such as rock",
+       "solid like wood"
+      ]
+     },
+     {
+      "concept": "Liquid is a state of matter, with a correct example",
+      "synonyms": [
+       "liquid",
+       "liquid like water",
+       "liquid such as juice",
+       "liquid like milk"
+      ]
+     },
+     {
+      "concept": "Gas is a state of matter, with a correct example",
+      "synonyms": [
+       "gas",
+       "gas like steam",
+       "water vapor",
+       "gas such as air or oxygen"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 1007,
+    "outputTokens": 518
+   },
+   "latencyMs": 7793.498924999993
+  },
+  "cc-tariff-price": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "A tariff is a tax the government puts on imports, so the stuff costs more for people who buy it.",
+     "It's a tax on goods coming in from other countries and it makes them pricier.",
+     "tax on imports = higher prices",
+     "A tariff taxes foreign products when they enter the country, and the importers pass that cost on to buyers so the price goes up.",
+     "It raises the price of imported goods because the government adds a tax on them when they cross the border."
+    ],
+    "partials": [
+     "A tariff is a tax on imported goods.",
+     "It makes imported stuff cost more.",
+     "The government charges extra money on things from other countries."
+    ],
+    "wrongs": [
+     "A tariff is a tax on goods a country sells to other countries, so exports get more expensive.",
+     "A tariff makes imported goods cheaper because it helps trade between countries.",
+     "A tariff doesn't change the price of imported goods at all.",
+     "A tariff is a subsidy where the government pays part of the cost of imports, so prices go down.",
+     "A tariff is when a country completely bans imported goods from coming in.",
+     "A tariff is a limit on how many goods can be imported, like a quota, and it is 10 items per person."
+    ],
+    "concepts": [
+     {
+      "concept": "tariff is a tax",
+      "synonyms": [
+       "tax",
+       "fee",
+       "extra charge",
+       "duty"
+      ]
+     },
+     {
+      "concept": "applies to imported goods",
+      "synonyms": [
+       "imports",
+       "foreign goods",
+       "goods from other countries",
+       "products coming into the country"
+      ]
+     },
+     {
+      "concept": "raises the price",
+      "synonyms": [
+       "more expensive",
+       "prices go up",
+       "costs more",
+       "pricier",
+       "higher prices"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 1043,
+    "outputTokens": 495
+   },
+   "latencyMs": 5168.391812000002
+  },
+  "cc-plant-animal-cell": {
+   "set": {
+    "version": 1,
+    "paraphrases": [
+     "Plant cells have a cell wall, chloroplasts and a big central vacuole, but animal cells don't have those.",
+     "plant cells = cell wall + chloroplasts, animal cells have neither",
+     "Only plant cells have chloroplasts to do photosynthesis and a stiff cell wall around the membrane. Animal cells just have a membrane.",
+     "A plant cell has a large vacuole in the middle and a cell wall, while an animal cell has no cell wall and only small vacuoles.",
+     "Plants cells make food with chloroplasts and have a cell wall for support and a huge water vacuole. Animal cells lack all of these.",
+     "plants have cell walls and chloroplasts"
+    ],
+    "partials": [
+     "Plant cells have a cell wall and animal cells don't.",
+     "Plant cells have chloroplasts.",
+     "Plant cells have a big vacuole and animal cells don't have one like that."
+    ],
+    "wrongs": [
+     "Animal cells have a cell wall and chloroplasts but plant cells don't.",
+     "Plant cells don't have a nucleus but animal cells do.",
+     "Plant cells and animal cells are exactly the same, with no differences in structures.",
+     "Animal cells have chloroplasts so they can make food and plant cells do not.",
+     "Plant cells have a cell wall, chloroplasts, and a vacuole, but animal cells have these too and also have 10 more organelles.",
+     "Plant cells get energy from mitochondria and animal cells get energy from the nucleus."
+    ],
+    "concepts": [
+     {
+      "concept": "plant cells have a cell wall that animal cells lack",
+      "synonyms": [
+       "cell wall",
+       "rigid outer wall",
+       "stiff wall",
+       "cellulose wall"
+      ]
+     },
+     {
+      "concept": "plant cells have chloroplasts that animal cells lack",
+      "synonyms": [
+       "chloroplasts",
+       "chloroplast",
+       "photosynthesis organelles",
+       "green parts that make food"
+      ]
+     },
+     {
+      "concept": "plant cells have a large central vacuole that animal cells lack",
+      "synonyms": [
+       "large central vacuole",
+       "big vacuole",
+       "huge water vacuole",
+       "large vacuole in the middle"
+      ]
+     },
+     {
+      "concept": "names at least two of these structures as unique to plant cells",
+      "synonyms": [
+       "plants have and animals don't",
+       "only plant cells have",
+       "animal cells do not have",
+       "animal cells lack"
+      ]
+     }
+    ],
+    "model": "claude-sonnet-5-5"
+   },
+   "usage": {
+    "inputTokens": 1035,
+    "outputTokens": 732
+   },
+   "latencyMs": 7011.819810999994
+  }
+ }
+}

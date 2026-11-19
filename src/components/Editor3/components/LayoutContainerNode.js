@@ -40,7 +40,7 @@ export class LayoutContainerNode extends ElementNode {
     }
 
     static importJSON(json) {
-        return $createLayoutContainerNode(json.templateColumns);
+        return $createLayoutContainerNode(json.templateColumns).updateFromJSON(json);
     }
 
     canBeEmpty() {

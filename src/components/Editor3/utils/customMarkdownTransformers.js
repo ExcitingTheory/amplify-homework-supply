@@ -302,7 +302,7 @@ export function createCallResponseTransformer(questionsById = {}) {
     export: (node) => {
       if (node.getType() !== CallResponseNode.getType()) return null;
       const { script } = node.exportJSON();
-      const prefix = `${script.cardKey}-q-`;
+      const prefix = `${script.id}-q-`;
       const questionIds = [
         ...new Set(
           script.cues

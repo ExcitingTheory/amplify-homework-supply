@@ -32,7 +32,6 @@ export interface PracticeUser {
 export interface PracticeCollaborationConfig {
   sessionId: string;
   user: PracticeUser;
-  wsUrl?: string;
   connect?: boolean;
   persistence?: boolean;
   onParticipantJoin?: (user: PracticeUser) => void;
@@ -93,7 +92,7 @@ export class PracticeCollaborationProvider extends YjsDocProvider {
 
     super({
       docName,
-      wsUrl: config.wsUrl,
+      collabDocKey: `practice:${config.sessionId}`,
       connect: config.connect ?? true,
       persistence: config.persistence ?? true,
     });

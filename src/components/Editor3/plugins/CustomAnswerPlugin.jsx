@@ -100,11 +100,12 @@ export class CustomAnswerNode extends DecoratorNode {
     if (serializedNode.format !== undefined) {
       node.setFormat(serializedNode.format);
     }
-    return node;
+    return node.updateFromJSON(serializedNode);
   }
 
   exportJSON() {
     return {
+      ...super.exportJSON(),
       type: "custom-answer",
       version: 1,
       ids: [...this.__ids],

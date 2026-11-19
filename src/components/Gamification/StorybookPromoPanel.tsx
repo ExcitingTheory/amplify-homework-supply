@@ -2,8 +2,8 @@
  * StorybookPromoPanel — Displays documentation promo badges
  * earned by completing onboarding tasks in the Storybook instance.
  *
- * Badge claiming happens directly from the Storybook page via Cognito auth
- * and the claimStorybookBadges mutation. This panel simply shows the user
+ * Badge claiming uses a separate real-account connection in the Storybook
+ * Onboarding addon and the claimStorybookBadges mutation. This panel shows the user
  * which promo badges they've earned and links to Storybook to earn more.
  *
  * @module StorybookPromoPanel

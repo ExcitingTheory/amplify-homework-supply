@@ -222,6 +222,17 @@ p {
     user-select: none;
   }
 
+  .editor-comment-gutter-item {
+    position: absolute;
+    z-index: 10;
+  }
+
+  .editor-comment-gutter-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
   .editor-block-number {
     font-size: 12px;
     line-height: 1;

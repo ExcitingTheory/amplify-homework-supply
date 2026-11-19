@@ -11,9 +11,6 @@ import * as Y from "yjs";
 // Create mock functions at module scope
 const mockGetAmplifyClient = vi.fn();
 const mockUseYjsProvider = vi.fn();
-const mockSaveDraftContent = vi.fn();
-const mockSaveYjsSnapshot = vi.fn();
-const mockLoadYjsSnapshot = vi.fn();
 
 // Mock modules
 vi.mock("../utils/amplifyClient", () => ({
@@ -22,12 +19,6 @@ vi.mock("../utils/amplifyClient", () => ({
 
 vi.mock("../yjs/hooks", () => ({
   useYjsProvider: (config: any) => mockUseYjsProvider(config),
-}));
-
-vi.mock("../utils/unitContentStorage", () => ({
-  saveDraftContent: (...args: any[]) => mockSaveDraftContent(...args),
-  saveYjsSnapshot: (...args: any[]) => mockSaveYjsSnapshot(...args),
-  loadYjsSnapshot: (...args: any[]) => mockLoadYjsSnapshot(...args),
 }));
 
 // Import hook after mocks are set up
@@ -46,7 +37,6 @@ describe("useYjsUnit Hook", () => {
     name: "Test Unit",
     description: "Test Description",
     data: JSON.stringify({ content: "Test content" }),
-    yjsSnapshot: null,
     updatedAt: "2024-01-15T10:30:00Z",
     owner: "user-1",
     identityId: "identity-1",
@@ -57,11 +47,6 @@ describe("useYjsUnit Hook", () => {
     // Clear all mocks
     vi.clearAllMocks();
     mockUpdateHandler = null;
-
-    // Set default return values for S3 mocks
-    mockSaveDraftContent.mockResolvedValue(undefined);
-    mockSaveYjsSnapshot.mockResolvedValue(undefined);
-    mockLoadYjsSnapshot.mockResolvedValue(null);
 
     // Create Yjs document
     mockDoc = new Y.Doc();
@@ -181,26 +166,6 @@ describe("useYjsUnit Hook", () => {
       expect(result.current.unit).toBeNull();
     });
 
-    it("should apply Yjs snapshot if exists", async () => {
-      const snapDoc = new Y.Doc();
-      const snapText = snapDoc.getText("editorContent");
-      snapText.insert(0, "Snapshot content");
-      const snapshot = Y.encodeStateAsUpdate(snapDoc);
-      const base64Snapshot = Buffer.from(snapshot).toString("base64");
-
-      mockClient.models.Unit.get.mockResolvedValueOnce({
-        data: { ...mockUnitData, yjsSnapshot: base64Snapshot },
-      });
-
-      const { result } = renderHook(() => useYjsUnit({ unitId: "unit-1" }));
-
-      await waitFor(() => expect(result.current.unit).toBeTruthy());
-
-      // Verify snapshot was loaded by checking unit has yjsSnapshot field
-      expect(result.current.unit.yjsSnapshot).toBe(base64Snapshot);
-
-      snapDoc.destroy();
-    });
   });
 
   describe("Provider Initialization", () => {
@@ -209,14 +174,15 @@ describe("useYjsUnit Hook", () => {
 
       expect(mockUseYjsProvider).toHaveBeenCalledWith({
         docName: "unit-unit-123",
+        collabDocKey: "unit:unit-123",
         connect: true,
         persistence: true,
       });
     });
 
-    it("should respect enableWebSocket option", async () => {
+    it("should respect the connect option", async () => {
       renderHook(() =>
-        useYjsUnit({ unitId: "unit-1", enableWebSocket: false }),
+        useYjsUnit({ unitId: "unit-1", connect: false }),
       );
 
       expect(mockUseYjsProvider).toHaveBeenCalledWith(
@@ -312,16 +278,18 @@ describe("useYjsUnit Hook", () => {
 
       await waitFor(() => expect(result.current.unit).toBeTruthy());
 
-      mockYText.insert(0, "Force save test");
+      mockYMap.set("name", "Force save test");
 
       await act(async () => {
         await result.current.forceSave();
       });
 
-      expect(mockClient.models.Unit.update).toHaveBeenCalled();
+      expect(mockClient.models.Unit.update).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "Force save test" }),
+      );
     });
 
-    it("never overwrites the Lexical draft with the unrelated editorContent text", async () => {
+    it("does not persist Lexical content through the metadata hook", async () => {
       const { result } = renderHook(() => useYjsUnit({ unitId: "unit-1" }));
 
       await waitFor(() => expect(result.current.unit).toBeTruthy());
@@ -332,44 +300,7 @@ describe("useYjsUnit Hook", () => {
         await result.current.forceSave();
       });
 
-      expect(mockSaveDraftContent).not.toHaveBeenCalled();
-      expect(mockSaveYjsSnapshot).toHaveBeenCalled();
-      const restored = new Y.Doc();
-      Y.applyUpdate(restored, mockSaveYjsSnapshot.mock.calls[0][2]);
-      expect(restored.get("root", Y.XmlText).toString()).toBe("Saved Lexical content");
-      expect(mockYText.toString()).toBe("");
-      restored.destroy();
-    });
-
-    it("should encode Yjs state as Uint8Array snapshot", async () => {
-      const { result } = renderHook(() => useYjsUnit({ unitId: "unit-1" }));
-
-      await waitFor(() => expect(result.current.unit).toBeTruthy());
-
-      mockYText.insert(0, "Snapshot test");
-
-      await act(async () => {
-        await result.current.forceSave();
-      });
-
-      // Yjs state is saved to S3 via saveYjsSnapshot as Uint8Array
-      expect(mockSaveYjsSnapshot).toHaveBeenCalledWith(
-        "identity-1",
-        "unit-1",
-        expect.any(Uint8Array),
-      );
-    });
-
-    it("does not advance metadata when snapshot persistence fails", async () => {
-      const { result } = renderHook(() => useYjsUnit({ unitId: "unit-1" }));
-      await waitFor(() => expect(result.current.unit).toBeTruthy());
-      mockSaveYjsSnapshot.mockRejectedValueOnce(new Error("snapshot upload failed"));
-      await act(async () => {
-        await expect(result.current.forceSave()).rejects.toThrow("snapshot upload failed");
-      });
       expect(mockClient.models.Unit.update).not.toHaveBeenCalled();
-      expect(mockSaveDraftContent).not.toHaveBeenCalled();
-      expect(result.current.error?.message).toBe("snapshot upload failed");
     });
 
     it("should include metadata in save", async () => {
@@ -396,6 +327,8 @@ describe("useYjsUnit Hook", () => {
 
       await waitFor(() => expect(result.current.unit).toBeTruthy());
 
+      mockYMap.set("name", "Updated Name");
+
       await act(async () => {
         await result.current.forceSave();
       });
@@ -414,6 +347,7 @@ describe("useYjsUnit Hook", () => {
       const { result } = renderHook(() => useYjsUnit({ unitId: "unit-1" }));
 
       await waitFor(() => expect(result.current.unit).toBeTruthy());
+      mockYMap.set("name", "Conflict test");
 
       await expect(
         act(async () => {
@@ -434,6 +368,7 @@ describe("useYjsUnit Hook", () => {
       const initialGetCalls = mockClient.models.Unit.get.mock.calls.length;
 
       try {
+        mockYMap.set("name", "Conflict test");
         await act(async () => {
           await result.current.forceSave();
         });
@@ -451,21 +386,21 @@ describe("useYjsUnit Hook", () => {
 
   describe("Cleanup", () => {
     it("should unsubscribe on unmount", async () => {
-      const unsubscribeMock = vi.fn();
-      mockProvider.onUpdate.mockReturnValueOnce(unsubscribeMock);
+      const observe = vi.spyOn(mockYMap, "observe");
+      const unobserve = vi.spyOn(mockYMap, "unobserve");
 
       const { unmount } = renderHook(() => useYjsUnit({ unitId: "unit-1" }));
 
-      await waitFor(() => expect(mockProvider.onUpdate).toHaveBeenCalled());
+      await waitFor(() => expect(observe).toHaveBeenCalled());
 
       unmount();
 
-      expect(unsubscribeMock).toHaveBeenCalled();
+      expect(unobserve).toHaveBeenCalled();
     });
   });
 
   describe("Edge Cases", () => {
-    it("should handle empty content", async () => {
+    it("does not write when the metadata map is empty", async () => {
       const { result } = renderHook(() => useYjsUnit({ unitId: "unit-1" }));
 
       await waitFor(() => expect(result.current.unit).toBeTruthy());
@@ -474,7 +409,7 @@ describe("useYjsUnit Hook", () => {
         await result.current.forceSave();
       });
 
-      expect(mockClient.models.Unit.update).toHaveBeenCalled();
+      expect(mockClient.models.Unit.update).not.toHaveBeenCalled();
     });
 
     it("should handle special characters", async () => {
@@ -488,11 +423,7 @@ describe("useYjsUnit Hook", () => {
         await result.current.forceSave();
       });
 
-      expect(mockSaveDraftContent).not.toHaveBeenCalled();
-      const restored = new Y.Doc();
-      Y.applyUpdate(restored, mockSaveYjsSnapshot.mock.calls[0][2]);
-      expect(restored.getText("editorContent").toString()).toBe('こんにちは 🎌 "quotes"');
-      restored.destroy();
+      expect(mockClient.models.Unit.update).not.toHaveBeenCalled();
     });
   });
 });

@@ -45,8 +45,6 @@ export interface ChatPanelProps {
   scope?: TopicScope;
   /** Members list for @mention autocomplete */
   members?: MemberInfo[];
-  /** WebSocket URL override */
-  wsUrl?: string;
   /** Incrementing counter — any change forces the drawer open (external trigger) */
   forceOpenSignal?: number;
   /** Topic name to select/create once the drawer is forced open */
@@ -63,7 +61,6 @@ export function ChatPanel({
   user,
   scope,
   members = [],
-  wsUrl,
   forceOpenSignal,
   pendingTopicName,
 }: ChatPanelProps) {
@@ -77,7 +74,7 @@ export function ChatPanel({
   // Connect to the Yjs chat room
   const { provider, isConnected } = useChatRoom(
     roomId
-      ? { roomType, roomId, user, wsUrl, connect: true, persistence: true }
+      ? { roomType, roomId, user, connect: true, persistence: true }
       : null,
   );
 

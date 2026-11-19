@@ -18,73 +18,7 @@
 import { createHeadlessEditor } from "@lexical/headless";
 import { $generateHtmlFromNodes } from "@lexical/html";
 import { parseHTML } from "linkedom";
-
-import { HeadingNode, QuoteNode } from "@lexical/rich-text";
-import { ListNode, ListItemNode } from "@lexical/list";
-import { CodeNode, CodeHighlightNode } from "@lexical/code";
-import { LinkNode, AutoLinkNode } from "@lexical/link";
-import { HorizontalRuleNode } from "@lexical/extension";
-import { HashtagNode } from "@lexical/hashtag";
-import { TableCellNode, TableNode, TableRowNode } from "@lexical/table";
-
-// Import custom nodes — server-safe extractions (no React dependencies)
-import {
-  YouTubeNode,
-  MeaningAssociationNode,
-  QuizNode,
-  PlaylistNode,
-  PdfViewerNode,
-  ImageNode,
-  AnswerNode,
-  CustomAnswerNode,
-  ArmorEditorNode,
-  FileMetadataNode,
-  CallResponseNode,
-  AutocompleteNode,
-  AIContentSuggestionNode,
-  AILoadingNode,
-} from "@/components/Editor3/nodes/server-nodes";
-import { WordBlockNode } from "@/components/Editor3/nodes/WordBlockNode";
-// These are already server-safe (only lexical + @lexical/utils imports)
-import { LayoutContainerNode } from "@/components/Editor3/components/LayoutContainerNode";
-import { LayoutItemNode } from "@/components/Editor3/components/LayoutItemNode";
-
-/**
- * All node types registered in the headless editor.
- * Must match EditorNodes from editorConfig.ts.
- */
-const headlessNodes: any[] = [
-  HeadingNode,
-  ListNode,
-  ListItemNode,
-  QuoteNode,
-  HashtagNode,
-  TableNode,
-  TableRowNode,
-  TableCellNode,
-  HorizontalRuleNode,
-  CodeNode,
-  CodeHighlightNode,
-  LinkNode,
-  AutoLinkNode,
-  YouTubeNode,
-  WordBlockNode,
-  MeaningAssociationNode,
-  AutocompleteNode,
-  AIContentSuggestionNode,
-  AILoadingNode,
-  ImageNode,
-  QuizNode,
-  PlaylistNode,
-  PdfViewerNode,
-  LayoutContainerNode,
-  LayoutItemNode,
-  AnswerNode,
-  CustomAnswerNode,
-  ArmorEditorNode,
-  FileMetadataNode,
-  CallResponseNode,
-];
+import { headlessNodes } from "@/components/Editor3/headlessNodes";
 
 /**
  * Sets up a linkedom DOM environment and returns a cleanup function.

@@ -16,11 +16,12 @@ export class FileMetadataNode extends DecoratorNode {
   static importJSON(serializedNode) {
     const { file, parsedContent } = serializedNode;
     const node = $createFileMetadataNode(file, parsedContent);
-    return node;
+    return node.updateFromJSON(serializedNode);
   }
 
   exportJSON() {
     return {
+      ...super.exportJSON(),
       file: this.__file,
       parsedContent: this.__parsedContent,
       type: "file-metadata",

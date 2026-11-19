@@ -23,21 +23,19 @@ const unitContext = {
   questionBank: {
     "question-1": {
       id: "question-1",
-      prompt: "What is the planet of The Magus?",
+      prompt: "Which planet is closest to the Sun?",
       answer: "Mercury",
       metadata: JSON.stringify({
-        card: "trump-i-the-magus",
         field: "planet",
-        accept: ["Hermes"],
+        accept: ["planet Mercury"],
       }),
     },
     "question-2": {
       id: "question-2",
-      prompt: "What is the Hebrew letter of The Magus?",
-      answer: "Beth",
+      prompt: "Which planet is largest?",
+      answer: "Jupiter",
       metadata: JSON.stringify({
-        card: "trump-i-the-magus",
-        field: "hebrewLetter",
+        field: "planet",
         accept: [],
       }),
     },
@@ -109,7 +107,7 @@ export const GenerateCuesFromQuestions: Story = {
     );
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.click(
-      await body.findByText("What is the planet of The Magus?"),
+      await body.findByText("Which planet is closest to the Sun?"),
     );
     await userEvent.click(
       canvas.getByRole("button", { name: "Add selected questions as cues" }),
@@ -120,7 +118,7 @@ export const GenerateCuesFromQuestions: Story = {
     await expect(canvas.getByText("Cue 3: Answer")).toBeInTheDocument();
     // Mercury is both the expected response and the spoken answer text.
     await expect(canvas.getAllByDisplayValue("Mercury")).toHaveLength(2);
-    await expect(canvas.getByDisplayValue("Hermes")).toBeInTheDocument();
+    await expect(canvas.getByDisplayValue("planet Mercury")).toBeInTheDocument();
     await waitFor(() =>
       expect(
         canvas.getByRole("button", { name: "Generate audio" }),

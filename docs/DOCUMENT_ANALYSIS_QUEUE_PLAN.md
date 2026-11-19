@@ -54,7 +54,7 @@ Decision log: always use the workflow (2026-10-19); verify every page with an in
 
 Offline annotated scoring and its explicit evidence contract are documented in
 `test/fixtures/biology/README.md`; strict Thoth mismatch diagnostics are in
-`docs/THOTH_CALL_AND_RESPONSE_PLAN.md` §12. No live model evaluation, seed or
+`docs/THOTH_TEST_DATA.md` §12. No live model evaluation, seed or
 deployment was performed. A fresh extraction is still needed before claiming
 an improvement in actual model recall.
 

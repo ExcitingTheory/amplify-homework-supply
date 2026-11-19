@@ -1,0 +1,137 @@
+{
+ "arm": "contrast-rule",
+ "predictionArm": "semantic-contrast-rule",
+ "features": 27,
+ "trainRowsReal": 366,
+ "syntheticRows": 178,
+ "syntheticWeight": 1.0,
+ "oofAccuracy": 0.6557377049180327,
+ "oofPassAccuracy": 0.7923497267759563,
+ "reviewThresholds": {
+  "0": 0.95,
+  "1": 0.95,
+  "2": 0.95,
+  "3": 0.95,
+  "4": 0.95
+ },
+ "featureImportance": [
+  {
+   "feature": "jaro_winkler",
+   "gain_share": 0.09656961572164886
+  },
+  {
+   "feature": "cos_sq",
+   "gain_share": 0.08762499943275556
+  },
+  {
+   "feature": "clause_cov_min",
+   "gain_share": 0.08256798685479164
+  },
+  {
+   "feature": "len_ratio",
+   "gain_share": 0.0735463333548504
+  },
+  {
+   "feature": "tok_jaccard_demoted",
+   "gain_share": 0.06875271847299316
+  },
+  {
+   "feature": "ref_recall",
+   "gain_share": 0.0670875375198944
+  },
+  {
+   "feature": "len_tokens",
+   "gain_share": 0.06592564704855794
+  },
+  {
+   "feature": "lev_sim",
+   "gain_share": 0.057745286297339604
+  },
+  {
+   "feature": "clause_best",
+   "gain_share": 0.05684526956321473
+  },
+  {
+   "feature": "cos_sr_minus_sq",
+   "gain_share": 0.05637771684643088
+  },
+  {
+   "feature": "char3_jaccard",
+   "gain_share": 0.054607976492560044
+  },
+  {
+   "feature": "clause_cov_mean",
+   "gain_share": 0.052388946401573704
+  },
+  {
+   "feature": "stu_precision",
+   "gain_share": 0.04326125882325399
+  },
+  {
+   "feature": "cos_sr",
+   "gain_share": 0.037726661624433264
+  },
+  {
+   "feature": "neg_student",
+   "gain_share": 0.03544883456122355
+  },
+  {
+   "feature": "neg_mismatch",
+   "gain_share": 0.021904218607747442
+  },
+  {
+   "feature": "copy_question",
+   "gain_share": 0.011818559237620159
+  },
+  {
+   "feature": "cos_sc",
+   "gain_share": 0.011683546915485434
+  },
+  {
+   "feature": "type_short_answer",
+   "gain_share": 0.005945212587707251
+  },
+  {
+   "feature": "type_definition",
+   "gain_share": 0.004437267806406508
+  },
+  {
+   "feature": "num_recall",
+   "gain_share": 0.0026877512777882884
+  },
+  {
+   "feature": "neg_reference",
+   "gain_share": 0.0023930587911331494
+  },
+  {
+   "feature": "type_custom_criteria",
+   "gain_share": 0.0014181917237875883
+  },
+  {
+   "feature": "num_extra",
+   "gain_share": 0.0012354040368024724
+  },
+  {
+   "feature": "injection",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "no_attempt",
+   "gain_share": 0.0
+  },
+  {
+   "feature": "lang_ja",
+   "gain_share": 0.0
+  }
+ ],
+ "config": {
+  "embed": "Xenova/all-MiniLM-L6-v2",
+  "nli": null,
+  "refs": null,
+  "refModel": null,
+  "refFeatures": false,
+  "contrast": [
+   "rule"
+  ]
+ }
+}

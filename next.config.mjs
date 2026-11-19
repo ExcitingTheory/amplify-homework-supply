@@ -1,4 +1,3 @@
-import { readFileSync } from "fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import createNextIntlPlugin from "next-intl/plugin";
@@ -11,28 +10,6 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 const withBundleAnalyzer = withBundleAnalyzerInit({
   enabled: process.env.ANALYZE === "true",
 });
-
-// Derive WebSocket URL from amplify_outputs.json at build time
-function getWebSocketUrl() {
-  // Explicit env var takes priority (local dev override)
-  if (process.env.NEXT_PUBLIC_YJS_WS_URL) {
-    return process.env.NEXT_PUBLIC_YJS_WS_URL;
-  }
-  if (process.env.NODE_ENV === "development") {
-    return "wss://localhost:3001";
-  }
-  try {
-    const outputs = JSON.parse(readFileSync("./amplify_outputs.json", "utf-8"));
-    const wsConfig = outputs?.custom?.WEBSOCKET_API;
-    if (wsConfig?.apiId && wsConfig?.stageName && wsConfig?.region) {
-      return `wss://${wsConfig.apiId}.execute-api.${wsConfig.region}.amazonaws.com/${wsConfig.stageName}`;
-    }
-  } catch {
-    // amplify_outputs.json not available (CI, first build, etc.)
-  }
-  // Use wss:// for local dev since Next.js runs with --experimental-https
-  return "wss://localhost:3001";
-}
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -79,7 +56,6 @@ const nextConfig = {
 
   // Environment variables exposed to the browser
   env: {
-    NEXT_PUBLIC_YJS_WS_URL: getWebSocketUrl(),
     NEXT_PUBLIC_ENABLE_WORKBOOK_COLLABORATION:
       process.env.NEXT_PUBLIC_ENABLE_WORKBOOK_COLLABORATION || "true",
     // CloudFront CDN domain — populated from amplify_outputs.json during build.

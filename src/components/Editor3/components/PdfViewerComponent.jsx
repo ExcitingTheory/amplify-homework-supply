@@ -7,7 +7,7 @@
  * @module PdfViewerComponent
  */
 
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { Box, IconButton, Typography, Paper, ButtonGroup, Skeleton, Tooltip } from '@mui/material';
 import { useColorScheme } from '@mui/material/styles';
 import { Document, Page, pdfjs } from 'react-pdf';
@@ -81,12 +81,6 @@ function writeDarkPagesOverride(value) {
     }
 }
 
-const pdfOptions = {
-    cMapUrl: '/cmaps/',
-    cMapPacked: true,
-    standardFontDataUrl: '/standard_fonts/',
-};
-
 /**
  * PdfViewerComponent - Displays PDF documents with controls.
  * 
@@ -107,6 +101,36 @@ export default function PdfViewerComponent({
     const [editor] = useLexicalComposerContext();
     const [isSelected, setSelected, clearSelection] = useLexicalNodeSelection(nodeKey);
     const containerRef = useRef(null);
+    const workerRef = useRef(null);
+    if (typeof window !== 'undefined' && workerRef.current === null) {
+        workerRef.current = new pdfjs.PDFWorker();
+    }
+    const pdfOptionsRef = useRef(null);
+    if (pdfOptionsRef.current === null) {
+        pdfOptionsRef.current = {
+            cMapUrl: '/cmaps/',
+            cMapPacked: true,
+            standardFontDataUrl: '/standard_fonts/',
+            ...(workerRef.current ? { worker: workerRef.current } : {}),
+        };
+    }
+
+    useLayoutEffect(() => {
+        return () => {
+            const worker = workerRef.current;
+            if (!worker) return;
+
+            // End fake-worker messaging before react-pdf destroys its loading task.
+            const port = worker.port;
+            if (typeof port?.terminate === 'function') {
+                port.terminate();
+            }
+            worker.destroy();
+            workerRef.current = null;
+            pdfOptionsRef.current = null;
+        };
+    }, []);
+
     const [pdfUrl, setPdfUrl] = useState(null);
     const [currentPage, setCurrentPage] = useState(1);
     const [numPages, setNumPages] = useState(null);
@@ -602,7 +626,7 @@ export default function PdfViewerComponent({
                         file={pdfUrl}
                         onLoadSuccess={onDocumentLoadSuccess}
                         onLoadError={onDocumentLoadError}
-                        options={pdfOptions}
+                        options={pdfOptionsRef.current}
                         loading={
                             <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, py: 4 }}>
                                 <Skeleton variant="rectangular" width="80%" height={300} sx={{ borderRadius: 1 }} />

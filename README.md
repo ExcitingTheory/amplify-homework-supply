@@ -2,6 +2,36 @@
 
 An interactive elearning platform built with Next.js, AWS Amplify Gen 2, and OpenAI. Instructors author rich multimedia lessons with a custom Lexical editor; students complete graded workbooks with real-time AI tutoring support.
 
+## Video walkthroughs
+
+<table>
+  <tr>
+    <td align="center">
+      <a href="https://www.youtube.com/watch?v=y8puwLGTkts">
+        <img src="./public/videos/01-instructor-builds-a-lesson.gif" alt="Instructor builds a lesson" width="300" />
+      </a>
+      <br />
+      <a href="https://www.youtube.com/watch?v=y8puwLGTkts"><strong>Instructor builds a lesson</strong></a>
+    </td>
+    <td align="center">
+      <a href="https://www.youtube.com/watch?v=QFWOvt913uo">
+        <img src="./public/videos/02-learner-ai-graded-exercise.gif" alt="Learner completes an AI-graded exercise" width="300" />
+      </a>
+      <br />
+      <a href="https://www.youtube.com/watch?v=QFWOvt913uo"><strong>Learner AI-graded exercise</strong></a>
+    </td>
+    <td align="center">
+      <a href="https://www.youtube.com/watch?v=5q2axsMtWXo">
+        <img src="./public/videos/03-admin-tour.gif" alt="Administrator tour" width="300" />
+      </a>
+      <br />
+      <a href="https://www.youtube.com/watch?v=5q2axsMtWXo"><strong>Admin tour</strong></a>
+    </td>
+  </tr>
+</table>
+
+[![Deploy to AWS Amplify](https://oneclick.amplifyapp.com/button.svg)](https://console.aws.amazon.com/amplify/home#/deploy?repo=https://github.com/ExcitingTheory/amplify-homework-supply)
+
 **[Live demo](https://www.homework.supply) · [Discord](https://discord.gg/BNsTK6nvYw) · [Storybook](https://excitingtheory.github.io/amplify-homework-supply)**
 
 ## Start here

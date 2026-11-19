@@ -44,6 +44,7 @@ import {
 import { useThemeDrafts } from "../themes/themeDrafts";
 import { getSemanticLessonContentStyles, SEMANTIC_THEME } from "../themes/semanticTheme";
 import { ExerciseBlockCard } from "../components/Editor3/components/ExerciseBlockCard";
+import { EditorToastProvider } from "../components/Editor3/context/EditorToastContext";
 import { BadgeIcon } from "../components/Gamification/BadgeIcon";
 import {
   BadgeShelf,
@@ -3761,22 +3762,24 @@ export const RecurringPatterns: Story = {
     });
     return (
       <ThemeProvider theme={theme}>
-        <Paper
-          data-mui-color-scheme="light"
-          elevation={0}
-          sx={{ p: 4, minHeight: "100vh", bgcolor: "background.default" }}
-        >
-          <Typography variant="h4" gutterBottom>
-            Recurring Patterns
-          </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
-            Dashboard cards, workbook gates, instructor review chips, search
-            bars, app bars, drawers, completion modals, empty states, AI chat
-            messages, and graded editor blocks — all built from the same
-            semantic rounding, elevation, spacing, color, and density tokens.
-          </Typography>
-          <RecurringPatternsTabs />
-        </Paper>
+        <EditorToastProvider>
+          <Paper
+            data-mui-color-scheme="light"
+            elevation={0}
+            sx={{ p: 4, minHeight: "100vh", bgcolor: "background.default" }}
+          >
+            <Typography variant="h4" gutterBottom>
+              Recurring Patterns
+            </Typography>
+            <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
+              Dashboard cards, workbook gates, instructor review chips, search
+              bars, app bars, drawers, completion modals, empty states, AI chat
+              messages, and graded editor blocks — all built from the same
+              semantic rounding, elevation, spacing, color, and density tokens.
+            </Typography>
+            <RecurringPatternsTabs />
+          </Paper>
+        </EditorToastProvider>
       </ThemeProvider>
     );
   },

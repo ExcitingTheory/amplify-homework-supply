@@ -5,12 +5,27 @@ import userEvent from "@testing-library/user-event";
 import PdfViewerComponent, { DARK_PAGES_STORAGE_KEY } from "../PdfViewerComponent";
 import getCachedUrl from "../../../../utils/getCachedUrl";
 
+const pdfWorkerState = vi.hoisted(() => ({ workers: [] as Array<{
+  port: { terminate: ReturnType<typeof vi.fn> };
+  destroy: ReturnType<typeof vi.fn>;
+}> }));
+
 vi.mock("react-pdf", () => ({
   Document: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   Page: ({ width, scale = 1 }: { width: number; scale?: number }) => (
     <div className="react-pdf__Page" data-testid="pdf-page" data-width={width * scale}>PDF page</div>
   ),
-  pdfjs: { GlobalWorkerOptions: {} },
+  pdfjs: {
+    GlobalWorkerOptions: {},
+    PDFWorker: class {
+      port = { terminate: vi.fn() };
+      destroy = vi.fn();
+
+      constructor() {
+        pdfWorkerState.workers.push(this);
+      }
+    },
+  },
 }));
 vi.mock("../../../../utils/getCachedUrl", () => ({ default: vi.fn() }));
 vi.mock("@lexical/react/LexicalComposerContext", () => ({
@@ -30,6 +45,7 @@ vi.mock("@lexical/react/useLexicalNodeSelection", () => ({
 
 afterEach(() => {
   cleanup();
+  pdfWorkerState.workers.length = 0;
   selection.isSelected = false;
   scheme.mode = "system";
   scheme.systemMode = "light";
@@ -113,6 +129,19 @@ describe("PdfViewerComponent", () => {
     expect(container.querySelector("[data-pdf-page-content]")).not.toHaveStyle({ maxHeight: "800px" });
     unmount();
     expect(disconnect).toHaveBeenCalled();
+  });
+
+  it("terminates its worker before unmount cleanup", async () => {
+    vi.mocked(getCachedUrl).mockResolvedValue("https://example.com/sample.pdf");
+    const { unmount } = render(<PdfViewerComponent {...props} />);
+    await screen.findByTestId("pdf-page");
+
+    const worker = pdfWorkerState.workers[pdfWorkerState.workers.length - 1];
+    if (!worker) throw new Error("PDF worker was not created");
+
+    unmount();
+    expect(worker.port.terminate).toHaveBeenCalledOnce();
+    expect(worker.destroy).toHaveBeenCalledOnce();
   });
 
   it("fills wide editors and keeps the selection outline inside the scroll viewport", async () => {
