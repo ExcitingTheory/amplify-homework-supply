@@ -110,8 +110,9 @@ describe("authorizeCollabMqttConnection", () => {
     );
   });
 
-  it("persists only live-authorized rooms in the connection registry", async () => {
+  it("registers ticket rooms before rechecking live access", async () => {
     let registeredRooms: Array<{ docKey: string; mode: "r" | "rw" }> = [];
+    const calls: string[] = [];
     await authorizeCollabMqttConnection(
       createEvent([
         { docType: "unit", docId: "owned", mode: "rw" },
@@ -120,17 +121,24 @@ describe("authorizeCollabMqttConnection", () => {
       ]),
       {
         ...dependencies,
+        groupsForSub: async () => {
+          calls.push("access-check");
+          return ["learners"];
+        },
         connectionStore: {
           syncClient: async (input) => {
+            calls.push("registry-sync");
             registeredRooms = input.rooms;
           },
         },
       },
     );
 
+    expect(calls).toEqual(["registry-sync", "access-check"]);
     expect(registeredRooms).toEqual([
       { docKey: "unit:owned", mode: "rw" },
-      { docKey: "unit:readable", mode: "r" },
+      { docKey: "unit:readable", mode: "rw" },
+      { docKey: "unit:revoked", mode: "rw" },
     ]);
   });
 

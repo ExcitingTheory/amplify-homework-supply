@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import * as Y from "yjs";
-import { encodeControlFrame } from "../../../src/yjs/mqttCodec";
+import {
+  encodeControlFrame,
+  encodeSyncUpdate,
+} from "../../../src/yjs/mqttCodec";
 import {
   assembleCollabChunks,
   collabInboxTopic,
@@ -67,6 +70,7 @@ export interface CollabPublisher {
 export interface CollabCompactorDependencies {
   store: CollabObjectStore;
   publisher: CollabPublisher;
+  moderateChatMessage?: (content: string) => Promise<boolean>;
   project?: {
     docTypes: readonly CollabDocType[];
     run: (location: CollabDocLocation, doc: Y.Doc) => Promise<void>;
@@ -79,6 +83,7 @@ export interface CollabCompactorDependencies {
 export interface CompactDocResult {
   merged: number;
   quarantined: number;
+  retractedMessageIds: string[];
   segmentKey: string | null;
   checkpointKey: string | null;
 }
@@ -86,6 +91,91 @@ export interface CompactDocResult {
 interface LoadedLog {
   log: CollabLogKey;
   payload: CollabPersistPayload;
+}
+
+interface ChatMessageSnapshot {
+  key: string;
+  topicId: string;
+  id: string;
+  content: string;
+}
+
+const CHAT_MODERATION_ORIGIN = Symbol("collab-chat-moderation");
+
+function snapshotChatMessages(doc: Y.Doc): Map<string, ChatMessageSnapshot> {
+  const messages = new Map<string, ChatMessageSnapshot>();
+  doc.getMap("topics").forEach((_topic, topicId) => {
+    const thread = doc.getArray<Record<string, unknown>>(`thread-${topicId}`);
+    thread.forEach((value) => {
+      if (
+        !value ||
+        typeof value.id !== "string" ||
+        typeof value.content !== "string"
+      ) {
+        return;
+      }
+      const key = JSON.stringify([topicId, value.id]);
+      messages.set(key, {
+        key,
+        topicId,
+        id: value.id,
+        content: value.content,
+      });
+    });
+  });
+  return messages;
+}
+
+async function retractFlaggedChatMessages(
+  doc: Y.Doc,
+  previousMessages: Map<string, ChatMessageSnapshot>,
+  dependencies: CollabCompactorDependencies,
+): Promise<{ update: Uint8Array | null; messageIds: string[] }> {
+  const nextMessages = snapshotChatMessages(doc);
+  const changedMessages = [...nextMessages.values()].filter(
+    (message) => previousMessages.get(message.key)?.content !== message.content,
+  );
+  if (changedMessages.length === 0) {
+    return { update: null, messageIds: [] };
+  }
+  if (!dependencies.moderateChatMessage) {
+    throw new Error("Chat compaction requires a message moderation function");
+  }
+
+  const updates: Uint8Array[] = [];
+  const messageIds: string[] = [];
+  const onUpdate = (update: Uint8Array, origin: unknown) => {
+    if (origin === CHAT_MODERATION_ORIGIN) updates.push(update.slice());
+  };
+  doc.on("update", onUpdate);
+  try {
+    for (const message of changedMessages) {
+      if (
+        !message.content.trim() ||
+        !(await dependencies.moderateChatMessage(message.content))
+      ) {
+        continue;
+      }
+      const thread = doc.getArray<Record<string, unknown>>(
+        `thread-${message.topicId}`,
+      );
+      const index = thread
+        .toArray()
+        .findIndex((candidate) => candidate.id === message.id);
+      if (index < 0) continue;
+      doc.transact(
+        () => thread.delete(index, 1),
+        CHAT_MODERATION_ORIGIN,
+      );
+      messageIds.push(message.id);
+    }
+  } finally {
+    doc.off("update", onUpdate);
+  }
+  return {
+    update: updates.length > 0 ? Y.mergeUpdates(updates) : null,
+    messageIds,
+  };
 }
 
 function docKeyOf(location: CollabDocLocation): string {
@@ -113,6 +203,31 @@ export async function loadCollabManifest(
   const object = await store.get(collabKeys.manifest(location));
   if (!object) return { manifest: emptyCollabManifest(), etag: null };
   return { manifest: decodeCollabManifest(object.body), etag: object.etag };
+}
+
+export function manifestHasPersistedState(manifest: CollabManifest): boolean {
+  return (
+    manifest.checkpoint !== null ||
+    manifest.segments.length > 0 ||
+    manifest.stateVector.length > 1
+  );
+}
+
+export async function projectCollabManifest(
+  location: CollabDocLocation,
+  manifest: CollabManifest,
+  store: CollabObjectStore,
+  project: (location: CollabDocLocation, doc: Y.Doc) => Promise<void>,
+): Promise<boolean> {
+  if (!manifestHasPersistedState(manifest)) return false;
+
+  const doc = await loadCompactedDoc(manifest, store);
+  try {
+    await project(location, doc);
+  } finally {
+    doc.destroy();
+  }
+  return true;
 }
 
 async function quarantine(
@@ -188,6 +303,8 @@ export async function compactCollabDoc(
   let mergedUpdate: Uint8Array | null = null;
   let mergedFromTs: number | null = null;
   let mergedToTs: number | null = null;
+  let moderationUpdate: Uint8Array | null = null;
+  let retractedMessageIds: string[] = [];
   let quarantined = 0;
   const quarantinedKeys: string[] = [];
   let retryLater: string | null = null;
@@ -255,6 +372,10 @@ export async function compactCollabDoc(
     const doc = await loadCompactedDoc(startingManifest, dependencies.store);
     try {
       const stateVector = Y.encodeStateVector(doc);
+      const previousMessages =
+        location.docType === "chat" || location.docType === "ichat"
+          ? snapshotChatMessages(doc)
+          : new Map<string, ChatMessageSnapshot>();
       let documentChanged = false;
       const onUpdate = () => {
         documentChanged = true;
@@ -267,6 +388,17 @@ export async function compactCollabDoc(
         Y.applyUpdate(doc, candidateUpdate);
       } finally {
         doc.off("update", onUpdate);
+      }
+
+      if (location.docType === "chat" || location.docType === "ichat") {
+        const moderation = await retractFlaggedChatMessages(
+          doc,
+          previousMessages,
+          dependencies,
+        );
+        moderationUpdate = moderation.update;
+        retractedMessageIds = moderation.messageIds;
+        documentChanged ||= moderation.messageIds.length > 0;
       }
 
       const existingState = Y.decodeStateVector(stateVector);
@@ -288,6 +420,21 @@ export async function compactCollabDoc(
       }
     } finally {
       doc.destroy();
+    }
+  }
+
+  if (moderationUpdate) {
+    const liveTopic = `${collabTopicPrefix(location)}/u`;
+    await dependencies.publisher.publish(
+      liveTopic,
+      encodeSyncUpdate(moderationUpdate),
+    );
+    const controlTopic = `${collabTopicPrefix(location)}/e`;
+    for (const messageId of retractedMessageIds) {
+      await dependencies.publisher.publish(
+        controlTopic,
+        encodeControlFrame({ kind: "retract", messageId }),
+      );
     }
   }
 
@@ -355,23 +502,17 @@ export async function compactCollabDoc(
   }
 
   manifest ??= (await loadCollabManifest(dependencies.store, location)).manifest;
-  const hasPersistedState =
-    manifest.checkpoint !== null ||
-    manifest.segments.length > 0 ||
-    manifest.stateVector.length > 1;
-  if (
-    hasPersistedState &&
-    dependencies.project?.docTypes.includes(location.docType)
-  ) {
-    const doc = await loadCompactedDoc(manifest, dependencies.store);
-    try {
-      await dependencies.project.run(location, doc);
-    } finally {
-      doc.destroy();
-    }
+  const hasPersistedState = manifestHasPersistedState(manifest);
+  if (dependencies.project?.docTypes.includes(location.docType)) {
+    await projectCollabManifest(
+      location,
+      manifest,
+      dependencies.store,
+      dependencies.project.run,
+    );
   }
 
-  if (mergedUpdate) {
+  if (hasPersistedState) {
     await dependencies.publisher.publish(
       `${collabTopicPrefix(location)}/e`,
       encodeControlFrame({ kind: "persisted", stateVector: manifest.stateVector }),
@@ -384,6 +525,7 @@ export async function compactCollabDoc(
   return {
     merged: mergedUpdate ? updates.length : 0,
     quarantined,
+    retractedMessageIds,
     segmentKey,
     checkpointKey,
   };

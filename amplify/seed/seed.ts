@@ -54,6 +54,7 @@ import {
   ListDataSourcesCommand,
   ListGraphqlApisCommand,
 } from "@aws-sdk/client-appsync";
+import { S3Client } from "@aws-sdk/client-s3";
 import { readFile, writeFile } from "node:fs/promises";
 import { createHmac } from "node:crypto";
 import { resolve, dirname } from "node:path";
@@ -63,6 +64,7 @@ import {
   CollabGroupMembershipStore,
   type MembershipDynamoClient,
 } from "../functions/section/groupMembership";
+import { S3CollabObjectStore } from "../functions/shared/collabAws";
 import { assertSourcePdfSha256 } from "../../scripts/thoth/verifySourcePdf";
 import { buildThothUnits } from "../../scripts/thoth/buildUnitContent";
 import { resolveThothSeedMode } from "../../scripts/thoth/resolveSeedMode";
@@ -115,6 +117,7 @@ import {
   AI_BLOCK_KEY,
   type SeedResponsesContext,
 } from "./studentResponses";
+import { seedCollabUnitHistory } from "./collabHistorySeed";
 
 const seedDir = dirname(fileURLToPath(import.meta.url));
 const mocksDir = resolve(seedDir, "../../test/mocks");
@@ -296,6 +299,22 @@ async function loadParsedContent(documentID: string) {
 
 // Initialize DynamoDB client
 const dynamoClient = new DynamoDBClient({ region });
+const collabEnvironment = outputs.custom?.COLLAB_MQTT?.env;
+if (typeof collabEnvironment !== "string" || !collabEnvironment) {
+  throw new Error(
+    "Collaboration environment output is missing; deploy the collaboration backend before seeding",
+  );
+}
+const collabBucketName = outputs.custom?.COLLAB_BUCKET_NAME;
+if (typeof collabBucketName !== "string" || !collabBucketName) {
+  throw new Error(
+    "Collaboration bucket output is missing; deploy the collaboration backend before seeding",
+  );
+}
+const collabObjectStore = new S3CollabObjectStore(
+  new S3Client({ region }),
+  collabBucketName,
+);
 const collabMembershipTableName =
   outputs.custom?.COLLAB_GROUP_MEMBERSHIP_TABLE_NAME;
 if (typeof collabMembershipTableName !== "string" || !collabMembershipTableName) {
@@ -1081,6 +1100,24 @@ for (const [idx, content] of Object.entries(unitContentMap)) {
   }
 }
 console.log(`✅ Uploaded unit content to S3`);
+
+console.log("\nSeeding collaboration history for Units...");
+const collabHistoryResults = await seedCollabUnitHistory(
+  collabEnvironment,
+  Object.entries(unitContentMap).map(([index, content]) => {
+    const unit = units[Number(index)];
+    if (!unit) {
+      throw new Error(`Unit seed ${index} was not created`);
+    }
+    return { id: unit.id, content };
+  }),
+  collabObjectStore,
+);
+for (const result of collabHistoryResults) {
+  console.log(
+    `  Unit ${result.id}: collaboration history ${result.status}`,
+  );
+}
 
 // Upload seed embeddings to S3 for units, words, and questions
 // Path: protected/{identityId}/embeddings/{modelName}/{modelId}.json

@@ -580,6 +580,12 @@ function EditorContent(): React.ReactElement {
                   appBarHeight={appBarHeight}
                   toolbar={<ToolBarPlugin
                     ref={toolbarRef}
+                    beforePublish={async () => {
+                      if (!provider) {
+                        throw new Error("Collaboration is not ready to publish");
+                      }
+                      await provider.waitForPersistence();
+                    }}
                     {...({
                       setOpen: setOpenTabVerticalLeft,
                       open: openTabVerticalLeft,

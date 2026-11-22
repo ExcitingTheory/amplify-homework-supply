@@ -12,6 +12,7 @@ import {
   compactCollabDoc,
   groupCollabLogKeys,
   loadCollabManifest,
+  projectCollabManifest,
   type CollabObjectStore,
   type CollabPublisher,
 } from "./collabCompactor";
@@ -24,7 +25,10 @@ import {
   replayCollabHistory,
   type CollabDocLocation,
 } from "./collabStorage";
-import { getCollabHistory } from "./collabHistory";
+import {
+  COLLAB_HISTORY_MAX_LOGS,
+  getCollabHistory,
+} from "./collabHistory";
 import { handleCollabPresenceEvent } from "./collabPresence";
 import type { CollabAccessRepository } from "./collabAccess";
 
@@ -103,7 +107,14 @@ async function putLog(store: MemoryStore, timestampMs: number, body: Uint8Array)
 }
 
 function dependencies(store: MemoryStore, publisher = new MemoryPublisher()) {
-  return { store, publisher, createId: uuid, wait: async () => {}, now: () => 1_700_000_100_000 };
+  return {
+    store,
+    publisher,
+    moderateChatMessage: async () => false,
+    createId: uuid,
+    wait: async () => {},
+    now: () => 1_700_000_100_000,
+  };
 }
 
 describe("collab storage keys and manifest", () => {
@@ -176,6 +187,109 @@ describe("compactCollabDoc", () => {
     expect((await loadCollabManifest(store, location)).manifest.segments).toHaveLength(1);
   });
 
+  it("durably retracts moderated chat messages and publishes the live deletion", async () => {
+    const store = new MemoryStore();
+    const publisher = new MemoryPublisher();
+    const chatLocation: CollabDocLocation = {
+      env: location.env,
+      docType: "chat",
+      docId: "section-1",
+    };
+    const source = new Y.Doc();
+    source.getMap("topics").set("topic-1", { name: "Fractions" });
+    source.getArray("thread-topic-1").push([
+      {
+        id: "message-1",
+        authorId: "student-1",
+        content: "flagged text",
+      },
+    ]);
+    const key =
+      `collab/${chatLocation.env}/chat/${chatLocation.docId}/log/` +
+      `1700000000001-${CLIENT}-${uuid()}.ybin`;
+    await store.put(key, encodeSyncUpdate(Y.encodeStateAsUpdate(source)), {
+      ifNoneMatch: true,
+    });
+    source.destroy();
+    const log = parseCollabLogKey(key);
+    if (!log) throw new Error("Expected a valid chat log key");
+
+    const moderateChatMessage = async (content: string) => content === "flagged text";
+    const result = await compactCollabDoc(chatLocation, [log], {
+      ...dependencies(store, publisher),
+      moderateChatMessage,
+    });
+
+    expect(result.retractedMessageIds).toEqual(["message-1"]);
+    expect(
+      publisher.messages.some(
+        ({ topic }) => topic === "hs/sandbox-1/d/chat/section-1/u",
+      ),
+    ).toBe(true);
+    expect(
+      publisher.messages
+        .filter(({ topic }) => topic === "hs/sandbox-1/d/chat/section-1/e")
+        .map(({ payload }) => decodeCollabFrame(payload))
+        .some(
+          (frame) =>
+            frame.type === "control" &&
+            frame.message.kind === "retract" &&
+            frame.message.messageId === "message-1",
+        ),
+    ).toBe(true);
+
+    const { manifest } = await loadCollabManifest(store, chatLocation);
+    const replay = new Y.Doc();
+    for (const segment of manifest.segments) {
+      const object = await store.get(segment.key);
+      if (!object) throw new Error("Expected the moderated segment");
+      Y.applyUpdate(replay, object.body);
+    }
+    expect(replay.getArray("thread-topic-1").length).toBe(0);
+    replay.destroy();
+  });
+
+  it("does not commit chat updates when moderation fails", async () => {
+    const store = new MemoryStore();
+    const publisher = new MemoryPublisher();
+    const chatLocation: CollabDocLocation = {
+      env: location.env,
+      docType: "chat",
+      docId: "section-1",
+    };
+    const source = new Y.Doc();
+    source.getMap("topics").set("topic-1", { name: "Fractions" });
+    source.getArray("thread-topic-1").push([
+      { id: "message-1", authorId: "student-1", content: "message" },
+    ]);
+    const key =
+      `collab/${chatLocation.env}/chat/${chatLocation.docId}/log/` +
+      `1700000000001-${CLIENT}-${uuid()}.ybin`;
+    await store.put(key, encodeSyncUpdate(Y.encodeStateAsUpdate(source)), {
+      ifNoneMatch: true,
+    });
+    source.destroy();
+    const log = parseCollabLogKey(key);
+    if (!log) throw new Error("Expected a valid chat log key");
+
+    await expect(
+      compactCollabDoc(chatLocation, [log], {
+        ...dependencies(store, publisher),
+        moderateChatMessage: async () => {
+          throw new Error("moderation unavailable");
+        },
+      }),
+    ).rejects.toThrow("moderation unavailable");
+
+    expect(store.objects.has(key)).toBe(true);
+    expect(
+      [...store.objects.keys()].some((objectKey) =>
+        objectKey.endsWith("manifest.ybin"),
+      ),
+    ).toBe(false);
+    expect(publisher.messages).toHaveLength(0);
+  });
+
   it("runs projections against the committed manifest state", async () => {
     const store = new MemoryStore();
     const log = await putLog(
@@ -205,6 +319,7 @@ describe("compactCollabDoc", () => {
 
   it("retries a failed projection without adding the same log twice", async () => {
     const store = new MemoryStore();
+    const publisher = new MemoryPublisher();
     const log = await putLog(
       store,
       1_700_000_000_001,
@@ -212,7 +327,7 @@ describe("compactCollabDoc", () => {
     );
     let attempts = 0;
     const dependenciesWithProjection = {
-      ...dependencies(store),
+      ...dependencies(store, publisher),
       project: {
         docTypes: ["unit"] as const,
         run: async (_location: CollabDocLocation, doc: Y.Doc) => {
@@ -226,6 +341,22 @@ describe("compactCollabDoc", () => {
     await expect(
       compactCollabDoc(location, [log], dependenciesWithProjection),
     ).rejects.toThrow("temporary projection failure");
+    expect(publisher.messages).toHaveLength(0);
+
+    const { manifest } = await loadCollabManifest(store, location);
+    let publishProjection = "";
+    expect(
+      await projectCollabManifest(
+        location,
+        manifest,
+        store,
+        async (_location, doc) => {
+          publishProjection = doc.getText("t").toString();
+        },
+      ),
+    ).toBe(true);
+    expect(publishProjection).toBe("projected");
+
     const retry = await compactCollabDoc(
       location,
       [log],
@@ -234,7 +365,34 @@ describe("compactCollabDoc", () => {
 
     expect(retry.merged).toBe(0);
     expect(attempts).toBe(2);
-    expect((await loadCollabManifest(store, location)).manifest.segments).toHaveLength(1);
+    const retriedManifest = (await loadCollabManifest(store, location)).manifest;
+    expect(retriedManifest.segments).toHaveLength(1);
+    expect(publisher.messages).toHaveLength(1);
+    expect(decodeCollabFrame(publisher.messages[0].payload)).toEqual({
+      type: "control",
+      message: {
+        kind: "persisted",
+        stateVector: retriedManifest.stateVector,
+      },
+    });
+  });
+
+  it("does not project an empty manifest over a legacy draft", async () => {
+    const store = new MemoryStore();
+    const { manifest } = await loadCollabManifest(store, location);
+    let projectCalls = 0;
+
+    expect(
+      await projectCollabManifest(
+        location,
+        manifest,
+        store,
+        async () => {
+          projectCalls += 1;
+        },
+      ),
+    ).toBe(false);
+    expect(projectCalls).toBe(0);
   });
 
   async function expectLateLogCompacted(timestampMs: number) {
@@ -467,6 +625,52 @@ describe("getCollabHistory", () => {
     );
 
     expect(result.checkpointUrl).toContain(`${checkpointKey}?ttl=15`);
+  });
+
+  it("paginates log keys and resumes strictly after the returned cursor", async () => {
+    const store = new MemoryStore();
+    const keys = Array.from({ length: COLLAB_HISTORY_MAX_LOGS + 1 }, (_, index) =>
+      logKey(1_700_000_000_000 + index),
+    );
+    for (const key of keys) {
+      store.objects.set(key, { body: new Uint8Array(), etag: "" });
+    }
+
+    const firstPage = await getCollabHistory(
+      { docType: "unit", docId: "u1" },
+      { sub: "sub-1", liveGroups: [] },
+      historyDependencies(store),
+    );
+    expect(firstPage.logUrls).toHaveLength(COLLAB_HISTORY_MAX_LOGS);
+    expect(firstPage.hasMoreLogs).toBe(true);
+    expect(firstPage.nextLogCursor).toBe(keys[COLLAB_HISTORY_MAX_LOGS - 1]);
+
+    const secondPage = await getCollabHistory(
+      {
+        docType: "unit",
+        docId: "u1",
+        logCursor: firstPage.nextLogCursor,
+      },
+      { sub: "sub-1", liveGroups: [] },
+      historyDependencies(store),
+    );
+    expect(secondPage.logUrls).toHaveLength(1);
+    expect(secondPage.hasMoreLogs).toBe(false);
+    expect(secondPage.nextLogCursor).toBe(keys[COLLAB_HISTORY_MAX_LOGS]);
+    expect(secondPage.checkpointUrl).toBeNull();
+    expect(secondPage.segmentUrls).toEqual([]);
+  });
+
+  it("rejects a log cursor from another document", async () => {
+    const store = new MemoryStore();
+    const cursor = logKey(1_700_000_000_000).replace("/unit/u1/", "/unit/u2/");
+    await expect(
+      getCollabHistory(
+        { docType: "unit", docId: "u1", logCursor: cursor },
+        { sub: "sub-1", liveGroups: [] },
+        historyDependencies(store),
+      ),
+    ).rejects.toThrow("logCursor does not belong to this collaboration document");
   });
 
   it("denies callers without live access", async () => {

@@ -1,4 +1,5 @@
 import * as Y from "yjs";
+import * as encoding from "lib0/encoding";
 import { getAmplifyClient } from "../utils/amplifyClient";
 import {
   assembleCollabChunks,
@@ -9,6 +10,12 @@ import {
 export interface CollabHistorySnapshot {
   stateVector: Uint8Array;
   updates: Uint8Array[];
+  logCursor: string | null;
+}
+
+export interface CollabHistoryProgress {
+  stateVector: Uint8Array;
+  logCursor: string | null;
 }
 
 function parseDocKey(docKey: string): { docType: string; docId: string } {
@@ -70,9 +77,42 @@ function decodeLogs(logs: Uint8Array[]): Uint8Array[] {
   return updates;
 }
 
+function mergeStateVectors(vectors: Uint8Array[]): Uint8Array {
+  const merged = new Map<number, number>();
+  for (const vector of vectors) {
+    for (const [clientId, clock] of Y.decodeStateVector(vector)) {
+      merged.set(clientId, Math.max(clock, merged.get(clientId) ?? 0));
+    }
+  }
+  const encoder = encoding.createEncoder();
+  encoding.writeVarUint(encoder, merged.size);
+  for (const [clientId, clock] of [...merged].sort(([a], [b]) => b - a)) {
+    encoding.writeVarUint(encoder, clientId);
+    encoding.writeVarUint(encoder, clock);
+  }
+  return encoding.toUint8Array(encoder);
+}
+
+function decodeStateVector(bytes: number[] | null | undefined): Uint8Array {
+  if (
+    !Array.isArray(bytes) ||
+    bytes.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 255)
+  ) {
+    throw new Error("getCollabHistory returned an invalid state vector");
+  }
+  return Uint8Array.from(bytes);
+}
+
 export async function loadCollabHistory(
   docKey: string,
+  progress: CollabHistoryProgress = {
+    stateVector: new Uint8Array([0]),
+    logCursor: null,
+  },
 ): Promise<CollabHistorySnapshot> {
+  if (progress.logCursor !== null && !progress.logCursor) {
+    throw new Error("Collaboration history cursor must be a non-empty S3 key");
+  }
   const { docType, docId } = parseDocKey(docKey);
   const localEndpoint = process.env.NEXT_PUBLIC_COLLAB_LOCAL_ENDPOINT;
   if (localEndpoint) {
@@ -92,63 +132,99 @@ export async function loadCollabHistory(
     return {
       stateVector: Y.encodeStateVectorFromUpdate(update),
       updates: [update],
+      logCursor: null,
     };
   }
 
-  return loadRemoteHistory(docKey, docType, docId, true);
+  return loadRemoteHistory(docKey, docType, docId, progress, true);
 }
 
 async function loadRemoteHistory(
   docKey: string,
   docType: string,
   docId: string,
+  progress: CollabHistoryProgress,
   retry: boolean,
 ): Promise<CollabHistorySnapshot> {
-  const response = await getAmplifyClient().queries.getCollabHistory({
-    docType,
-    docId,
-    haveCheckpoint: 0,
-    haveLogTs: 0,
-  });
-  if (response.errors?.length) {
-    throw new AggregateError(
-      response.errors.map((error) => new Error(error.message)),
-      `Unable to load history for ${docKey}`,
-    );
-  }
-  const history = response.data;
-  if (!history) {
-    throw new Error(`getCollabHistory returned no data for ${docKey}`);
-  }
-
+  let expiresAt = 0;
   try {
-    const [compactedUpdates, logs] = await Promise.all([
-      Promise.all(
-        [history.checkpointUrl, ...history.segmentUrls]
-          .filter((url): url is string => typeof url === "string" && !!url)
-          .map((url, index) => fetchBinary(url, `history checkpoint/segment ${index}`)),
-      ),
-      Promise.all(
-        history.logUrls.map((url, index) => fetchBinary(url, `history log ${index}`)),
-      ),
-    ]);
-    const updates = [...compactedUpdates, ...decodeLogs(logs)];
-    // The mutable manifest can advance after URLs are issued. Use only the
-    // immutable updates we actually loaded, including uncompacted logs.
+    const updates: Uint8Array[] = [];
+    const logs: Uint8Array[] = [];
+    const stateVectors = [progress.stateVector];
+    let cursor = progress.logCursor;
+    const seenCursors = new Set<string>();
+
+    while (true) {
+      const response = await getAmplifyClient().queries.getCollabHistory({
+        docType,
+        docId,
+        ...(cursor
+          ? { logCursor: cursor }
+          : { haveCheckpoint: 0, haveLogTs: 0 }),
+      });
+      if (response.errors?.length) {
+        throw new AggregateError(
+          response.errors.map((error) => new Error(error.message)),
+          `Unable to load history for ${docKey}`,
+        );
+      }
+      const history = response.data;
+      if (!history) {
+        throw new Error(`getCollabHistory returned no data for ${docKey}`);
+      }
+      expiresAt = history.expiresAt;
+      stateVectors.push(decodeStateVector(history.stateVector));
+
+      const [compactedUpdates, pageLogs] = await Promise.all([
+        Promise.all(
+          [history.checkpointUrl, ...history.segmentUrls]
+            .filter((url): url is string => typeof url === "string" && !!url)
+            .map((url, index) =>
+              fetchBinary(url, `history checkpoint/segment ${index}`),
+            ),
+        ),
+        Promise.all(
+          history.logUrls.map((url, index) =>
+            fetchBinary(url, `history log ${index}`),
+          ),
+        ),
+      ]);
+      updates.push(...compactedUpdates);
+      logs.push(...pageLogs);
+
+      const nextCursor = history.nextLogCursor ?? cursor;
+      if (!history.hasMoreLogs) {
+        cursor = nextCursor;
+        break;
+      }
+      if (!nextCursor || nextCursor === cursor || seenCursors.has(nextCursor)) {
+        throw new Error("getCollabHistory returned a non-advancing log cursor");
+      }
+      seenCursors.add(nextCursor);
+      cursor = nextCursor;
+    }
+
+    updates.push(...decodeLogs(logs));
+    const appliedUpdates = updates.length
+      ? Y.encodeStateVectorFromUpdate(Y.mergeUpdates(updates))
+      : new Uint8Array([0]);
+    // The mutable manifest may advance between pages. Merge only the vectors
+    // represented by the local snapshot, each page's manifest, and fetched logs.
     return {
-      stateVector: Y.encodeStateVectorFromUpdate(Y.mergeUpdates(updates)),
+      stateVector: mergeStateVectors([...stateVectors, appliedUpdates]),
       updates,
+      logCursor: cursor,
     };
   } catch (error) {
     const refreshable =
       error instanceof HistoryFetchError &&
       (error.status === 404 ||
-        (error.status === 403 && Date.now() >= history.expiresAt));
+        (error.status === 403 && Date.now() >= expiresAt));
     if (!retry || !refreshable) throw error;
     console.warn(
       `[collabHistoryClient] Refreshing history for ${docKey} after a failed download`,
       error,
     );
-    return loadRemoteHistory(docKey, docType, docId, false);
+    return loadRemoteHistory(docKey, docType, docId, progress, false);
   }
 }

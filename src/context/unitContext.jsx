@@ -1748,7 +1748,7 @@ const UnitProvider = ({ children, id }) => {
         alert(
           "Please add a name and description to your unit before publishing.",
         );
-        return;
+        return false;
       }
     }
 
@@ -1769,63 +1769,108 @@ const UnitProvider = ({ children, id }) => {
     const predictedNextVersion = currentUnit._version + 1;
     versionRef.current = predictedNextVersion;
 
+    let client;
     try {
-      const client = getAmplifyClient();
+      client = getAmplifyClient();
+      let unitForStatusUpdate = currentUnit;
+
+      if (status === "PUBLISHED") {
+        const { data: publishResult, errors: publishErrors } =
+          await client.mutations.publishUnit({ unitId: currentUnit.id });
+        if (publishErrors?.length || !publishResult?.success) {
+          throw new Error(
+            publishErrors?.map((error) => error.message).join("; ") ||
+              "The publish operation did not complete successfully",
+          );
+        }
+
+        const { data: publishedUnit, errors: getErrors } =
+          await client.models.Unit.get({ id: currentUnit.id });
+        if (getErrors?.length || !publishedUnit) {
+          throw new Error(
+            getErrors?.map((error) => error.message).join("; ") ||
+              "Could not reload the published unit",
+          );
+        }
+        unitForStatusUpdate = publishedUnit;
+        unitRef.current = { ...unitRef.current, ...publishedUnit };
+        versionRef.current = publishedUnit._version;
+      }
+
       const { data: savedUnit, errors } = await client.models.Unit.update({
         id: currentUnit.id,
-        status: status,
-        _version: currentUnit._version,
+        status,
+        _version: unitForStatusUpdate._version,
       });
-      if (errors?.length) {
-        console.error("[handleStatusChange] Update returned errors:", errors);
-        versionRef.current = currentUnit._version;
-      } else if (savedUnit) {
-        unitRef.current = { ...unitRef.current, _version: savedUnit._version };
-        versionRef.current = savedUnit._version;
+      if (errors?.length || !savedUnit) {
+        throw new Error(
+          errors?.map((error) => error.message).join("; ") ||
+            "Could not update unit status",
+        );
+      }
+      unitRef.current = { ...unitRef.current, ...savedUnit };
+      versionRef.current = savedUnit._version;
 
-        // On publish: delegate to publishUnit Lambda which handles
-        // media path rewriting, S3 writes, and DynamoDB update atomically.
-        if (status === "PUBLISHED") {
-          await client.mutations.publishUnit({ unitId: currentUnit.id });
-
-          // Upload thumbnail image to S3 and store the key on the Unit
-          if (thumbnailBlob) {
-            try {
-              const { saveThumbnail } =
-                await import("@/utils/unitContentStorage");
-              const thumbnailKey = await saveThumbnail(
-                currentUnit.id,
-                thumbnailBlob,
-              );
-              // Re-fetch current version after publishUnit mutation may have bumped it
-              const { data: freshUnit } = await client.models.Unit.get({
-                id: currentUnit.id,
-              });
-              if (freshUnit) {
-                await client.models.Unit.update({
-                  id: currentUnit.id,
-                  thumbnail: thumbnailKey,
-                  _version: freshUnit._version,
-                });
-                unitRef.current = {
-                  ...unitRef.current,
-                  thumbnail: thumbnailKey,
-                  _version: freshUnit._version + 1,
-                };
-                versionRef.current = freshUnit._version + 1;
-              }
-            } catch (err) {
-              console.warn(
-                "[handleStatusChange] Thumbnail upload failed:",
-                err,
-              );
-            }
+      if (status === "PUBLISHED" && thumbnailBlob) {
+        try {
+          const { saveThumbnail } =
+            await import("@/utils/unitContentStorage");
+          const thumbnailKey = await saveThumbnail(
+            currentUnit.id,
+            thumbnailBlob,
+          );
+          const { data: freshUnit } = await client.models.Unit.get({
+            id: currentUnit.id,
+          });
+          if (freshUnit) {
+            await client.models.Unit.update({
+              id: currentUnit.id,
+              thumbnail: thumbnailKey,
+              _version: freshUnit._version,
+            });
+            unitRef.current = {
+              ...unitRef.current,
+              thumbnail: thumbnailKey,
+              _version: freshUnit._version + 1,
+            };
+            versionRef.current = freshUnit._version + 1;
           }
+        } catch (err) {
+          console.warn(
+            "[handleStatusChange] Thumbnail upload failed:",
+            err,
+          );
         }
       }
+      return true;
     } catch (error) {
-      console.log("error", error);
-      versionRef.current = currentUnit._version;
+      console.error("[handleStatusChange] Status change failed:", error);
+      if (status === "PUBLISHED" && client) {
+        try {
+          const { data: freshUnit, errors } = await client.models.Unit.get({
+            id: currentUnit.id,
+          });
+          if (errors?.length) {
+            throw new Error(errors.map((item) => item.message).join("; "));
+          }
+          if (freshUnit) {
+            unitRef.current = { ...unitRef.current, ...freshUnit };
+            versionRef.current = freshUnit._version;
+          } else {
+            versionRef.current = currentUnit._version;
+          }
+        } catch (refreshError) {
+          console.error(
+            "[handleStatusChange] Failed to refresh unit after publish error:",
+            refreshError,
+          );
+          versionRef.current = currentUnit._version;
+        }
+        alert(error instanceof Error ? error.message : String(error));
+      } else {
+        versionRef.current = currentUnit._version;
+      }
+      return false;
     } finally {
       endSaving();
     }

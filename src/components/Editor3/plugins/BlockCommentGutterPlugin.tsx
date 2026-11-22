@@ -7,18 +7,17 @@
  * Threads are keyed by the persistent block ID from `BlockIdPlugin`.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
+import CloseIcon from "@mui/icons-material/Close";
+import SendIcon from "@mui/icons-material/Send";
 import {
   Box,
-  Button,
   IconButton,
+  InputBase,
   Menu,
   MenuItem,
-  Popover,
-  Stack,
-  TextField,
   Typography,
 } from "@mui/material";
 import { useTranslations } from "next-intl";
@@ -47,6 +46,14 @@ interface GutterRow {
   bottom: number;
   iconTop: number;
   left: number;
+  lineLeft: number;
+  lineWidth: number;
+  lineHeight: number;
+}
+
+interface GutterActionTarget {
+  key: string;
+  button: HTMLButtonElement;
 }
 
 export interface BlockCommentGutterPluginProps {
@@ -72,14 +79,13 @@ export default function BlockCommentGutterPlugin({
   const [hoverKey, setHoverKey] = useState<string | null>(null);
   const [drawerBlockId, setDrawerBlockId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [actionMenuAnchor, setActionMenuAnchor] = useState<HTMLElement | null>(
-    null,
-  );
-  const [promptAnchor, setPromptAnchor] = useState<HTMLElement | null>(null);
-  const [promptTargetKey, setPromptTargetKey] = useState<string | null>(null);
+  const [actionMenu, setActionMenu] = useState<GutterActionTarget | null>(null);
+  const [promptTarget, setPromptTarget] = useState<GutterActionTarget | null>(null);
   const [promptText, setPromptText] = useState("");
   const [promptError, setPromptError] = useState(false);
   const rowsRef = useRef<GutterRow[]>([]);
+  const actionMenuId = useId();
+  const promptErrorId = useId();
 
   const { threads, replyToComment, resolveThread } = useWorkbookComments(store);
 
@@ -108,11 +114,8 @@ export default function BlockCommentGutterPlugin({
       }
       const anchorRect = anchorElem.getBoundingClientRect();
       const offsetTop = anchorElem.scrollTop - anchorRect.top;
-      const left =
-        root.getBoundingClientRect().right -
-        anchorRect.left +
-        anchorElem.scrollLeft +
-        GUTTER_GAP;
+      const offsetLeft = anchorElem.scrollLeft - anchorRect.left;
+      const left = root.getBoundingClientRect().right + offsetLeft + GUTTER_GAP;
 
       editor.getEditorState().read(() => {
         const selection = $getSelection();
@@ -139,6 +142,9 @@ export default function BlockCommentGutterPlugin({
                 bottom: top + rect.height,
                 iconTop: top + Math.min(rect.height, lineHeight) / 2 - ICON_SIZE / 2,
                 left,
+                lineLeft: rect.left + offsetLeft,
+                lineWidth: rect.width,
+                lineHeight: Math.min(rect.height, lineHeight),
               },
             ];
           });
@@ -228,39 +234,47 @@ export default function BlockCommentGutterPlugin({
     [threads, drawerBlockId],
   );
 
-  const handlePromptCompletion = useCallback(() => {
-    if (!promptText.trim() || !promptTargetKey) return;
+  const closePrompt = () => {
+    promptTarget?.button.focus();
+    setPromptTarget(null);
+  };
+
+  const handlePromptCompletion = () => {
+    const prompt = promptText.trim();
+    if (!prompt || !promptTarget) return;
     const handled = editor.dispatchCommand(PROMPT_AI_COMPLETION_COMMAND, {
-      prompt: promptText,
-      nodeKey: promptTargetKey,
+      prompt,
+      nodeKey: promptTarget.key,
     });
     if (!handled) {
       setPromptError(true);
       return;
     }
-    setPromptAnchor(null);
-    setPromptText("");
-    setPromptError(false);
-  }, [editor, promptTargetKey, promptText]);
+    // The completion command moves focus back into the editor.
+    setPromptTarget(null);
+  };
 
-  const handleOpenBlockSuggestions = useCallback(() => {
-    const nodeKey = promptTargetKey;
-    if (!nodeKey) return;
+  const handleOpenBlockSuggestions = () => {
+    if (!actionMenu) return;
     editor.update(() => {
-      const block = $getNodeByKey(nodeKey);
+      const block = $getNodeByKey(actionMenu.key);
       if (block?.isAttached()) block.selectEnd();
     }, { tag: "skip-collab" });
-    setActionMenuAnchor(null);
+    setActionMenu(null);
     onOpenBlockSuggestions?.();
-  }, [editor, onOpenBlockSuggestions, promptTargetKey]);
+  };
 
   if (!store) return null;
 
+  const menuOpen = rows.some((row) => row.key === actionMenu?.key);
+  const promptRow = showAIActions ? rows.find((row) => row.key === promptTarget?.key) : undefined;
   const visibleRows = rows.filter(
     (row) =>
       countsByBlock.has(row.blockId) ||
       row.key === hoverKey ||
       row.key === activeKey ||
+      row.key === actionMenu?.key ||
+      row.key === promptTarget?.key ||
       (drawerOpen && row.blockId === drawerBlockId),
   );
 
@@ -289,10 +303,13 @@ export default function BlockCommentGutterPlugin({
                   size="small"
                   title={t("autocompletePreference.heading")}
                   aria-label={t("autocompletePreference.heading")}
+                  aria-haspopup="menu"
+                  aria-expanded={row.key === actionMenu?.key}
+                  aria-controls={row.key === actionMenu?.key ? actionMenuId : undefined}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={(event) => {
-                    setPromptTargetKey(row.key);
-                    setActionMenuAnchor(event.currentTarget);
+                    setPromptTarget(null);
+                    setActionMenu({ key: row.key, button: event.currentTarget });
                   }}
                   sx={{ opacity: 0.3, "&:hover": { opacity: 1 } }}
                 >
@@ -304,14 +321,23 @@ export default function BlockCommentGutterPlugin({
         );
       })}
       <Menu
-        anchorEl={actionMenuAnchor}
-        open={Boolean(actionMenuAnchor)}
-        onClose={() => setActionMenuAnchor(null)}
+        anchorEl={actionMenu?.button}
+        open={showAIActions && menuOpen}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+        disablePortal={false}
+        disableRestoreFocus
+        onClose={() => {
+          actionMenu?.button.focus();
+          setActionMenu(null);
+        }}
+        slotProps={{ list: { id: actionMenuId } }}
       >
         <MenuItem
           onClick={() => {
-            setPromptAnchor(actionMenuAnchor);
-            setActionMenuAnchor(null);
+            setPromptTarget(actionMenu);
+            setActionMenu(null);
+            setPromptText("");
             setPromptError(false);
           }}
         >
@@ -321,54 +347,84 @@ export default function BlockCommentGutterPlugin({
           {t("blockSuggestionMenu.aiTitle")}
         </MenuItem>
       </Menu>
-      <Popover
-        anchorEl={promptAnchor}
-        open={Boolean(promptAnchor)}
-        onClose={() => {
-          setPromptAnchor(null);
-          setPromptError(false);
-        }}
-        anchorOrigin={{ vertical: "center", horizontal: "left" }}
-        transformOrigin={{ vertical: "top", horizontal: "right" }}
-      >
+      {promptRow && (
         <Box
+          key={promptRow.key}
           component="form"
+          aria-label={t("autocompletePreference.heading")}
           onSubmit={(event) => {
             event.preventDefault();
             handlePromptCompletion();
           }}
-          sx={{ p: 2, width: 320, maxWidth: "calc(100vw - 32px)" }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.stopPropagation();
+              closePrompt();
+            }
+          }}
+          style={{ top: promptRow.top, left: promptRow.lineLeft, width: promptRow.lineWidth, height: promptRow.lineHeight }}
+          sx={{
+            position: "absolute",
+            zIndex: 10,
+            display: "flex",
+            alignItems: "center",
+            gap: 0.5,
+            px: 0.5,
+            boxSizing: "border-box",
+            borderRadius: 1,
+            bgcolor: "background.paper",
+            boxShadow: (theme) => `inset 0 0 0 1px ${(theme.vars || theme).palette.primary.main}`,
+          }}
         >
-          <Typography variant="subtitle2" sx={{ mb: 1 }}>
-            {t("autocompletePreference.heading")}
-          </Typography>
-          <TextField
+          <InputBase
             autoFocus
-            fullWidth
-            multiline
-            minRows={2}
-            maxRows={5}
             value={promptText}
-            onChange={(event) => setPromptText(event.target.value)}
+            onChange={(event) => {
+              setPromptText(event.target.value);
+              setPromptError(false);
+            }}
             placeholder={t("unifiedGenerateModal.defaultInputPlaceholder")}
             error={promptError}
-            helperText={promptError ? t("blockSuggestionMenu.error") : undefined}
+            inputProps={{
+              "aria-label": t("unifiedGenerateModal.defaultInputPlaceholder"),
+              "aria-describedby": promptError ? promptErrorId : undefined,
+            }}
+            sx={{ flex: 1, minWidth: 0, "& input": { py: 0 } }}
           />
-          <Stack direction="row" justifyContent="flex-end" spacing={1} sx={{ mt: 1.5 }}>
-            <Button
-              onClick={() => {
-                setPromptAnchor(null);
-                setPromptError(false);
-              }}
+          <IconButton
+            size="small"
+            title={t("unifiedGenerateModal.cancel")}
+            aria-label={t("unifiedGenerateModal.cancel")}
+            onClick={closePrompt}
+            sx={{ p: 0.25 }}
+          >
+            <CloseIcon fontSize="small" />
+          </IconButton>
+          <IconButton
+            type="submit"
+            size="small"
+            color="primary"
+            title={t("unifiedGenerateModal.generate")}
+            aria-label={t("unifiedGenerateModal.generate")}
+            disabled={!promptText.trim()}
+            sx={{ p: 0.25 }}
+          >
+            <SendIcon fontSize="small" />
+          </IconButton>
+          {promptError && (
+            <Typography
+              id={promptErrorId}
+              role="alert"
+              variant="caption"
+              color="error"
+              sx={{ position: "absolute", top: "100%", left: 0, bgcolor: "background.paper" }}
             >
-              {t("unifiedGenerateModal.cancel")}
-            </Button>
-            <Button type="submit" variant="contained" disabled={!promptText.trim()}>
-              {t("unifiedGenerateModal.generate")}
-            </Button>
-          </Stack>
+              {t("blockSuggestionMenu.error")}
+            </Typography>
+          )}
         </Box>
-      </Popover>
+      )}
       <CommentThreadDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}

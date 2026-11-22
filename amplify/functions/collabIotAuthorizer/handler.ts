@@ -1,7 +1,6 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient,
-  BatchWriteCommand,
   GetCommand,
   paginateQuery,
   PutCommand,
@@ -67,7 +66,7 @@ const handler: Handler<
   };
   const connectionsClient: CollabConnectionsDynamoClient = {
     queryPages: (input) => paginateQuery({ client }, input),
-    batchWrite: (input) => client.send(new BatchWriteCommand(input)),
+    transactWrite: (input) => client.send(new TransactWriteCommand(input)),
   };
   const groups = new CollabGroupMembershipStore(
     requiredEnvironmentVariable("COLLAB_GROUP_MEMBERSHIP_TABLE_NAME"),
@@ -84,6 +83,7 @@ const handler: Handler<
       repository,
       connectionStore: new CollabConnectionsStore(
         requiredEnvironmentVariable("COLLAB_CONNECTIONS_TABLE_NAME"),
+        requiredEnvironmentVariable("COLLAB_CONNECTION_LOOKUP_TABLE_NAME"),
         connectionsClient,
       ),
       recordTicketUse: (usage) =>

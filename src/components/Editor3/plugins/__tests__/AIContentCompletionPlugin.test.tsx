@@ -1,6 +1,8 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as Y from "yjs";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
@@ -19,7 +21,11 @@ import { HeadingNode, $isHeadingNode } from "@lexical/rich-text";
 import { AnswerNode } from "../AnswerPlugin";
 import { QuizNode } from "../QuizPlugin";
 import AIContentCompletionPlugin from "../AIContentCompletionPlugin";
+import BlockCommentGutterPlugin from "../BlockCommentGutterPlugin";
+import BlockIdPlugin from "../BlockIdPlugin";
 import { PROMPT_AI_COMPLETION_COMMAND } from "../../constants/aiCompletion";
+import { $getBlockId } from "../../utils/blockId";
+import { YMapBlockCommentStore, type CommentThread } from "../../../../yjs/blockComments";
 import UnitContext from "../../../../context/unitContext";
 import SettingsContext from "../../../../context/settingsContext";
 import DictionaryContext from "../../../../context/dictionaryContext";
@@ -68,6 +74,60 @@ afterEach(() => {
 });
 
 describe("AI ghost-text completion", () => {
+  it("sends a gutter prompt and keeps the response visible until accepted", async () => {
+    let streamController: ReadableStreamDefaultController<Uint8Array>;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) { streamController = controller; },
+    });
+    const fetch = vi.fn().mockResolvedValue(new Response(stream));
+    vi.stubGlobal("fetch", fetch);
+    const store = new YMapBlockCommentStore(
+      new Y.Doc().getMap<CommentThread>("comments"),
+      () => ({ username: "author", role: "instructor" }),
+    );
+    let editor!: LexicalEditor;
+    function Gutter() {
+      const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
+      return (
+        <div ref={setAnchor} style={{ position: "relative" }}>
+          <RichTextPlugin contentEditable={<ContentEditable />} placeholder={null} ErrorBoundary={LexicalErrorBoundary} />
+          {anchor && <BlockCommentGutterPlugin anchorElem={anchor} store={store} showAIActions />}
+        </div>
+      );
+    }
+    render(
+      <LexicalComposer initialConfig={{
+        namespace: "prompt-send-test",
+        nodes: [AIContentSuggestionNode, AILoadingNode, HeadingNode],
+        editorState: () => $getRoot().append($createParagraphNode().append($createTextNode("Plants use sunlight"))),
+        onError: (error) => { throw error; },
+      }}>
+        <Gutter />
+        <BlockIdPlugin />
+        <AIContentCompletionPlugin />
+        <CaptureEditor onReady={(value) => { editor = value; }} />
+      </LexicalComposer>,
+    );
+    let blockId = "";
+    await waitFor(() => {
+      blockId = editor.getEditorState().read(() => $getBlockId($getRoot().getFirstChildOrThrow()));
+      expect(blockId).toBeTruthy();
+    });
+    act(() => store.addComment(blockId, "A note"));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "autocompletePreference.heading" }));
+    await user.click(screen.getByRole("menuitem", { name: "autocompletePreference.heading" }));
+    await user.type(screen.getByPlaceholderText("unifiedGenerateModal.defaultInputPlaceholder"), "Explain why");
+    await user.click(screen.getByRole("button", { name: "unifiedGenerateModal.generate" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(fetch.mock.calls[0][1].signal.aborted).toBe(false);
+    await act(async () => {
+      streamController!.enqueue(new TextEncoder().encode("A visible answer."));
+      streamController!.close();
+    });
+    expect(await screen.findByText("A visible answer.")).toBeInTheDocument();
+  });
+
   it("uses a prompt and the selected block to render an inline completion", async () => {
     const fetch = vi.fn().mockResolvedValue(new Response("A tailored continuation."));
     vi.stubGlobal("fetch", fetch);

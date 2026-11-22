@@ -6,6 +6,7 @@ import {
   encodeSyncUpdate,
 } from "../mqttCodec";
 import type { CollabMqttRoomEvents } from "../mqttConnectionManager";
+import { ChatCollaborationProvider } from "../ChatCollaborationProvider";
 import { PeerReviewRoomProvider } from "../PeerReviewRoomProvider";
 
 const mocks = vi.hoisted(() => {
@@ -93,6 +94,67 @@ describe("YjsDocProvider MQTT provider", () => {
     expect(published.some(([, channel]) => channel === "p")).toBe(true);
   });
 
+  it("waits for the persisted acknowledgement covering the current document state", async () => {
+    provider = new YjsDocProvider({
+      docName: "unit-unit-1",
+      collabDocKey: "unit:unit-1",
+      connect: true,
+      persistence: false,
+    });
+    const events = mocks.getRoomEvents() as CollabMqttRoomEvents;
+    events.onStatus("connected");
+    await vi.advanceTimersByTimeAsync(0);
+    mocks.manager.publish.mockClear();
+
+    provider.getText("body").insert(0, "publish this edit");
+    const targetStateVector = Y.encodeStateVector(provider.getDoc());
+    let resolved = false;
+    const waiting = provider.waitForPersistence().then(() => {
+      resolved = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(mocks.manager.publish.mock.calls.some(([, channel]) => channel === "p"))
+      .toBe(true);
+    events.onMessage(
+      "hs/sandbox/d/unit/unit-1/e",
+      encodeControlFrame({
+        kind: "persisted",
+        stateVector: Uint8Array.of(0),
+      }),
+    );
+    await Promise.resolve();
+    expect(resolved).toBe(false);
+
+    events.onMessage(
+      "hs/sandbox/d/unit/unit-1/e",
+      encodeControlFrame({ kind: "persisted", stateVector: targetStateVector }),
+    );
+    await expect(waiting).resolves.toBeUndefined();
+    expect(resolved).toBe(true);
+  });
+
+  it("fails the publish barrier when persistence is not acknowledged in time", async () => {
+    provider = new YjsDocProvider({
+      docName: "unit-unit-1",
+      collabDocKey: "unit:unit-1",
+      connect: true,
+      persistence: false,
+    });
+    const events = mocks.getRoomEvents() as CollabMqttRoomEvents;
+    events.onStatus("connected");
+    await vi.advanceTimersByTimeAsync(0);
+    provider.getText("body").insert(0, "unacknowledged edit");
+
+    const waiting = provider.waitForPersistence();
+    const rejection = expect(waiting).rejects.toThrow(
+      "Timed out waiting for collaboration changes to persist",
+    );
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    await rejection;
+  });
+
   it("loads history for a late joiner when no peer is available", async () => {
     const historyDoc = new Y.Doc();
     historyDoc.getText("body").insert(0, "history-only");
@@ -138,6 +200,57 @@ describe("YjsDocProvider MQTT provider", () => {
     const published = mocks.manager.publish.mock.calls;
     expect(published.some(([, channel]) => channel === "u")).toBe(true);
     expect(published.some(([, channel]) => channel === "p")).toBe(true);
+  });
+
+  it("flushes live updates as soon as the queued updates reach 64 KB", async () => {
+    provider = new YjsDocProvider({
+      docName: "unit-unit-1",
+      collabDocKey: "unit:unit-1",
+      connect: true,
+      persistence: false,
+    });
+    const events = mocks.getRoomEvents() as CollabMqttRoomEvents;
+    events.onStatus("connected");
+    await vi.advanceTimersByTimeAsync(0);
+    mocks.manager.publish.mockClear();
+
+    provider.getText("body").insert(0, "x".repeat(64 * 1024));
+
+    expect(
+      mocks.manager.publish.mock.calls.some(([, channel]) => channel === "u"),
+    ).toBe(true);
+  });
+
+  it("persists bot mentions immediately when sending or editing chat messages", async () => {
+    const chatProvider = new ChatCollaborationProvider({
+      roomType: "section",
+      roomId: "section-1",
+      user: { username: "student-1", displayName: "Student" },
+      collabDocKey: "chat:section.section-1",
+      connect: true,
+      persistence: false,
+    });
+    provider = chatProvider;
+    const events = mocks.getRoomEvents() as CollabMqttRoomEvents;
+    events.onStatus("connected");
+    await vi.advanceTimersByTimeAsync(0);
+    mocks.manager.publish.mockClear();
+
+    chatProvider.sendMessage("topic-1", "@kai explain this");
+    expect(
+      mocks.manager.publish.mock.calls.some(([, channel]) => channel === "p"),
+    ).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(0);
+    mocks.manager.publish.mockClear();
+    chatProvider.editMessage(
+      "topic-1",
+      chatProvider.getMessages("topic-1")[0].id,
+      "@sage explain this",
+    );
+    expect(
+      mocks.manager.publish.mock.calls.some(([, channel]) => channel === "p"),
+    ).toBe(true);
   });
 
   it("clears local document content when collaboration access is revoked", async () => {

@@ -140,6 +140,7 @@ describe('xpCalculation', () => {
       const info = getLevelInfo(0)
       expect(info.level).toBe(1)
       expect(info.label).toBe('Beginner')
+      expect(info.xpRequired).toBe(0)
       expect(info.progress).toBe(0)
       expect(info.xpForNextLevel).toBe(150)
     })
@@ -148,6 +149,19 @@ describe('xpCalculation', () => {
       const info = getLevelInfo(75) // halfway through level 1 (0-150)
       expect(info.level).toBe(1)
       expect(info.progress).toBe(50)
+    })
+
+    it('returns correct progress halfway through level 3', () => {
+      const info = getLevelInfo(600)
+      expect(info.level).toBe(3)
+      expect(info.label).toBe('Practitioner')
+      expect(info.xpRequired).toBe(400)
+      expect(info.xpForNextLevel).toBe(800)
+      expect(info.progress).toBe(50)
+    })
+
+    it('keeps progress at or below 100 before the maximum level', () => {
+      expect(getLevelInfo(2499).progress).toBeLessThanOrEqual(100)
     })
 
     it('returns 100% progress at max level', () => {

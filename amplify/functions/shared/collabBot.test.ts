@@ -136,6 +136,7 @@ describe("collaboration bot worker", () => {
         store,
         publisher,
         idempotency,
+        moderateChatMessage: async () => false,
         streamResponse,
         now: () => 1_800_000_000_000,
         createId,
@@ -219,6 +220,7 @@ describe("collaboration bot worker", () => {
       store,
       publisher,
       idempotency,
+      moderateChatMessage: async () => false,
       streamResponse,
       now: () => 1_800_000_000_000,
       createId,
@@ -243,6 +245,39 @@ describe("collaboration bot worker", () => {
       expect.objectContaining({ topicName: "Fractions" }),
       expect.any(Function),
     );
+  });
+
+  it("does not respond to messages flagged by moderation", async () => {
+    const store = new MemoryStore();
+    const content = "@kai explain fractions";
+    const log = createLog(store, "chat", "section-1", {
+      id: "message-flagged",
+      parentId: null,
+      authorId: "student-1",
+      authorName: "Student",
+      content,
+      mentions: ["@kai"],
+      createdAt: new Date(1_000).toISOString(),
+    });
+    const idempotency = new MemoryIdempotencyStore();
+    const moderateChatMessage = vi.fn(async () => true);
+    const streamResponse = vi.fn(async () => "unexpected response");
+
+    const result = await processCollabBotDocument(
+      { env: "sandbox", docType: "chat", docId: "section-1" },
+      [log],
+      {
+        store,
+        publisher: { publish: vi.fn().mockResolvedValue(undefined) },
+        idempotency,
+        moderateChatMessage,
+        streamResponse,
+      },
+    );
+
+    expect(result).toEqual({ processed: 1, skipped: 0 });
+    expect(moderateChatMessage).toHaveBeenCalledWith(content);
+    expect(streamResponse).not.toHaveBeenCalled();
   });
 
   it("resumes a persisted streaming reply after MQTT publish fails", async () => {
@@ -303,6 +338,7 @@ describe("collaboration bot worker", () => {
       store,
       publisher,
       idempotency,
+      moderateChatMessage: async () => false,
       streamResponse,
       now: () => 1_800_000_000_000,
       createId,
@@ -380,6 +416,7 @@ describe("collaboration bot worker", () => {
       store,
       publisher,
       idempotency,
+      moderateChatMessage: async () => false,
       streamResponse,
       now: () => 1_800_000_000_000,
       createId,

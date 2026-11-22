@@ -65,6 +65,7 @@ export interface CollabBotDependencies {
   store: CollabObjectStore;
   publisher: CollabPublisher;
   idempotency: CollabBotIdempotencyStore;
+  moderateChatMessage(content: string): Promise<boolean>;
   streamResponse(
     botName: "Kai" | "Sage",
     systemPrompt: string,
@@ -306,6 +307,17 @@ async function respondToMention(
 
   let persisted = false;
   try {
+    if (await dependencies.moderateChatMessage(trigger.content)) {
+      const now = (dependencies.now ?? Date.now)();
+      await dependencies.idempotency.complete(
+        key,
+        ownerId,
+        Math.floor(now / 1000) + BOT_IDEMPOTENCY_TTL_SECONDS,
+      );
+      persisted = true;
+      return true;
+    }
+
     const thread = doc.getArray<CollabBotMessage>(`thread-${topicId}`);
     const recentMessages = messages
       .slice(-5)

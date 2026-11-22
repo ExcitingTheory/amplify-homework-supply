@@ -36,9 +36,11 @@ import amplifyOutputs from '../../amplify_outputs.json';
 Amplify.configure(amplifyOutputs);
 
 const TEST_PASSWORD = process.env.TEST_USER_PASSWORD || '';
+const RUN_LIVE_BACKEND_PERFORMANCE_TESTS =
+  process.env.RUN_LIVE_BACKEND_PERFORMANCE_TESTS === '1';
 
-// Skip performance tests when sandbox/credentials not available
-const describeMaybeSkip = TEST_PASSWORD ? describe : describe.skip;
+const describeMaybeSkip =
+  TEST_PASSWORD && RUN_LIVE_BACKEND_PERFORMANCE_TESTS ? describe : describe.skip;
 
 // Performance threshold constants (in milliseconds)
 const PERFORMANCE_THRESHOLDS = {

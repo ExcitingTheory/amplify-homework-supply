@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type {
-  BatchWriteCommandInput,
-  BatchWriteCommandOutput,
-  DeleteCommandInput,
   QueryCommandInput,
   QueryCommandOutput,
+  TransactWriteCommandInput,
 } from "@aws-sdk/lib-dynamodb";
 import {
   CollabConnectionsStore,
@@ -13,82 +11,81 @@ import {
 
 class InMemoryConnectionsClient implements CollabConnectionsDynamoClient {
   records = new Map<string, Record<string, string | number>>();
-  batches: BatchWriteCommandInput[] = [];
-  returnUnprocessedOnce = false;
+  lookupRecords = new Map<string, Record<string, string | number>>();
+  transactions: TransactWriteCommandInput[] = [];
+  queries: QueryCommandInput[] = [];
 
   async *queryPages(
     input: QueryCommandInput,
   ): AsyncGenerator<QueryCommandOutput> {
+    this.queries.push(input);
     const clientId = input.ExpressionAttributeValues?.[":clientId"];
+    const lookupKey = input.ExpressionAttributeValues?.[":lookupKey"];
     yield {
       $metadata: {},
-      Items: [...this.records.values()].filter(
-        (record) => record.clientId === clientId,
-      ),
+      Items:
+        input.TableName === "connections"
+          ? [...this.records.values()].filter(
+              (record) => record.clientId === clientId,
+            )
+          : [...this.lookupRecords.values()].filter(
+              (record) => record.lookupKey === lookupKey,
+            ),
     };
   }
 
-  batchWrite(
-    input: BatchWriteCommandInput,
-  ): Promise<BatchWriteCommandOutput> {
-    this.batches.push(input);
-    if (this.returnUnprocessedOnce) {
-      this.returnUnprocessedOnce = false;
-      return Promise.resolve({
-        $metadata: {},
-        UnprocessedItems: input.RequestItems,
-      });
-    }
-
-    const writtenKeys = new Set<string>();
-    for (const request of input.RequestItems?.connections ?? []) {
-      const keyRecord = request.PutRequest
-        ? request.PutRequest.Item
-        : request.DeleteRequest?.Key;
-      if (!keyRecord) {
-        throw new Error("Expected a put or delete request");
-      }
-      const key = `${keyRecord.clientId}/${keyRecord.docKey}`;
-      if (writtenKeys.has(key)) {
-        throw new Error("Duplicate item key in batch write");
-      }
-      writtenKeys.add(key);
-
-      if (request.PutRequest) {
-        const record = request.PutRequest.Item as Record<
-          string,
-          string | number
-        >;
-        this.records.set(`${record.clientId}/${record.docKey}`, record);
-      } else if (request.DeleteRequest) {
-        const key = request.DeleteRequest.Key as {
-          clientId: string;
-          docKey: string;
-        };
-        this.records.delete(`${key.clientId}/${key.docKey}`);
+  async transactWrite(input: TransactWriteCommandInput): Promise<void> {
+    this.transactions.push(input);
+    const items = input.TransactItems ?? [];
+    for (const item of items) {
+      if (!item.Delete || item.Delete.TableName !== "connections") continue;
+      const { clientId, docKey } = item.Delete.Key as {
+        clientId: string;
+        docKey: string;
+      };
+      const record = this.records.get(`${clientId}/${docKey}`);
+      const limit = item.Delete.ExpressionAttributeValues?.[
+        ":disconnectedAt"
+      ] as number | undefined;
+      if (
+        limit !== undefined &&
+        record &&
+        typeof record.authorizedAt === "number" &&
+        record.authorizedAt > limit
+      ) {
+        throw Object.assign(new Error("transaction cancelled"), {
+          name: "TransactionCanceledException",
+        });
       }
     }
-    return Promise.resolve({ $metadata: {} });
-  }
 
-  async delete(input: DeleteCommandInput): Promise<void> {
-    const { clientId, docKey } = input.Key as { clientId: string; docKey: string };
-    const key = `${clientId}/${docKey}`;
-    const record = this.records.get(key);
-    const limit = input.ExpressionAttributeValues?.[":disconnectedAt"] as number;
-    if (record && typeof record.authorizedAt === "number" && record.authorizedAt > limit) {
-      throw Object.assign(new Error("condition"), {
-        name: "ConditionalCheckFailedException",
-      });
+    for (const item of items) {
+      if (item.Put) {
+        const record = item.Put.Item as Record<string, string | number>;
+        if (item.Put.TableName === "connections") {
+          this.records.set(`${record.clientId}/${record.docKey}`, record);
+        } else {
+          this.lookupRecords.set(
+            `${record.lookupKey}/${record.connectionKey}`,
+            record,
+          );
+        }
+      } else if (item.Delete) {
+        const key = item.Delete.Key as Record<string, string>;
+        if (item.Delete.TableName === "connections") {
+          this.records.delete(`${key.clientId}/${key.docKey}`);
+        } else {
+          this.lookupRecords.delete(`${key.lookupKey}/${key.connectionKey}`);
+        }
+      }
     }
-    this.records.delete(key);
   }
 }
 
 describe("CollabConnectionsStore", () => {
   it("reconciles persisted rooms to the currently authorized set", async () => {
     const client = new InMemoryConnectionsClient();
-    const store = new CollabConnectionsStore("connections", client);
+    const store = new CollabConnectionsStore("connections", "lookups", client);
 
     await store.syncClient({
       clientId: "tab-1",
@@ -125,7 +122,7 @@ describe("CollabConnectionsStore", () => {
 
   it("preserves same-ticket rooms until a replacement ticket connects", async () => {
     const client = new InMemoryConnectionsClient();
-    const store = new CollabConnectionsStore("connections", client);
+    const store = new CollabConnectionsStore("connections", "lookups", client);
 
     await store.syncClient({
       clientId: "tab-1",
@@ -158,9 +155,9 @@ describe("CollabConnectionsStore", () => {
     ]);
   });
 
-  it("chunks writes at DynamoDB's 25-item batch limit", async () => {
+  it("chunks transactions within DynamoDB's 100-item limit", async () => {
     const client = new InMemoryConnectionsClient();
-    const store = new CollabConnectionsStore("connections", client);
+    const store = new CollabConnectionsStore("connections", "lookups", client);
 
     await store.syncClient({
       clientId: "tab-1",
@@ -175,18 +172,13 @@ describe("CollabConnectionsStore", () => {
     });
 
     expect(
-      client.batches.map((batch) => batch.RequestItems?.connections?.length),
-    ).toEqual([25, 25, 10]);
+      client.transactions.map((transaction) => transaction.TransactItems?.length),
+    ).toEqual([99, 81]);
   });
 
-  it("retries unprocessed items before reporting success", async () => {
+  it("writes canonical and lookup records in the same transaction", async () => {
     const client = new InMemoryConnectionsClient();
-    client.returnUnprocessedOnce = true;
-    const store = new CollabConnectionsStore(
-      "connections",
-      client,
-      async () => {},
-    );
+    const store = new CollabConnectionsStore("connections", "lookups", client);
 
     await store.syncClient({
       clientId: "tab-1",
@@ -197,13 +189,43 @@ describe("CollabConnectionsStore", () => {
       rooms: [{ docKey: "unit:one", mode: "rw" }],
     });
 
-    expect(client.batches).toHaveLength(2);
+    expect(client.transactions).toHaveLength(1);
+    expect(client.transactions[0].TransactItems).toHaveLength(3);
     expect(client.records.has("tab-1/unit:one")).toBe(true);
+    expect(client.lookupRecords.size).toBe(2);
+  });
+
+  it("uses strongly consistent lookup reads for subject and document revocation", async () => {
+    const client = new InMemoryConnectionsClient();
+    const store = new CollabConnectionsStore("connections", "lookups", client);
+    await store.syncClient({
+      clientId: "tab-1",
+      sub: "user-1",
+      jti: "ticket-1",
+      expiresAt: 1_800_000_900,
+      authorizedAt: 1_800_000_000_000,
+      rooms: [{ docKey: "unit:one", mode: "rw" }],
+    });
+
+    await expect(store.listBySub("user-1")).resolves.toMatchObject([
+      { clientId: "tab-1", docKey: "unit:one", sub: "user-1" },
+    ]);
+    await expect(store.listByDocKey("unit:one")).resolves.toMatchObject([
+      { clientId: "tab-1", docKey: "unit:one", sub: "user-1" },
+    ]);
+
+    const lookupQueries = client.queries.filter(
+      (query) => query.TableName === "lookups",
+    );
+    expect(lookupQueries).toHaveLength(2);
+    expect(lookupQueries.every((query) => query.ConsistentRead === true)).toBe(
+      true,
+    );
   });
 
   it("rejects duplicate room keys before writing", async () => {
     const client = new InMemoryConnectionsClient();
-    const store = new CollabConnectionsStore("connections", client);
+    const store = new CollabConnectionsStore("connections", "lookups", client);
 
     await expect(
       store.syncClient({
@@ -218,12 +240,12 @@ describe("CollabConnectionsStore", () => {
         ],
       }),
     ).rejects.toThrow("Duplicate room");
-    expect(client.batches).toHaveLength(0);
+    expect(client.transactions).toHaveLength(0);
   });
 
   it("refreshes authorizedAt when the same ticket reconnects", async () => {
     const client = new InMemoryConnectionsClient();
-    const store = new CollabConnectionsStore("connections", client);
+    const store = new CollabConnectionsStore("connections", "lookups", client);
     const input = {
       clientId: "tab-1",
       sub: "user-1",
@@ -240,7 +262,7 @@ describe("CollabConnectionsStore", () => {
 
   it("removes rows for a disconnect but keeps rows from a newer session", async () => {
     const client = new InMemoryConnectionsClient();
-    const store = new CollabConnectionsStore("connections", client);
+    const store = new CollabConnectionsStore("connections", "lookups", client);
     await store.syncClient({
       clientId: "tab-1",
       sub: "user-1",
@@ -255,5 +277,6 @@ describe("CollabConnectionsStore", () => {
 
     await expect(store.removeDisconnectedClient("tab-1", 5_000)).resolves.toBe(1);
     expect(client.records.size).toBe(0);
+    expect(client.lookupRecords.size).toBe(0);
   });
 });

@@ -16,6 +16,8 @@ Instructors can build rich, interactive learning experiences without any coding 
 
 As instructors type, the editor suggests how to finish their sentences — like phone autocomplete but smarter. It understands the course context (what the lesson is about, what came before) so the suggestions are relevant and save time drafting content.
 
+The AI action in a block's gutter also opens a prompt input on that block's first line for an explicitly directed completion.
+
 Writing lessons from scratch is time-consuming — intelligent suggestions speed up the creative process considerably.
 
 ### Smart Layout Suggestions
@@ -27,6 +29,8 @@ Fewer decisions means less fatigue, and lessons naturally develop a more consist
 ### Co-Authoring in Real Time
 
 Multiple instructors can edit the same lesson simultaneously and see each other's cursors and selections in real time. Changes sync instantly, and everything is saved locally in case of disconnection, so no work is ever lost.
+
+Block gutter comments open a panel below the current app bar, including when its height changes.
 
 Teams can collaborate without emailing files back and forth or worrying about overwriting each other's work.
 

@@ -1,9 +1,7 @@
 import type {
-  BatchWriteCommandInput,
-  BatchWriteCommandOutput,
-  DeleteCommandInput,
   QueryCommandInput,
   QueryCommandOutput,
+  TransactWriteCommandInput,
 } from "@aws-sdk/lib-dynamodb";
 
 export interface CollabConnectionRoom {
@@ -23,8 +21,7 @@ export interface CollabConnectionSyncInput {
 
 export interface CollabConnectionsDynamoClient {
   queryPages(input: QueryCommandInput): AsyncIterable<QueryCommandOutput>;
-  batchWrite(input: BatchWriteCommandInput): Promise<BatchWriteCommandOutput>;
-  delete?(input: DeleteCommandInput): Promise<unknown>;
+  transactWrite(input: TransactWriteCommandInput): Promise<unknown>;
 }
 
 export interface CollabConnectionRecord {
@@ -37,26 +34,35 @@ export interface CollabConnectionRecord {
   authorizedAt: number;
 }
 
-export const COLLAB_CONNECTIONS_BY_SUB_INDEX = "bySub";
-export const COLLAB_CONNECTIONS_BY_DOC_KEY_INDEX = "byDocKey";
+type TransactionItem = NonNullable<
+  TransactWriteCommandInput["TransactItems"]
+>[number];
 
-type WriteRequest = NonNullable<
-  BatchWriteCommandInput["RequestItems"]
->[string][number];
+const TRANSACTION_CONNECTION_LIMIT = 33;
 
-const BATCH_WRITE_SIZE = 25;
-const MAX_UNPROCESSED_RETRIES = 5;
+function lookupKeyForSub(sub: string): string {
+  return JSON.stringify(["sub", sub]);
+}
+
+function lookupKeyForDocKey(docKey: string): string {
+  return JSON.stringify(["docKey", docKey]);
+}
+
+function connectionKey(clientId: string, docKey: string): string {
+  return JSON.stringify([clientId, docKey]);
+}
 
 export class CollabConnectionsStore {
   constructor(
     private readonly tableName: string,
+    private readonly lookupTableName: string,
     private readonly client: CollabConnectionsDynamoClient,
-    private readonly wait: (milliseconds: number) => Promise<void> = (
-      milliseconds,
-    ) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
   ) {
     if (!tableName) {
       throw new Error("CollabConnectionsStore requires a table name");
+    }
+    if (!lookupTableName) {
+      throw new Error("CollabConnectionsStore requires a lookup table name");
     }
   }
 
@@ -66,25 +72,17 @@ export class CollabConnectionsStore {
     const roomsByDocKey = new Map(
       input.rooms.map((room) => [room.docKey, room]),
     );
-    const writes: WriteRequest[] = [];
+    const mutations: TransactionItem[][] = [];
     const sameTicket = existing.some((record) => record.jti === input.jti);
 
     for (const record of existing) {
       if (!sameTicket || record.jti !== input.jti) {
         const room = roomsByDocKey.get(record.docKey);
         if (room) {
-          writes.push({
-            PutRequest: {
-              Item: this.toRecord(input, room),
-            },
-          });
+          mutations.push(this.putRecord(this.toRecord(input, room)));
           roomsByDocKey.delete(room.docKey);
         } else {
-          writes.push({
-            DeleteRequest: {
-              Key: { clientId: input.clientId, docKey: record.docKey },
-            },
-          });
+          mutations.push(this.deleteRecord(record));
         }
         continue;
       }
@@ -99,24 +97,24 @@ export class CollabConnectionsStore {
 
       // Always rewrite so authorizedAt identifies the newest session for this
       // client ID; stale presence events compare against it.
-      writes.push({
-        PutRequest: {
-          Item: updatedRecord,
-        },
-      });
+      mutations.push(this.putRecord(updatedRecord));
       roomsByDocKey.delete(record.docKey);
     }
 
     for (const room of roomsByDocKey.values()) {
-      writes.push({
-        PutRequest: {
-          Item: this.toRecord(input, room),
-        },
-      });
+      mutations.push(this.putRecord(this.toRecord(input, room)));
     }
 
-    for (let index = 0; index < writes.length; index += BATCH_WRITE_SIZE) {
-      await this.writeBatch(writes.slice(index, index + BATCH_WRITE_SIZE));
+    for (
+      let index = 0;
+      index < mutations.length;
+      index += TRANSACTION_CONNECTION_LIMIT
+    ) {
+      await this.client.transactWrite({
+        TransactItems: mutations
+          .slice(index, index + TRANSACTION_CONNECTION_LIMIT)
+          .flat(),
+      });
     }
   }
 
@@ -160,6 +158,68 @@ export class CollabConnectionsStore {
     };
   }
 
+  private putRecord(record: CollabConnectionRecord): TransactionItem[] {
+    const key = connectionKey(record.clientId, record.docKey);
+    return [
+      {
+        Put: {
+          TableName: this.tableName,
+          Item: record,
+        },
+      },
+      {
+        Put: {
+          TableName: this.lookupTableName,
+          Item: {
+            ...record,
+            lookupKey: lookupKeyForSub(record.sub),
+            connectionKey: key,
+          },
+        },
+      },
+      {
+        Put: {
+          TableName: this.lookupTableName,
+          Item: {
+            ...record,
+            lookupKey: lookupKeyForDocKey(record.docKey),
+            connectionKey: key,
+          },
+        },
+      },
+    ];
+  }
+
+  private deleteRecord(record: CollabConnectionRecord): TransactionItem[] {
+    const key = connectionKey(record.clientId, record.docKey);
+    return [
+      {
+        Delete: {
+          TableName: this.tableName,
+          Key: { clientId: record.clientId, docKey: record.docKey },
+        },
+      },
+      {
+        Delete: {
+          TableName: this.lookupTableName,
+          Key: {
+            lookupKey: lookupKeyForSub(record.sub),
+            connectionKey: key,
+          },
+        },
+      },
+      {
+        Delete: {
+          TableName: this.lookupTableName,
+          Key: {
+            lookupKey: lookupKeyForDocKey(record.docKey),
+            connectionKey: key,
+          },
+        },
+      },
+    ];
+  }
+
   /**
    * Deletes a client's rows after an IoT disconnect, keeping any row that a
    * newer session (authorized after the disconnect) has already rewritten.
@@ -171,45 +231,55 @@ export class CollabConnectionsStore {
     if (!clientId || !Number.isSafeInteger(disconnectedAt)) {
       throw new Error("Invalid collaboration disconnect input");
     }
-    const deleteItem = this.client.delete;
-    if (!deleteItem) {
-      throw new Error("CollabConnectionsStore client does not support deletes");
-    }
-
     let removed = 0;
     for (const record of await this.getClientRecords(clientId)) {
       if (record.authorizedAt > disconnectedAt) {
         continue;
       }
       try {
-        await deleteItem.call(this.client, {
-          TableName: this.tableName,
-          Key: { clientId, docKey: record.docKey },
-          ConditionExpression:
-            "attribute_not_exists(#authorizedAt) OR #authorizedAt <= :disconnectedAt",
-          ExpressionAttributeNames: { "#authorizedAt": "authorizedAt" },
-          ExpressionAttributeValues: { ":disconnectedAt": disconnectedAt },
+        const [canonicalDelete, ...lookupDeletes] = this.deleteRecord(record);
+        if (!canonicalDelete?.Delete) {
+          throw new Error("Missing canonical collaboration connection deletion");
+        }
+        await this.client.transactWrite({
+          TransactItems: [
+            {
+              Delete: {
+                ...canonicalDelete.Delete,
+                ConditionExpression:
+                  "attribute_not_exists(#authorizedAt) OR #authorizedAt <= :disconnectedAt",
+                ExpressionAttributeNames: { "#authorizedAt": "authorizedAt" },
+                ExpressionAttributeValues: { ":disconnectedAt": disconnectedAt },
+              },
+            },
+            ...lookupDeletes,
+          ],
         });
         removed += 1;
       } catch (error) {
-        if ((error as { name?: string }).name !== "ConditionalCheckFailedException") {
+        if ((error as { name?: string }).name !== "TransactionCanceledException") {
           throw error;
         }
+        const latest = (await this.getClientRecords(clientId)).find(
+          (current) => current.docKey === record.docKey,
+        );
+        if (!latest || latest.authorizedAt > disconnectedAt) continue;
+        throw error;
       }
     }
     return removed;
   }
 
   listBySub(sub: string): Promise<CollabConnectionRecord[]> {
-    return this.queryIndex(COLLAB_CONNECTIONS_BY_SUB_INDEX, "sub", sub);
+    return this.queryLookup(lookupKeyForSub(sub), "sub", sub);
   }
 
   listByDocKey(docKey: string): Promise<CollabConnectionRecord[]> {
-    return this.queryIndex(COLLAB_CONNECTIONS_BY_DOC_KEY_INDEX, "docKey", docKey);
+    return this.queryLookup(lookupKeyForDocKey(docKey), "docKey", docKey);
   }
 
-  private async queryIndex(
-    indexName: string,
+  private async queryLookup(
+    lookupKey: string,
     attribute: "sub" | "docKey",
     value: string,
   ): Promise<CollabConnectionRecord[]> {
@@ -218,11 +288,11 @@ export class CollabConnectionsStore {
     }
     const records: CollabConnectionRecord[] = [];
     for await (const page of this.client.queryPages({
-      TableName: this.tableName,
-      IndexName: indexName,
-      KeyConditionExpression: "#key = :value",
-      ExpressionAttributeNames: { "#key": attribute },
-      ExpressionAttributeValues: { ":value": value },
+      TableName: this.lookupTableName,
+      KeyConditionExpression: "#lookupKey = :lookupKey",
+      ExpressionAttributeNames: { "#lookupKey": "lookupKey" },
+      ExpressionAttributeValues: { ":lookupKey": lookupKey },
+      ConsistentRead: true,
     })) {
       for (const item of page.Items ?? []) {
         records.push(this.parseRecord(item));
@@ -279,25 +349,5 @@ export class CollabConnectionsStore {
     }
 
     return records;
-  }
-
-  private async writeBatch(writes: WriteRequest[]): Promise<void> {
-    let pending = writes;
-
-    for (let retry = 0; pending.length > 0; retry += 1) {
-      const result = await this.client.batchWrite({
-        RequestItems: { [this.tableName]: pending },
-      });
-      pending = result.UnprocessedItems?.[this.tableName] ?? [];
-      if (pending.length === 0) {
-        return;
-      }
-      if (retry >= MAX_UNPROCESSED_RETRIES) {
-        throw new Error(
-          `CollabConnections batch write left ${pending.length} unprocessed items`,
-        );
-      }
-      await this.wait(25 * 2 ** retry);
-    }
   }
 }

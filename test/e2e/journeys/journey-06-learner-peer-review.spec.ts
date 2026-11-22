@@ -181,7 +181,7 @@ test.describe.serial("Journey 6: Learner — Peer Review & AI Memory", () => {
         .isVisible({ timeout: 15_000 })
         .catch(() => false))
     ) {
-      // No completed assignment with peer review available
+      test.skip(true, "Student has no completed assignment available for peer review");
       return;
     }
 
@@ -220,7 +220,7 @@ test.describe.serial("Journey 6: Learner — Peer Review & AI Memory", () => {
     if (
       !(await memoryPanel.isVisible({ timeout: 10_000 }).catch(() => false))
     ) {
-      // AI memory not yet generated for this student — acceptable
+      test.skip(true, "AI memory has not been generated for this student");
       return;
     }
 

@@ -60,7 +60,10 @@ function createHeadlessCollaborationEditor() {
       }
     },
   );
-  const observer = (events: Y.YEvent<unknown>[], transaction: Y.Transaction) => {
+  const observer = (
+    events: Parameters<typeof syncYjsChangesToLexical>[2],
+    transaction: Y.Transaction,
+  ) => {
     if (transaction.origin !== binding) {
       syncYjsChangesToLexical(binding, provider, events, false);
     }

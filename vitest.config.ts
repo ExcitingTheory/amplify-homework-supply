@@ -64,7 +64,6 @@ export default defineConfig({
             "out",
             "build",
             "test/integration/**",
-            "test/performance/**",
             "test/storybook/smoke-test-all-stories.test.tsx",
           ],
         },

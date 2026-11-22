@@ -21,6 +21,9 @@ function history(overrides = {}) {
       checkpointUrl: null,
       segmentUrls: [],
       logUrls: [],
+      stateVector: [0],
+      nextLogCursor: null,
+      hasMoreLogs: false,
       expiresAt: Date.now() + 60_000,
       ...overrides,
     },
@@ -102,8 +105,77 @@ describe("loadCollabHistory", () => {
 
   it("returns an empty snapshot for a new document without stored objects", async () => {
     const result = await loadCollabHistory("unit:unit-1");
-    expect(result).toEqual({ updates: [], stateVector: Y.encodeStateVector(doc) });
+    expect(result).toEqual({
+      updates: [],
+      stateVector: Y.encodeStateVector(doc),
+      logCursor: null,
+    });
     expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("loads every history page and returns the last applied log cursor", async () => {
+    const updates: Uint8Array[] = [];
+    doc.on("update", (update: Uint8Array) => updates.push(update));
+    doc.getText("body").insert(0, "first");
+    doc.getText("body").insert(5, " second");
+    const files = new Map([
+      ["https://history.test/page-1", encodeSyncUpdate(updates[0])],
+      ["https://history.test/page-2", encodeSyncUpdate(updates[1])],
+    ]);
+    mocks.getHistory
+      .mockResolvedValueOnce(history({
+        logUrls: ["https://history.test/page-1"],
+        nextLogCursor: "cursor-1",
+        hasMoreLogs: true,
+      }))
+      .mockResolvedValueOnce(history({
+        logUrls: ["https://history.test/page-2"],
+        nextLogCursor: "cursor-2",
+      }));
+    mocks.fetch.mockImplementation(async (url) => {
+      const bytes = files.get(String(url));
+      if (!bytes) throw new Error("Unexpected history URL");
+      return binary(bytes);
+    });
+
+    const result = await loadCollabHistory("unit:unit-1");
+    const restored = new Y.Doc();
+    try {
+      for (const update of result.updates) Y.applyUpdate(restored, update);
+      expect(restored.getText("body").toString()).toBe("first second");
+      expect(result.logCursor).toBe("cursor-2");
+      expect(result.stateVector).toEqual(Y.encodeStateVector(doc));
+      expect(mocks.getHistory).toHaveBeenNthCalledWith(1, {
+        docType: "unit", docId: "unit-1", haveCheckpoint: 0, haveLogTs: 0,
+      });
+      expect(mocks.getHistory).toHaveBeenNthCalledWith(2, {
+        docType: "unit", docId: "unit-1", logCursor: "cursor-1",
+      });
+    } finally {
+      restored.destroy();
+    }
+  });
+
+  it("resumes from persisted cursor and merges its state vector", async () => {
+    const persisted = new Y.Doc();
+    persisted.clientID = 123;
+    persisted.getText("body").insert(0, "persisted");
+    const stateVector = Y.encodeStateVector(persisted);
+    persisted.destroy();
+    mocks.getHistory.mockResolvedValue(history({
+      nextLogCursor: "cursor-1",
+    }));
+
+    const result = await loadCollabHistory("unit:unit-1", {
+      logCursor: "cursor-0",
+      stateVector,
+    });
+
+    expect(result.logCursor).toBe("cursor-1");
+    expect(Y.decodeStateVector(result.stateVector).get(123)).toBe(9);
+    expect(mocks.getHistory).toHaveBeenCalledWith({
+      docType: "unit", docId: "unit-1", logCursor: "cursor-0",
+    });
   });
 
   it.each([404, 403])("refreshes the entire snapshot after a missing or expired download (%s)", async (status) => {
@@ -191,7 +263,7 @@ describe("loadCollabHistory", () => {
     const update = Y.encodeStateAsUpdate(doc);
     mocks.fetch.mockResolvedValue(binary(update));
     expect(await loadCollabHistory("unit:unit-1")).toEqual({
-      updates: [update], stateVector: Y.encodeStateVector(doc),
+      updates: [update], stateVector: Y.encodeStateVector(doc), logCursor: null,
     });
     expect(mocks.fetch).toHaveBeenCalledWith(
       new URL("https://localhost:3001/history?docKey=unit%3Aunit-1"),

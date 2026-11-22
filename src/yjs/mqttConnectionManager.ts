@@ -32,6 +32,15 @@ export interface CollabMqttRoomEvents {
   onAccessRevoked?(docKey: string): void;
 }
 
+export interface CollabTransport {
+  openRoom(docKey: string, events: CollabMqttRoomEvents): () => void;
+  publish(
+    docKey: string,
+    channel: CollabMqttChannel,
+    payload: Uint8Array,
+  ): Promise<void>;
+}
+
 export interface CollabMqttConnectionManagerOptions {
   getSubject(): Promise<string>;
   openSession(clientId: string, rooms: string[]): Promise<CollabSessionTicket>;
@@ -149,7 +158,7 @@ function parseLocalSessionTicket(value: unknown): CollabSessionTicket {
   };
 }
 
-export class CollabMqttConnectionManager {
+export class CollabMqttConnectionManager implements CollabTransport {
   private readonly shards: MqttConnectionShards;
   private readonly rooms = new Map<string, RoomSlot>();
   private readonly connections = new Map<string, ShardConnection>();
@@ -245,7 +254,13 @@ export class CollabMqttConnectionManager {
       connection.client!.publish(
         this.documentTopic(connection.environment!, docType, docId, channel),
         Buffer.from(payload),
-        { qos: 1, retain: false },
+        {
+          qos: 1,
+          retain: false,
+          properties: {
+            userProperties: { collabClientId: connection.clientId },
+          },
+        },
         (error) => (error ? reject(error) : resolve()),
       );
     });
@@ -416,13 +431,22 @@ export class CollabMqttConnectionManager {
         });
       });
 
-      client.on("message", (topic, message) => {
+      client.on("message", (topic, message, packet) => {
         if (connection.generation !== generation) return;
         if (!(message instanceof Uint8Array)) {
           this.reportError(
             shardId,
             new Error("MQTT collaboration payload was not binary"),
           );
+          return;
+        }
+        const senderClientId =
+          packet?.properties?.userProperties?.collabClientId;
+        if (
+          senderClientId === connection.clientId ||
+          (Array.isArray(senderClientId) &&
+            senderClientId.includes(connection.clientId))
+        ) {
           return;
         }
         const payload = new Uint8Array(message);

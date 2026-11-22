@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
@@ -190,25 +190,36 @@ describe("block comment gutter", () => {
     });
     await waitFor(() => expect(readBlockIds(getEditor())[0]).toBeTruthy());
     const blockIds = readBlockIds(getEditor());
-    act(() => store.addComment(blockIds[1], "Existing note"));
+    act(() => {
+      store.addComment(blockIds[0], "First note");
+      store.addComment(blockIds[1], "Second note");
+    });
     const targetKey = getEditor().getEditorState().read(() =>
       $getRoot().getLastChildOrThrow().getKey(),
     );
-    const sparkle = await screen.findByRole("button", {
+    const sparkles = await screen.findAllByRole("button", {
       name: "autocompletePreference.heading",
     });
+    expect(sparkles).toHaveLength(2);
+    const sparkle = sparkles[1];
 
     fireEvent.mouseDown(sparkle);
     fireEvent.click(sparkle);
+    expect(sparkle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.mouseLeave(sparkle.closest("[style]")!.parentElement!);
+    expect(sparkle).toBeInTheDocument();
     fireEvent.click(screen.getByRole("menuitem", {
       name: "autocompletePreference.heading",
     }));
-    fireEvent.change(screen.getByPlaceholderText("unifiedGenerateModal.defaultInputPlaceholder"), {
+    const input = screen.getByPlaceholderText("unifiedGenerateModal.defaultInputPlaceholder");
+    expect(input).toHaveFocus();
+    expect(input.closest("form")?.parentElement).toBe(
+      sparkle.closest(".editor-comment-gutter-item")?.parentElement,
+    );
+    fireEvent.change(input, {
       target: { value: "Explain the next step" },
     });
-    fireEvent.click(screen.getByRole("button", {
-      name: "unifiedGenerateModal.generate",
-    }));
+    fireEvent.submit(input.closest("form")!);
     expect(onPrompt).toHaveBeenCalledWith({
       prompt: "Explain the next step",
       nodeKey: targetKey,
@@ -220,5 +231,28 @@ describe("block comment gutter", () => {
       name: "blockSuggestionMenu.aiTitle",
     }));
     expect(onOpenBlockSuggestions).toHaveBeenCalledOnce();
+  });
+
+  it("cancels the inline prompt and returns focus to the clicked button", async () => {
+    const store = new YMapBlockCommentStore(
+      new Y.Doc().getMap<CommentThread>("comments"),
+      () => ({ username: "author-1", role: "instructor" }),
+    );
+    const getEditor = renderEditor(store, { showAIActions: true });
+    await waitFor(() => expect(readBlockIds(getEditor())[0]).toBeTruthy());
+    act(() => store.addComment(readBlockIds(getEditor())[0], "First note"));
+    const gutter = (await screen.findByTitle("commentGutterIcon.unresolvedCount"))
+      .closest(".editor-comment-gutter-item")!;
+    const sparkle = within(gutter as HTMLElement).getByRole("button", {
+      name: "autocompletePreference.heading",
+    });
+    fireEvent.click(sparkle);
+    fireEvent.click(screen.getByRole("menuitem", {
+      name: "autocompletePreference.heading",
+    }));
+    const input = screen.getByPlaceholderText("unifiedGenerateModal.defaultInputPlaceholder");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(input).not.toBeInTheDocument();
+    expect(sparkle).toHaveFocus();
   });
 });

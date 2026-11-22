@@ -328,30 +328,25 @@ const collabConnectionsTable = new dynamodb.Table(
     removalPolicy: cdk.RemovalPolicy.RETAIN,
   },
 );
-collabConnectionsTable.addGlobalSecondaryIndex({
-  indexName: "bySub",
-  partitionKey: {
-    name: "sub",
-    type: dynamodb.AttributeType.STRING,
+const collabConnectionLookupTable = new dynamodb.Table(
+  dataStack,
+  "CollabConnectionLookup",
+  {
+    partitionKey: {
+      name: "lookupKey",
+      type: dynamodb.AttributeType.STRING,
+    },
+    sortKey: {
+      name: "connectionKey",
+      type: dynamodb.AttributeType.STRING,
+    },
+    billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+    encryption: dynamodb.TableEncryption.AWS_MANAGED,
+    pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+    timeToLiveAttribute: "ttl",
+    removalPolicy: cdk.RemovalPolicy.RETAIN,
   },
-  sortKey: {
-    name: "clientId",
-    type: dynamodb.AttributeType.STRING,
-  },
-  projectionType: dynamodb.ProjectionType.ALL,
-});
-collabConnectionsTable.addGlobalSecondaryIndex({
-  indexName: "byDocKey",
-  partitionKey: {
-    name: "docKey",
-    type: dynamodb.AttributeType.STRING,
-  },
-  sortKey: {
-    name: "clientId",
-    type: dynamodb.AttributeType.STRING,
-  },
-  projectionType: dynamodb.ProjectionType.ALL,
-});
+);
 const collabTicketJtiTable = new dynamodb.Table(
   dataStack,
   "CollabTicketJti",
@@ -772,11 +767,20 @@ collabIotAuthorizerFunction.addEnvironment(
 collabConnectionsTable.grant(
   collabIotAuthorizerLambda,
   "dynamodb:Query",
-  "dynamodb:BatchWriteItem",
+  "dynamodb:TransactWriteItems",
+);
+collabConnectionLookupTable.grant(
+  collabIotAuthorizerLambda,
+  "dynamodb:Query",
+  "dynamodb:TransactWriteItems",
 );
 collabIotAuthorizerFunction.addEnvironment(
   "COLLAB_CONNECTIONS_TABLE_NAME",
   collabConnectionsTable.tableName,
+);
+collabIotAuthorizerFunction.addEnvironment(
+  "COLLAB_CONNECTION_LOOKUP_TABLE_NAME",
+  collabConnectionLookupTable.tableName,
 );
 
 // ---------------------------------------------------------------------------
@@ -786,6 +790,11 @@ collabIotAuthorizerFunction.addEnvironment(
 // ---------------------------------------------------------------------------
 const collabEnv = dataStack.stackName;
 const collabBucket = backend.storage.resources.bucket;
+backend.addOutput({
+  custom: {
+    COLLAB_BUCKET_NAME: collabBucket.bucketName,
+  },
+});
 const collabBucketObjects = collabBucket.arnForObjects("collab/*");
 const collabUnitDraftObjects = collabBucket.arnForObjects(
   "protected/*/units/*/draft.json",
@@ -856,11 +865,19 @@ backend.collabPresenceHandler.addEnvironment(
   "COLLAB_CONNECTIONS_TABLE_NAME",
   collabConnectionsTable.tableName,
 );
+backend.collabPresenceHandler.addEnvironment(
+  "COLLAB_CONNECTION_LOOKUP_TABLE_NAME",
+  collabConnectionLookupTable.tableName,
+);
 collabConnectionsTable.grant(
   collabPresenceLambda,
   "dynamodb:Query",
-  "dynamodb:BatchWriteItem",
-  "dynamodb:DeleteItem",
+  "dynamodb:TransactWriteItems",
+);
+collabConnectionLookupTable.grant(
+  collabPresenceLambda,
+  "dynamodb:Query",
+  "dynamodb:TransactWriteItems",
 );
 
 // S3 event bodies contain keys only. Separate queues fan out to compaction and
@@ -1084,6 +1101,10 @@ backend.collabRevokerHandler.addEnvironment(
   collabConnectionsTable.tableName,
 );
 backend.collabRevokerHandler.addEnvironment(
+  "COLLAB_CONNECTION_LOOKUP_TABLE_NAME",
+  collabConnectionLookupTable.tableName,
+);
+backend.collabRevokerHandler.addEnvironment(
   "COLLAB_GROUP_MEMBERSHIP_TABLE_NAME",
   collabGroupMembershipTable.tableName,
 );
@@ -1098,7 +1119,7 @@ if (collabAccessTableResources.length > 0) {
     }),
   );
 }
-collabConnectionsTable.grant(collabRevokerLambda, "dynamodb:Query");
+collabConnectionLookupTable.grant(collabRevokerLambda, "dynamodb:Query");
 collabGroupMembershipTable.grant(collabRevokerLambda, "dynamodb:Query");
 collabRevokerLambda.addToRolePolicy(
   new PolicyStatement({
@@ -2405,6 +2426,7 @@ backend.publishUnitHandler.addEnvironment(
   "STORAGE_BUCKET",
   backend.storage.resources.bucket.bucketName,
 );
+backend.publishUnitHandler.addEnvironment("COLLAB_ENV", collabEnv);
 backend.publishUnitHandler.addEnvironment(
   "API_ENDPOINT",
   backend.data.resources.cfnResources.cfnGraphqlApi.attrGraphQlUrl,
@@ -2470,6 +2492,13 @@ cfnBucket.addPropertyOverride(
     EventBridgeEnabled: true,
   },
 );
+cfnBucket.addPropertyOverride("CorsConfiguration.CorsRules", [
+  {
+    AllowedHeaders: ["*"],
+    AllowedMethods: ["GET"],
+    AllowedOrigins: ["*"],
+  },
+]);
 cfnBucket.addPropertyOverride("LifecycleConfiguration.Rules", [
   {
     // Collaboration history is never deleted; it only moves to cheaper storage.

@@ -1,6 +1,6 @@
 # MQTT + AWS IoT Core Collaboration Transport Plan
 
-Status: Draft v3 (signed connect ticket restored) · Owner: TBD · Last updated: 2026-11-11
+Status: Draft v3 (signed connect ticket restored) · Owner: TBD · Last updated: 2026-11-19
 
 ## 1. Goal and hard requirements
 
@@ -37,22 +37,25 @@ is not in use, so there is no dual-transport or gradual user cutover.
 | --- | --- | --- |
 | Transport cutover | Implemented; WebSocket server/client paths and `y-websocket` dependency removed. | [YjsProvider.ts](../src/yjs/YjsProvider.ts), [mqttConnectionManager.ts](../src/yjs/mqttConnectionManager.ts), `src/yjs/__tests__/Mqtt*.test.ts` |
 | Projections | Workbook/Grade, Unit Lexical draft, and ParsedContent chunk projections run from the compactor after manifest persistence. | [collabProjection.ts](../amplify/functions/shared/collabProjection.ts), [collabCompactor/handler.ts](../amplify/functions/collabCompactor/handler.ts) |
-| Migration and snapshot cleanup | Bounded, resumable migration scans Unit, Word, Question, File, Grade, Document, and ParsedContent; client snapshot persistence and schema fields are removed. Live data has not been migrated. | [collabMigrate/handler.ts](../amplify/functions/collabMigrate/handler.ts), [collabMigrationSeed.ts](../amplify/functions/shared/collabMigrationSeed.ts) |
+| Migration and snapshot cleanup | Migration tooling is implemented, but no migration is required for this sandbox deployment per owner confirmation. | [collabMigrate/handler.ts](../amplify/functions/collabMigrate/handler.ts), [collabMigrationSeed.ts](../amplify/functions/shared/collabMigrationSeed.ts) |
 | Monitoring | KMS `Sign` throttles are logged by `collabSession` and exposed as a CloudWatch metric/alarm; Lambda errors and IoT/SQS metrics are also wired. | [collabSession/handler.ts](../amplify/functions/collabSession/handler.ts), [backend.ts](../amplify/backend.ts) |
-| Local development | An allowlisted Aedes MQTT-over-WSS server, local history/session endpoints, and Storybook mocks are implemented. The Aedes integration test uses TCP and does not validate TLS/WSS. | [collab-mqtt-dev-server.ts](../scripts/collab-mqtt-dev-server.ts), [.storybook/main.ts](../.storybook/main.ts) |
+| Local development | An allowlisted Aedes MQTT-over-WSS server, local history/session endpoints, and Storybook mocks are implemented. The Aedes integration tests cover TCP and local WSS/TLS when certificates are present. | [collab-mqtt-dev-server.ts](../scripts/collab-mqtt-dev-server.ts), [.storybook/main.ts](../.storybook/main.ts) |
 | Convergence coverage | Unit coverage includes concurrent three-client Aedes edits, history-only late join, disconnected edits on reconnect, and revocation cleanup. AWS IoT and browser E2E checks remain release gates. | [MqttAedes.test.ts](../src/yjs/__tests__/MqttAedes.test.ts), [MqttYjsProvider.test.ts](../src/yjs/__tests__/MqttYjsProvider.test.ts) |
 
-Migration, deployment, AWS sandbox checks, and production smoke tests have not
-been run. The installed `node_modules/@lexical/yjs` is 0.40.0 while the lockfile
-selects 0.39.0; the two headless Lexical projection tests fail at runtime with
-an active-editor-state error from the nested 0.40 Lexical runtime. Do not repair
-this by hand-editing the lockfile or installing dependencies in this task.
-The latest focused run passed 36 tests and failed two: the Lexical runtime
-failure above and a new deferred-update state-vector assertion. The latter was
-reframed to compare the manifest vector with reconstructed history, but that
-test change has not been rerun. TypeScript validation also remains incomplete:
-the repository-wide script ran out of heap, and a targeted compile reported
-Amplify schema authorization typing errors in `amplify/data/resource.ts`.
+No sandbox deployment or AWS IoT validation has been run. Per owner confirmation,
+this sandbox deployment does not require a data migration. The installed and
+lockfile-selected `lexical` and `@lexical/yjs` versions are both 0.39.0.
+Current checks on 2026-11-19: `npm run typecheck:parallel` passed;
+`npm run test:unit -- amplify/functions/shared/collabProjection.test.ts amplify/functions/shared/collabSession.test.ts`
+passed 10 tests; and
+`npm run typecheck` and `npx tsc --noEmit --project amplify/tsconfig.json`
+passed. The focused command
+`npm run test:unit -- src/yjs/__tests__/collabHistoryClient.test.ts amplify/functions/shared/collabCompactor.test.ts amplify/functions/shared/collabRevocation.test.ts src/yjs/__tests__/MqttConnectionManager.test.ts src/yjs/__tests__/MqttYjsProvider.test.ts src/yjs/__tests__/MqttAedes.test.ts`
+passed 59 tests across six files. `npx eslint src/yjs/YjsProvider.ts src/yjs/collabHistoryClient.ts src/yjs/mqttConnectionManager.ts`
+and `git diff --check` passed. AWS sandbox behavior remains unverified.
+The collaboration seed tests passed 10 tests across three files;
+`npx tsc --noEmit --project amplify/seed/tsconfig.json` passed. The destructive
+sandbox seed command was not run.
 
 ## 3. Platform constraints (verified 2026-11-10)
 
@@ -97,10 +100,10 @@ Repo policy ([AGENTS.md](../AGENTS.md)): changes to `package*.json`, the data sc
 
 ### 4.1 Client
 
-- Add a **`CollabTransport` interface**. `YjsDocProvider` keeps its public API (`getDoc`, `getAwareness`, `isSynced`, `isConnected`, `reconnect`, `disconnect`, and the `sync`/`status`/`doc-reset` events) and adds `control` and `access-revoked` events. Subclasses and hooks keep working without changes.
+- `YjsDocProvider` depends on the **`CollabTransport` interface**. It keeps its public API (`getDoc`, `getAwareness`, `isSynced`, `isConnected`, `reconnect`, `disconnect`, and the `sync`/`status`/`doc-reset` events) and adds `control` and `access-revoked` events. Subclasses and hooks keep working without changes.
 - A **`MqttConnectionManager`** singleton per tab owns a pool of MQTT 5 clients (mqtt.js v5, browser build), grouped into shards. It ref-counts open docs, assigns each room to a shard with subscription capacity, issues one bound ticket per shard, and opens another MQTT client automatically when no shard has room. Closing a room releases its slot; reopening prefers its former shard only if that shard has capacity. Reconnecting after network loss or ticket expiry keeps the same shard, client ID, and room set. Room-set changes are debounced and reconnect only the affected shard.
 - [PeerReviewRoomProvider.ts](../src/yjs/PeerReviewRoomProvider.ts) stops reaching into the private `wsProvider` and listens to `control` events (`retract`).
-- [CollaborationPlugin.tsx](../src/components/Editor3/plugins/CollaborationPlugin.tsx) gets a real Lexical `Provider` that forwards `sync`, `status`, and `reload` (on `doc-reset`/`access-revoked`). Check it against the installed `@lexical/yjs` 0.40 types.
+- [CollaborationPlugin.tsx](../src/components/Editor3/plugins/CollaborationPlugin.tsx) gets a real Lexical `Provider` that forwards `sync`, `status`, and `reload` (on `doc-reset`/`access-revoked`). Check it against the installed `@lexical/yjs` 0.39 types.
 
 ### 4.2 Topics
 
@@ -128,10 +131,11 @@ Every payload is y-protocols framing (`varUint type` + body), encoded with `lib0
 | 100 | chunk | `varString msgId`, `varUint index`, `varUint total`, `varUint8Array part` |
 | 101 | control | `varUint kind` + fields: `retract{messageId}`, `reset{reason, docKey}`, `persisted{stateVector}`, `revoked{docKey}` |
 
-- MQTT 5 properties: `contentType: application/vnd.yjs.v1` and user property `o = clientId`. Subscribers drop their own echoes. Enable MQTT 5 *No Local* if IoT honors it (check in phase 0).
+- MQTT 5 user property `collabClientId = clientId` identifies the publishing connection; subscribers drop their own echoes. Do not rely on MQTT 5 *No Local* unless AWS IoT behavior is verified.
 - Chunk anything over ~120 KB and reassemble per `msgId` with a timeout.
 - **Live path (`u`):** coalesce local `doc.on('update')` events with `Y.mergeUpdates`. Flush every 50 ms or at 64 KB. Throttle awareness to ≥ 100 ms.
 - **Persist path (`p`):** every 2 s while idle (5 s max), and on `pagehide`/`visibilitychange`, publish one merged update holding **only this session's own changes** since the last `persisted` acknowledgement. Build it with `Y.encodeStateAsUpdate(doc, sv)`, where `sv` is the local state vector with this Yjs client ID's clock set back to its persisted clock. On (re)connect, flush the full diff against the server's `persisted` state vector once; this is what persists edits made offline or in earlier sessions. Keeping `u` and `p` separate keeps live latency at 50 ms while cutting S3 PUTs about 40×.
+- **Unit publish:** before calling `publishUnit`, the editor waits for a `persisted` acknowledgement whose state vector covers the current Y.Doc when the current state is not already covered by loaded history. The compactor acknowledges only after projection succeeds, including successful retries with no new segment. The publish Lambda independently rebuilds `draft.json` from the committed manifest before reading it, so a manifest commit followed by a failed projection cannot publish stale content. If collaboration disconnects or the acknowledgement times out, publishing is aborted and the Unit status remains unchanged.
 
 ### 4.4 Authorization: one live access matrix for every doc type
 
@@ -179,7 +183,7 @@ The matrix lives in one shared module (`amplify/functions/shared/collabAccess.ts
    - returns a policy with `iot:Connect` on its own client ID, `Subscribe/Receive` on authorized docs and its inbox, `Publish` on `u/p/a/q` for read-write rooms and `a/q` for read-only rooms (taking the narrower of the ticket mode and the live mode), and nothing on `e`
    - sets `refreshAfterInSeconds = 300` (backstop; IoT re-invokes the authorizer with the same ticket, so the live re-check runs again) and `disconnectAfterInSeconds = min(86400, exp - now)`
    - unauthorized rooms are left out of the policy
-4. The authorizer upserts **`CollabConnections`** (`clientId`, `docKey`, `sub`, `mode`, `jti`, `ttl`) with GSIs on `sub` and `docKey`. On same-ticket refreshes, keep prior room rows and the highest mode until a new ticket ID replaces the connection's room set; this lets access-change processing still locate a connection after its refreshed policy has narrowed. An IoT lifecycle rule on `$aws/events/presence/disconnected/+` (JSON event, no payload data) deletes the rows, with TTL as a fallback.
+4. Before checking live access, the authorizer records every room in the signed ticket in **`CollabConnections`** (`clientId`, `docKey`, `sub`, `mode`, `jti`, `ttl`). Its returned IoT policy still includes only rooms authorized by the live check. This ordering ensures a concurrent access change can find an in-progress connection. On same-ticket refreshes, keep prior room rows and the highest mode until a new ticket ID replaces the connection's room set. An IoT lifecycle rule on `$aws/events/presence/disconnected/+` invokes `collabPresence` with a JSON event (no payload data); the handler deletes the rows, with TTL as a fallback.
 5. A SUBACK reason code `0x87 Not authorized` for a doc makes the client emit `access-revoked` for it (see §4.5).
 
 ### 4.5 Immediate revocation
@@ -199,7 +203,7 @@ already-connected user authorized during the Cognito state change.
 
 `revokeCollabAccess`:
 
-1. Finds affected connections through the `CollabConnections` GSIs.
+1. Finds affected connections through strongly consistent `CollabConnectionLookup` base-table rows keyed by subject or document. Canonical and lookup rows are written and deleted atomically, so revocation does not depend on eventually consistent GSIs.
 2. Re-evaluates the matrix for each one.
 3. For every room that is no longer authorized, or downgraded from read-write to read-only, it publishes `control.revoked{docKey}` to the client's inbox, then calls **`DeleteConnection(clientId, cleanSession: true, preventWillMessage: true)`**.
 
@@ -209,12 +213,12 @@ On reconnect the client requests a fresh ticket. `collabSession` and the authori
 
 ### 4.6 Sync protocol (no in-memory room server)
 
-1. Load history from S3 (§5.4) and from IndexedDB, then apply both. The manifest's binary state vector becomes `persistedSV`.
+1. Load history from S3 in keyset-paginated pages (§5.4) and apply it over the IndexedDB snapshot. Persist the returned log cursor and server state vector atomically with a full IndexedDB snapshot; this allows reconnects to resume without skipping uncommitted local edits.
 2. Subscribe to the doc wildcard and the inbox.
 3. Publish `syncStep1(localSV, requestId)` on the shared `q` topic. Read-write peers that have been synced for ≥ 2 s wait 0–250 ms at random, then publish `syncStep2(requestId, update)` on that same `q` topic. Every requester ignores responses whose `requestId` does not match its own in-flight sync. Do not use MQTT 5 `responseTopic` or publish peer replies to private inboxes: clients cannot publish to another client's inbox. A requester accepts at most 3 replies; peers that see 3 replies stop answering. This fills the gap of up to about 5 s between a live edit and its `p` flush.
 4. Flush the reconnect persistence diff on `p` (§4.3).
 5. Emit `sync=true` after step 1 plus step 3, or after a 1.5 s timeout.
-6. Awareness: publish full state on connect and every 15 s, relying on y-protocols' 30 s expiry; Last Will provides best-effort fast removal.
+6. Awareness: publish full state on connect and every 15 s, relying on y-protocols' 30 s expiry. No Last Will is configured: one MQTT connection can own many documents, while one Will can target only one topic/payload.
 
 Yjs updates are idempotent and commutative, so QoS 1 duplicates and reordering are safe.
 
@@ -233,7 +237,7 @@ collab/{env}/{docType}/{docId}/quarantine/…                         invalid lo
 - **Rule:** `SELECT * FROM 'hs/{env}/d/+/+/p'`. S3 action key: `collab/{env}/${topic(4)}/${topic(5)}/log/${timestamp()}-${clientid()}-${newuuid()}.ybin`. The payload is written untouched; no SQL function touches it.
 - **Manifest** (binary, lib0): `version`, `checkpoint {n, key, uptoTs}`, `segments[{key, fromTs, toTs}]`, `logWatermarkTs`, `stateVector: Uint8Array`, `quarantined[]`. Updated only with S3 conditional writes (`If-Match` ETag; `If-None-Match: *` on create).
 - **History is never deleted.** Log, segment and checkpoint objects are immutable. A lifecycle rule moves them to Standard-IA after 30 days. Point-in-time restore replays the newest checkpoint with `uptoTs ≤ T` plus logs with `ts ≤ T`. This needs no `gc:false` and backs [BlockHistoryTimeline.tsx](../src/components/Workbook/BlockHistoryTimeline.tsx) and unit version history.
-- Bucket: the existing Amplify storage bucket under a prefix with **no** `defineStorage` access rule, so client IAM roles can't read it. A dedicated bucket is also fine; decide in phase 1.
+- Bucket: the existing Amplify storage bucket under a prefix with **no** `defineStorage` access rule, so client IAM roles can't read it. This bucket choice is resolved in §10.
 
 ### 5.2 `collabCompactor` Lambda
 
@@ -241,7 +245,7 @@ collab/{env}/{docType}/{docId}/quarantine/…                         invalid lo
 - Steps per doc:
   1. `GetObject` each log object (raw bytes) and validate it with `Y.decodeUpdate`. On failure, move it to `quarantine/` and publish `control.reset{docKey}` to the inbox of the client ID in the key; inbox subscribers ignore resets for other docs on the same connection.
   2. Merge the valid logs into a `seg/` object and update the manifest (conditional write; retry on conflict).
-  3. Publish `control.persisted{stateVector}` on `e` (binary `Publish`).
+  3. After the manifest is committed and any required projection succeeds, publish `control.persisted{stateVector}` on `e` (binary `Publish`), including retries that have no newly merged update.
 - Compaction: after 50 segments or 2 MB, write `ckpt/{n+1}`.
 - **Projections** move here from client `SyncAdapter`, debounced per doc: `Grade.data` (with `_version`), unit draft JSON, ParsedContent. Client-side `SyncAdapter` persistence is deleted.
 
@@ -249,25 +253,27 @@ collab/{env}/{docType}/{docId}/quarantine/…                         invalid lo
 
 - `collabBot` runs from the same S3 events, filtered to `chat`/`ichat`. It replays the per-doc Y.Doc (manifest + segments + new logs), uses durable per-message idempotency, and streams with `@aws-sdk/client-iot-data-plane` `Publish({ payload: Uint8Array })` on `u`. Content deltas are written to the immutable S3 log before MQTT publication. The final completion marker is published before it is persisted, so a failed marker write leaves a durable streaming reply that a retry can resume by ID rather than duplicate. Routing is unchanged: `chat` → Kai, `ichat` → Sage.
 - Trigger latency is the `p` flush plus the S3 event (about 2–6 s). To reduce it, the client publishes its `p` batch **immediately** when the local message contains `@kai`/`@sage`. If that's still too slow, add a Fargate MQTT subscriber in a later iteration.
-- Moderation (`moderateChatMessage`) moves into the compactor path for chat docs and publishes `control.retract` on `e`.
+- The compactor moderates new and edited chat messages. For flagged content it publishes the Yjs deletion update on `u`, then `control.retract` on `e`, and commits the deletion in the manifest segment while keeping raw S3 logs immutable. A moderation failure leaves the log uncommitted for retry. The bot independently moderates its triggering mention before calling the language model, so parallel S3 consumers cannot race a flagged message into a response.
 
 ### 5.4 Client history fetch (Amplify-authorized, bytes from S3)
 
-- **`getCollabHistory(docType, docId, haveCheckpoint: Int, haveLogTs: Float)`** is an Amplify Data custom query (`allow.authenticated()`; handler `collabHistory`). It:
+- **`getCollabHistory(docType, docId, haveCheckpoint: Int, haveLogTs: Float, logCursor: String)`** is an Amplify Data custom query (`allow.authenticated()`; handler `collabHistory`). It:
   - evaluates the access matrix live for the caller's `sub` (and denies if the user can't read)
-  - reads the manifest server-side and returns `{ manifestUrl, checkpointUrl?, segmentUrls[], logUrls[], expiresAt }`
-  - presigns S3 GET URLs that expire in **15 s**, covering only the objects the client is missing
-- The GraphQL response has **URLs and integers only**. The client `fetch`es each URL in parallel (`response.arrayBuffer()` → `Uint8Array`) and applies the bytes directly.
-- The bucket needs a CORS rule allowing `GET` from the app origins.
+  - returns the manifest state vector and at most 1,000 raw log URLs per page, with `hasMoreLogs` and a validated S3-key `nextLogCursor`
+  - presigns S3 GET URLs that expire in **15 s**; the client fetches each page's URLs before requesting the next page, then applies the binary updates
+- The cursor and server state vector are committed with a compact Yjs snapshot in the same IndexedDB transaction. If a browser closes before that transaction commits, the old cursor remains and replay is idempotent.
+- The GraphQL response contains URLs, booleans, strings, and integer state-vector bytes only; collaboration payload bytes remain in S3.
+- The bucket has a GET-only CORS rule. Wildcard origin is intentional: the short-lived presigned URL is the authorization boundary, not the browser origin.
 - No signed cookies, no CloudFront, and no Amplify Storage path rule.
 
-### 5.5 Seeding and removing base64 fields (part of the release)
+### 5.5 Seeding and removing base64 fields (legacy-data tooling)
 
 - Never seed by having clients regenerate Yjs from Lexical JSON: independent bootstraps produce different Yjs client IDs and duplicate content.
-- A bounded, resumable **`collabMigrate`** job reads each legacy `yjsSnapshot` value once (only in this migration path), plus existing S3 Yjs snapshots. If neither exists, it builds state from JSON. It writes checkpoint 1 and the manifest conditionally, and stores progress in S3. It reports per-invocation counts and checksums; an operator must retain and reconcile those results during rehearsal.
-- The client snapshot readers/writers and model `yjsSnapshot` fields have been removed from the current worktree. The migration handler still reads legacy DynamoDB attributes and S3 objects so an operator can migrate existing data before deploying the schema removal. The migration has not been run against live or copied production data here.
+- The regular sandbox seed writes an initial Yjs checkpoint and manifest for each content-bearing sample Unit, using the same headless Lexical conversion and immutable S3 history format as the collaboration bootstrap. It uses the collaboration bucket and environment outputs; it does not scan existing records or invoke the migration Lambda.
+- A bounded, resumable **`collabMigrate`** job reads each legacy `yjsSnapshot` value once (only in this migration path), plus existing S3 Yjs snapshots. If neither exists, it builds state from JSON. It writes checkpoint 1 and the manifest conditionally, and stores progress in S3. If this legacy-data tool is needed later, retain and reconcile its per-invocation counts and checksums.
+- The client snapshot readers/writers and model `yjsSnapshot` fields have been removed from the current worktree. The migration handler remains available for legacy data, but per owner confirmation it must not be run as part of this sandbox deployment.
 
-## 6. Infrastructure (CDK, new `amplify/custom/collab-iot/resource.ts`)
+## 6. Infrastructure (CDK, inline in `amplify/backend.ts`)
 
 - **KMS** asymmetric key (`RSA_2048`, `SIGN_VERIFY`) with alias `alias/hs-collab-ticket-{env}`. Only `collabSession` gets `kms:Sign`. Export the public key PEM (custom resource calling `kms:GetPublicKey`) into the authorizer.
 - `CfnAuthorizer` `hsCollab`: `signingDisabled: false`, `tokenKeyName: "hs-ticket"`, `tokenSigningPublicKeys: { k1: <pem> }`, `status: ACTIVE`, plus `lambda:InvokeFunction` for `iot.amazonaws.com` scoped by `SourceArn`.
@@ -284,9 +290,9 @@ function starts signing with it. Both KMS keys are retained; removing a key
 from the authorizer does not delete it.
 - `AwsCustomResource` calling `iot:DescribeEndpoint` (`iot:Data-ATS`).
 - `CfnTopicRule` **collabPersist** (`SELECT *` on `p` → S3 action; error action → CloudWatch Logs) with an IAM role limited to `s3:PutObject` on `collab/{env}/*/log/*`.
-- `CfnTopicRule` **collabPresence** (`$aws/events/presence/disconnected/+` → DynamoDB delete via the `dynamoDBv2` action; the event is JSON).
+- `CfnTopicRule` **collabPresence** (`$aws/events/presence/disconnected/+` → `collabPresence` Lambda; the event is JSON and contains no collaboration payload).
 - S3 event → separate SQS queues (+ DLQs) for `collabCompactor` and `collabBot`.
-- DynamoDB tables `CollabConnections` (GSIs on `sub` and `docKey`, TTL), `CollabGroupMembership`, `CollabTicketJti` (TTL; conditional ticket-use registration), and `CollabBotIdempotency` (TTL; conditional message claims). Streams enabled on the membership-bearing Amplify tables → `collabRevoker`.
+- DynamoDB tables `CollabConnections` and `CollabConnectionLookup` (atomic canonical/subject/document records, strongly consistent lookup reads, TTL; no GSI or data migration), `CollabGroupMembership`, `CollabTicketJti` (TTL; conditional ticket-use registration), and `CollabBotIdempotency` (TTL; conditional message claims). Streams enabled on the membership-bearing Amplify tables → `collabRevoker`.
 - Functions:
   - `collabSession` (ticket issuance; `kms:Sign`)
   - `collabIotAuthorizer`
@@ -294,6 +300,7 @@ from the authorizer does not delete it.
   - `collabCompactor`
   - `collabBot` (replays chat history, claims each mention in `CollabBotIdempotency`, publishes streamed Yjs updates to MQTT, and writes the final binary update directly to the S3 log)
   - `collabRevoker` (`iot:DeleteConnection`, `iot:Publish` on inboxes)
+  - `collabPresence` (deletes `CollabConnections` rows after disconnect events)
   - `collabMigrate`
   - `collabGroupReconcile` (nightly)
 - Data schema: add the `openCollabSession` mutation and the `getCollabHistory` query; remove the `yjsSnapshot` fields.
@@ -303,7 +310,7 @@ from the authorizer does not delete it.
 
 ## 7. Local development
 
-- **Sandbox-first** (`npx ampx sandbox`): the real broker, authorizer, rule→S3, and revocation. `env` = sandbox ID.
+- **Sa     ndbox-first** (`npx ampx sandbox`): the real broker, authorizer, rule→S3, and revocation. `env` = sandbox ID.
 - **Offline/local:** run `npm run dev:mqtt` with `NEXT_PUBLIC_COLLAB_LOCAL_ENDPOINT` set to the HTTPS origin. The Aedes broker speaks MQTT 3.1.1 (production AWS IoT uses MQTT 5), issues runtime RSA-signed tickets, enforces an explicit room allowlist and read-only list, stores `p` updates in memory, and exposes `/session`, `/history`, and `/revoke`. It does not run the shared access matrix, a local compactor, or a bot worker. Supply `localhost.pem` and `localhost-key.pem` under `test/certificates/` or set `COLLAB_LOCAL_CERT_DIR`; do not commit generated keys.
 - **Storybook:** in-memory MQTT connection-manager and history-client mocks are configured in [.storybook/main.ts](../.storybook/main.ts).
 
@@ -311,28 +318,26 @@ from the authorizer does not delete it.
 
 Unit tests are `.test.ts`/`.test.tsx`, per `vitest.config.ts`.
 
-- Implemented focused unit coverage for binary framing/chunking, access and tickets, revocation, compaction/retry/quarantine, bot retries, migration seeding/cursors, and server-side projections.
-- Aedes TCP integration coverage exercises signed-ticket authentication and three concurrent MQTT clients. Provider tests cover history-only late join, offline edits flushed after reconnect, and revocation clearing local content.
-- The Aedes test does not cover local WSS/TLS. AWS IoT MQTT 5 properties, IoT Rule-to-S3 byte identity, deployed revocation latency, migration rehearsal/checksums, and browser E2E remain unverified and require an explicitly configured AWS sandbox. Do not run these against production as part of this task.
+- Implemented focused unit coverage for binary framing/chunking, access and tickets, strongly consistent revocation lookups (including publish failure), paginated history and cursor resumption, compaction/retry/quarantine/moderation retraction, bot retries and moderation, migration seeding/cursors, and server-side projections.
+- Aedes TCP integration coverage exercises signed-ticket authentication and three concurrent MQTT clients. Provider tests cover history-only late join, offline edits flushed after reconnect, 64 KB live flushes, immediate bot-mention persistence on send/edit, and revocation clearing local content.
+- The local Aedes TCP and WSS/TLS tests passed in the current focused run. AWS IoT MQTT 5 properties, IoT Rule-to-S3 byte identity, deployed revocation latency, and browser E2E remain unverified and require an explicitly configured AWS sandbox. No migration is required for this sandbox deployment per owner confirmation. Do not run AWS validation against production.
 - Keep coverage in the live test paths under `src/yjs/__tests__/` and `amplify/functions/**`; the removed WebSocket integration tests are not migration targets.
 
 ## 9. Delivery (single cutover release)
 
 Ship the MQTT implementation in **one release**; no doc type keeps a WebSocket
-path and no runtime dual-transport flag exists. The implementation is present
-in the worktree, but the live AWS validation and migration gates below have not
-been performed. A sandbox is needed for those checks; it is not a user-facing
-gentle cutover.
+path and no runtime dual-transport flag exists. The implementation is present,
+but live AWS validation has not been performed. A sandbox is needed for those
+checks; it is not a user-facing gentle cutover. No data migration is required
+for this sandbox deployment per owner confirmation.
 
-| Step | Work | Exit criteria | Approvals |
-| --- | --- | --- | --- |
 | Step | Work | Status / exit criteria |
 | --- | --- | --- |
 | 0. AWS IoT spike | Validate signed custom auth, binary rule→S3, MQTT 5 properties/limits, and `DeleteConnection`. | Not run; requires sandbox account access. |
-| 1. Backend | KMS signer, authorizer, access/revocation, history, compactor, bot, migration, and monitoring. | Code wired; synth/deploy and sandbox behavior remain unverified. |
-| 2. Client and features | MQTT transport, codecs, hooks, Lexical provider, chat/bots, review/practice/workbook and projections. | Code present; focused tests are being run. Lexical runtime tests are blocked by the installed/locked version mismatch above. |
-| 3. Migration rehearsal | Run bounded `collabMigrate` against a copy of production data. | Not run; require counts/checksums and spot checks before production migration. |
-| 4. Single release | Deploy MQTT-only stack, run the migration once, and remove all legacy transport/snapshot paths. | Not run. No dual transport or gentle cutover is planned. |
+| 1. Backend | KMS signer, authorizer, access/revocation, history, compactor, bot, and monitoring. | Code wired; synth/deploy and sandbox behavior remain unverified. |
+| 2. Client and features | MQTT transport, codecs, hooks, Lexical provider, chat/bots, review/practice/workbook and projections. | Code present; focused tests passed as recorded in §2. AWS behavior remains unverified. |
+| 3. Migration | No migration required for this sandbox deployment per owner confirmation. | Do not run `collabMigrate` as part of this sandbox deployment. |
+| 4. Single release | Deploy MQTT-only stack and remove all legacy transport/snapshot paths. | Not run. No dual transport or gentle cutover is planned. |
 
 **Rollback:** redeploy the previous release. Edits made after cutover remain in S3 history, but the old stack can't read them. Treat rollback as a last resort, and rehearse step 4 until it is clean.
 

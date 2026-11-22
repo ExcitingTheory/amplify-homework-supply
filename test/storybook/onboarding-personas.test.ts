@@ -217,12 +217,15 @@ describe("Onboarding System — targetSelector data-tour Attributes", () => {
         // Skip generic Storybook selectors that aren't data-tour on our components
         if (val === "storybook-sidebar") continue;
 
-        it(`"${config.taskId}" step "${step.id}" — data-tour="${val}" should exist in source`, () => {
-          if (KNOWN_FUTURE_DATA_TOUR.has(val)) {
-            // Planned but not yet implemented — skip with a note
-            expect(true).toBe(true); // placeholder until component adds this data-tour
-            return;
-          }
+        const title = `"${config.taskId}" step "${step.id}" — data-tour="${val}" should exist in source`;
+        if (KNOWN_FUTURE_DATA_TOUR.has(val)) {
+          it.skip(`${title} (not implemented yet)`, () => {
+            expect(allDataTourValues.has(val)).toBe(true);
+          });
+          continue;
+        }
+
+        it(title, () => {
           expect(
             allDataTourValues.has(val),
             `data-tour="${val}" referenced by ${config.taskId}/${step.id} not found in source files`,

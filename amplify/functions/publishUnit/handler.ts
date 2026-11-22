@@ -23,10 +23,22 @@ import {
 import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
 import type { Schema } from "../../data/resource";
 
+import { S3CollabObjectStore } from "../shared/collabAws";
+import {
+  loadCollabManifest,
+  projectCollabManifest,
+} from "../shared/collabCompactor";
+import {
+  createCollabProjector,
+  type CollabProjectionGraphql,
+  type CollabProjectionResponse,
+  type UnitDraftWriter,
+} from "../shared/collabProjection";
 import { SUMMARIES_SELECTION, toEntryList } from "../shared/parsedContentLists";
 import { buildSearchBundleRequest } from "./searchBundleRequest";
 const s3 = new S3Client({ region: process.env.AWS_REGION || "us-east-1" });
 const BUCKET = process.env.STORAGE_BUCKET!;
+const COLLAB_ENV = process.env.COLLAB_ENV;
 const lambdaClient = new LambdaClient({
   region: process.env.AWS_REGION || "us-east-1",
 });
@@ -580,8 +592,33 @@ export const handler: Handler = async (event) => {
 
   console.log("[publishUnit] Starting publish for unitId:", unitId);
 
-  // 1. Fetch unit record from DynamoDB
+  // 1. Rebuild the draft from committed collaboration history before publishing.
   const client = getClient();
+  if (!COLLAB_ENV) {
+    throw new Error("COLLAB_ENV is required to publish collaboration-backed Units");
+  }
+  const location = { env: COLLAB_ENV, docType: "unit" as const, docId: unitId };
+  const collabStore = new S3CollabObjectStore(s3, BUCKET);
+  const { manifest } = await loadCollabManifest(collabStore, location);
+  const projectionGraphql: CollabProjectionGraphql = async (request) =>
+    (await client.graphql(request as never)) as CollabProjectionResponse<
+      Record<string, unknown>
+    >;
+  const draftWriter: UnitDraftWriter = {
+    putDraft: (identityId, id, content) =>
+      writeS3Object(
+        `protected/${identityId}/units/${id}/draft.json`,
+        content,
+      ),
+  };
+  await projectCollabManifest(
+    location,
+    manifest,
+    collabStore,
+    createCollabProjector(projectionGraphql, draftWriter),
+  );
+
+  // Projection may have advanced the Unit's _version and contentVersion.
   const { data: unitData, errors: unitErrors } = (await client.graphql({
     query: GET_UNIT,
     variables: { id: unitId },

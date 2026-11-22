@@ -10,7 +10,15 @@ type Listener = (...args: unknown[]) => void;
 class FakeMqttClient {
   connected = false;
   subscribedTopics: string[] = [];
-  published: Array<{ topic: string; payload: Uint8Array }> = [];
+  published: Array<{
+    topic: string;
+    payload: Uint8Array;
+    options: {
+      qos: number;
+      retain: boolean;
+      properties?: { userProperties?: Record<string, string | string[]> };
+    };
+  }> = [];
   private readonly listeners = new Map<string, Set<Listener>>();
 
   on(event: string, listener: Listener): this {
@@ -33,10 +41,14 @@ class FakeMqttClient {
   publish(
     topic: string,
     payload: Uint8Array,
-    _options: { qos: number; retain: boolean },
+    options: {
+      qos: number;
+      retain: boolean;
+      properties?: { userProperties?: Record<string, string | string[]> };
+    },
     callback: (error?: Error | null) => void,
   ): this {
-    this.published.push({ topic, payload });
+    this.published.push({ topic, payload, options });
     callback();
     return this;
   }
@@ -127,6 +139,9 @@ describe("CollabMqttConnectionManager", () => {
     expect(client.published).toHaveLength(1);
     expect(client.published[0].topic).toBe("hs/sandbox/d/unit/one/u");
     expect(Array.from(client.published[0].payload)).toEqual(Array.from(payload));
+    expect(client.published[0].options.properties?.userProperties).toEqual({
+      collabClientId: "subject.client",
+    });
 
     unsubscribe();
     manager.dispose();
@@ -156,6 +171,44 @@ describe("CollabMqttConnectionManager", () => {
       manager.publish("unit:one", "p", Uint8Array.from([1])),
     ).rejects.toThrow("read-only");
     expect(client.published).toHaveLength(0);
+
+    unsubscribe();
+    manager.dispose();
+  });
+
+  it("filters this MQTT connection's echoed publications by client metadata", async () => {
+    vi.useFakeTimers();
+    const client = new FakeMqttClient();
+    const onMessage = vi.fn();
+    const manager = new CollabMqttConnectionManager({
+      getSubject: async () => "subject",
+      openSession: async () => session([{ docKey: "unit:one", mode: "rw" }]),
+      createId: () => "client",
+      roomChangeDebounceMs: 1,
+      connect: (_url, _options) => {
+        queueMicrotask(() => client.emit("connect"));
+        return client as unknown as MqttClient;
+      },
+    });
+
+    const unsubscribe = manager.openRoom("unit:one", {
+      onMessage,
+      onStatus: vi.fn(),
+      onError: vi.fn(),
+    });
+    await vi.advanceTimersByTimeAsync(1);
+    const topic = "hs/sandbox/d/unit/one/u";
+    const payload = Uint8Array.from([1]);
+
+    client.emit("message", topic, payload, {
+      properties: { userProperties: { collabClientId: "subject.client" } },
+    });
+    expect(onMessage).not.toHaveBeenCalled();
+
+    client.emit("message", topic, payload, {
+      properties: { userProperties: { collabClientId: "other-client" } },
+    });
+    expect(onMessage).toHaveBeenCalledWith(topic, payload);
 
     unsubscribe();
     manager.dispose();

@@ -25,6 +25,8 @@ npm run sandbox:seed:no-thoth
 This loads the usual `.env.test` settings, then forces `SEED_THOTH_MODE=off`.
 It still wipes the target backend's data before recreating the non-Thoth data,
 so previously seeded Thoth records are removed rather than preserved.
+The collaboration backend must be deployed first so its environment and bucket
+outputs are available to the seed script.
 
 ## What Gets Created
 
@@ -43,7 +45,8 @@ Each user receives a unique password derived from the private
 ### **Sample Data**
 - **5 vocabulary words** (Japanese + Biology terms)
 - **3 practice questions** (with choices and answers)
-- **3 curriculum units** (Japanese, Biology, Draft unit)
+- **4 curriculum units** (Japanese, Biology, Draft unit, AI Biology Exercise)
+- **3 initial MQTT/Yjs histories** for the content-bearing Japanese, Biology, and AI exercise units
 - **2 class sections** (JPN101-P1, BIO101-P3)
 - **4 assignments** (with due dates)
 - **3 grade submissions** (completed, in-progress, not started)

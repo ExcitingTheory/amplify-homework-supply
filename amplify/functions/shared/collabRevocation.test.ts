@@ -22,6 +22,8 @@ function setup(options: {
   readableGroups?: string[];
   writableGroups?: string[];
   groups: string[];
+  publishError?: Error;
+  deleteError?: Error;
 }) {
   const calls: string[] = [];
   const repository = {
@@ -45,9 +47,11 @@ function setup(options: {
       calls.push(
         `publish ${topic} ${frame.type === "control" && frame.message.kind === "revoked" ? frame.message.docKey : "?"}`,
       );
+      if (options.publishError) throw options.publishError;
     },
     deleteConnection: async (clientId) => {
       calls.push(`delete ${clientId}`);
+      if (options.deleteError) throw options.deleteError;
     },
     environment: "env",
   };
@@ -66,6 +70,30 @@ describe("revokeCollabAccess", () => {
 
     expect(result.revoked).toEqual([{ clientId: "learner.tab", docKeys: ["unit:u1"] }]);
     expect(calls).toEqual(["publish hs/env/c/learner.tab/i unit:u1", "delete learner.tab"]);
+  });
+
+  it("attempts disconnection when publishing the revocation notification fails", async () => {
+    const { calls, dependencies } = setup({
+      records: [connection("learner.tab", "unit:u1", "rw")],
+      writableGroups: ["section-1-learners"],
+      groups: [],
+      publishError: new Error("publish failed"),
+    });
+
+    await expect(
+      revokeCollabAccess({ subs: ["learner"] }, dependencies),
+    ).rejects.toMatchObject({
+      message: "Collaboration access revocation failed",
+      errors: [
+        {
+          message: "Failed to publish revocation for learner.tab/unit:u1",
+        },
+      ],
+    });
+    expect(calls).toEqual([
+      "publish hs/env/c/learner.tab/i unit:u1",
+      "delete learner.tab",
+    ]);
   });
 
   it("treats a read-write to read-only downgrade as a revocation", async () => {

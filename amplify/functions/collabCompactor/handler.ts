@@ -3,6 +3,7 @@ import { generateClient } from "aws-amplify/data";
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import type { SQSBatchResponse, SQSHandler } from "aws-lambda";
+import OpenAI from "openai";
 import type { Schema } from "../../data/resource";
 import {
   compactCollabDoc,
@@ -22,11 +23,19 @@ import {
 
 let dependencies: CollabCompactorDependencies | undefined;
 let projectCollabDocument: ReturnType<typeof createCollabProjector> | undefined;
+let openai: OpenAI | undefined;
 
 function requiredEnvironmentVariable(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing required environment variable: ${name}`);
   return value;
+}
+
+function getOpenAI(): OpenAI {
+  openai ??= new OpenAI({
+    apiKey: requiredEnvironmentVariable("OPENAI_API_KEY"),
+  });
+  return openai;
 }
 
 function getDependencies(): CollabCompactorDependencies {
@@ -44,6 +53,17 @@ function getDependencies(): CollabCompactorDependencies {
       project: {
         docTypes: ["unit", "parsedContent", "workbook"],
         run: (location, doc) => getProjector()(location, doc),
+      },
+      moderateChatMessage: async (content) => {
+        const response = await getOpenAI().moderations.create({
+          model: "omni-moderation-latest",
+          input: content,
+        });
+        const result = response.results[0];
+        if (!result) {
+          throw new Error("OpenAI moderation returned no result");
+        }
+        return result.flagged;
       },
     };
   }

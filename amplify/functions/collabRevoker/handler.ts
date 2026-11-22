@@ -4,7 +4,6 @@ import {
   type IoTDataPlaneClient,
 } from "@aws-sdk/client-iot-data-plane";
 import {
-  BatchWriteCommand,
   DynamoDBDocumentClient,
   GetCommand,
   paginateQuery,
@@ -70,9 +69,10 @@ function createDependencies(): CollabRevocationDependencies {
   return {
     connections: new CollabConnectionsStore(
       requiredEnvironmentVariable("COLLAB_CONNECTIONS_TABLE_NAME"),
+      requiredEnvironmentVariable("COLLAB_CONNECTION_LOOKUP_TABLE_NAME"),
       {
         queryPages: (input) => paginateQuery({ client }, input),
-        batchWrite: (input) => client.send(new BatchWriteCommand(input)),
+        transactWrite: (input) => client.send(new TransactWriteCommand(input)),
       },
     ),
     repository: new DynamoCollabAccessRepository(

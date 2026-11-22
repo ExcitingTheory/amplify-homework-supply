@@ -156,7 +156,7 @@ test.describe.serial("Journey 9: Learner — Vocabulary & AI Practice", () => {
       .locator('[data-tour="chat-button"], [data-testid="global-chat-button"]')
       .first();
     if (!(await chatBtn.isVisible({ timeout: 10_000 }).catch(() => false))) {
-      // Chat feature not available on this deployment
+      test.skip(true, "Chat feature is not available on this deployment");
       return;
     }
     await chatBtn.click();

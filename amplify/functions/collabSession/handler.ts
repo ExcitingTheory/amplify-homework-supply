@@ -1,8 +1,8 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
+  KMSServiceException,
   KMSClient,
   SignCommand,
-  ThrottlingException,
 } from "@aws-sdk/client-kms";
 import {
   DynamoDBDocumentClient,
@@ -142,7 +142,10 @@ const handler: AppSyncResolverHandler<
           );
           signature = response.Signature;
         } catch (error) {
-          if (error instanceof ThrottlingException) {
+          if (
+            error instanceof KMSServiceException &&
+            error.name === "ThrottlingException"
+          ) {
             console.error("[collabSession] KMS Sign throttled");
           }
           throw error;

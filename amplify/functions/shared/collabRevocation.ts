@@ -107,17 +107,40 @@ export async function revokeCollabAccess(
   );
 
   const revoked: CollabRevocationResult["revoked"] = [];
+  const revocationErrors: Error[] = [];
   await Promise.all(
     [...revokedByClient].map(async ([clientId, clientDocKeys]) => {
       const inbox = collabInboxTopic(dependencies.environment, clientId);
       for (const docKey of clientDocKeys.sort()) {
-        await dependencies.publish(inbox, encodeControlFrame({ kind: "revoked", docKey }));
+        try {
+          await dependencies.publish(
+            inbox,
+            encodeControlFrame({ kind: "revoked", docKey }),
+          );
+        } catch (error) {
+          revocationErrors.push(
+            new Error(`Failed to publish revocation for ${clientId}/${docKey}`, {
+              cause: error,
+            }),
+          );
+        }
       }
-      await dependencies.deleteConnection(clientId);
-      revoked.push({ clientId, docKeys: clientDocKeys });
+      try {
+        await dependencies.deleteConnection(clientId);
+        revoked.push({ clientId, docKeys: clientDocKeys });
+      } catch (error) {
+        revocationErrors.push(
+          new Error(`Failed to disconnect revoked MQTT client ${clientId}`, {
+            cause: error,
+          }),
+        );
+      }
     }),
   );
 
+  if (revocationErrors.length > 0) {
+    throw new AggregateError(revocationErrors, "Collaboration access revocation failed");
+  }
   return { checked: records.size, revoked };
 }
 

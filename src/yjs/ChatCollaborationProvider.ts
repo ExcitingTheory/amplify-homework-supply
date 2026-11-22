@@ -245,6 +245,9 @@ export class ChatCollaborationProvider extends YjsDocProvider {
 
     const threadArray = this.getThreadArray(topicId);
     threadArray.push([message]);
+    if (mentions.some((mention) => mention === "@kai" || mention === "@sage")) {
+      void this.flushMqttPersistence();
+    }
 
     return message;
   }
@@ -274,6 +277,13 @@ export class ChatCollaborationProvider extends YjsDocProvider {
       threadArray.delete(index, 1);
       threadArray.insert(index, [updated]);
     });
+    if (
+      updated.mentions.some(
+        (mention) => mention === "@kai" || mention === "@sage",
+      )
+    ) {
+      void this.flushMqttPersistence();
+    }
   }
 
   deleteMessage(topicId: string, messageId: string): void {

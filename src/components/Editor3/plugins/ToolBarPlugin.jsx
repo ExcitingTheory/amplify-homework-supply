@@ -955,17 +955,38 @@ const UnitTitleDescriptionEditor = ({ isScrolled = false }) => {
   );
 };
 
-const StatusSelect = () => {
+const StatusSelect = ({ beforePublish }) => {
   const t = useTranslations("editor.authoring");
   const { unit, handleStatusChange } = useContext(UnitContext);
 
   const inputStatus = unit?.status || "DRAFT";
 
   const [status, setStatus] = useState(inputStatus);
+  const [isChanging, setIsChanging] = useState(false);
 
   const handleChange = async (event) => {
-    setStatus(event.target?.value);
-    await handleStatusChange(event.target?.value);
+    if (isChanging) return;
+    const nextStatus = event.target?.value;
+    setStatus(nextStatus);
+    setIsChanging(true);
+    try {
+      if (nextStatus === "PUBLISHED") {
+        if (typeof beforePublish !== "function") {
+          throw new Error("Collaboration is not ready to publish");
+        }
+        await beforePublish();
+      }
+      const succeeded = await handleStatusChange(nextStatus);
+      if (succeeded === false) setStatus(inputStatus);
+    } catch (error) {
+      console.error("[StatusSelect] Publish failed:", error);
+      setStatus(inputStatus);
+      if (nextStatus === "PUBLISHED") {
+        window.alert(error instanceof Error ? error.message : String(error));
+      }
+    } finally {
+      setIsChanging(false);
+    }
   };
 
   useEffect(() => {
@@ -1007,6 +1028,7 @@ const StatusSelect = () => {
             value={status}
             label={t("toolBarPlugin.status")}
             onChange={handleChange}
+            disabled={isChanging}
           >
             <MenuItem value="DRAFT" tabIndex={-1}>
               <DraftIcon />
@@ -2122,7 +2144,7 @@ function FontDropDown({ editor, value, style, disabled = false }) {
 }
 
 const ToolBarPlugin = forwardRef(function ToolBarPlugin(
-  { open, setOpen, setTabValue, isScrolled = false },
+  { open, setOpen, setTabValue, isScrolled = false, beforePublish },
   ref,
 ) {
   const t = useTranslations("editor.authoring");
@@ -3005,7 +3027,7 @@ const ToolBarPlugin = forwardRef(function ToolBarPlugin(
 
                 <PreviewModal />
 
-                <StatusSelect />
+                <StatusSelect beforePublish={beforePublish} />
 
                 <DeleteModal />
               </Toolbar>

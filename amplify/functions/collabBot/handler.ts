@@ -133,6 +133,17 @@ function getDependencies(): CollabBotDependencies {
     store,
     publisher,
     idempotency,
+    async moderateChatMessage(content) {
+      const response = await getOpenAI().moderations.create({
+        model: "omni-moderation-latest",
+        input: content,
+      });
+      const result = response.results[0];
+      if (!result) {
+        throw new Error("OpenAI moderation returned no result");
+      }
+      return result.flagged;
+    },
     async streamResponse(
       botName,
       systemPrompt,

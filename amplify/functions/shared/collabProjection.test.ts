@@ -101,7 +101,8 @@ describe("collaboration projections", () => {
       _version: 9,
       contentVersion: 5,
     });
-    expect(calls[1].variables?.input?.draftContentHash).toBe(
+    expect(calls[1].variables?.input).toHaveProperty(
+      "draftContentHash",
       createHash("sha256").update(drafts[0].content).digest("hex"),
     );
     doc.destroy();

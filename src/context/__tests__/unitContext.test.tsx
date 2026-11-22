@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   wordGet: vi.fn(),
   fileGet: vi.fn(),
   questionGet: vi.fn(),
+  publishUnit: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -77,7 +78,10 @@ vi.mock("../../utils/amplifyClient", () => ({
       File: { get: mocks.fileGet },
       Question: { get: mocks.questionGet },
     },
-    mutations: { evaluateSkillsForUnit: mocks.evaluateSkills },
+    mutations: {
+      evaluateSkillsForUnit: mocks.evaluateSkills,
+      publishUnit: mocks.publishUnit,
+    },
   }),
 }));
 
@@ -131,6 +135,7 @@ describe("UnitProvider attempt lifecycle", () => {
     mocks.gradeCreate.mockResolvedValue({ data: grade });
     mocks.gradeUpdate.mockResolvedValue({ data: grade });
     mocks.evaluateSkills.mockResolvedValue({ data: {} });
+    mocks.publishUnit.mockResolvedValue({ data: { success: true } });
     mocks.recordCompletion.mockResolvedValue({});
     mocks.awardXP.mockResolvedValue({});
     mocks.updateMemory.mockResolvedValue({});
@@ -284,6 +289,72 @@ describe("UnitProvider attempt lifecycle", () => {
       await act(async () => { await result.current.saveEditorContent(); });
       expect(mocks.saveDraft).toHaveBeenCalledWith(undefined, "unit-1", JSON.stringify(latest));
     });
+
+  it("publishes the draft before changing the unit status to published", async () => {
+    const { result } = await setup();
+    result.current.unitRef.current = {
+      ...result.current.unitRef.current,
+      id: "unit-1",
+      name: "Biology lesson",
+      description: "Explore cells",
+      status: "DRAFT",
+      _version: 1,
+    };
+    const callOrder: string[] = [];
+    mocks.publishUnit.mockImplementationOnce(async () => {
+      callOrder.push("publish");
+      return { data: { success: true } };
+    });
+    mocks.unitGet.mockResolvedValueOnce({
+      data: { id: "unit-1", status: "DRAFT", _version: 2 },
+    });
+    mocks.unitUpdate.mockImplementationOnce(async (input) => {
+      callOrder.push("status");
+      return { data: { ...input, _version: input._version + 1 } };
+    });
+
+    await act(async () => {
+      await result.current.handleStatusChange("PUBLISHED");
+    });
+
+    expect(callOrder).toEqual(["publish", "status"]);
+    expect(mocks.unitUpdate).toHaveBeenCalledWith({
+      id: "unit-1",
+      status: "PUBLISHED",
+      _version: 2,
+    });
+  });
+
+  it("does not mark a unit published when the publish operation fails", async () => {
+    const alert = vi.fn();
+    vi.stubGlobal("alert", alert);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { result } = await setup();
+      result.current.unitRef.current = {
+        ...result.current.unitRef.current,
+        id: "unit-1",
+        name: "Biology lesson",
+        description: "Explore cells",
+        status: "DRAFT",
+        _version: 1,
+      };
+      mocks.unitUpdate.mockClear();
+      mocks.publishUnit.mockRejectedValueOnce(new Error("Projection failed"));
+
+      let succeeded: boolean | undefined;
+      await act(async () => {
+        succeeded = await result.current.handleStatusChange("PUBLISHED");
+      });
+
+      expect(succeeded).toBe(false);
+      expect(mocks.unitUpdate).not.toHaveBeenCalled();
+      expect(alert).toHaveBeenCalledWith("Projection failed");
+    } finally {
+      vi.unstubAllGlobals();
+      error.mockRestore();
+    }
+  });
 
     it("counts graded decorators nested inside paragraphs before completing the workbook", async () => {
       mocks.unitGet.mockResolvedValue({

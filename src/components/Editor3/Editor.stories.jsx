@@ -1065,6 +1065,75 @@ export const EditorGutterInteractions = {
   },
 };
 
+export const PromptAndCommentGutters = {
+  ...LessonReadingFlow,
+  play: async (context) => {
+    const { canvasElement, userEvent } = context;
+    await LessonReadingFlow.play(context);
+    const content = canvasElement.querySelector("[data-lesson-content]");
+    const pane = content.closest(".editor-container").parentElement;
+    const appBar = canvasElement.ownerDocument.querySelector(".MuiAppBar-root");
+    const paragraphs = [...content.querySelectorAll(":scope > p")];
+
+    for (const paragraph of paragraphs.slice(0, 2)) {
+      paragraph.scrollIntoView({ block: "center" });
+      await userEvent.click(paragraph);
+      let actions;
+      await waitFor(() => {
+        actions = canvasElement.querySelector(".editor-comment-gutter-actions");
+        expect(actions?.querySelectorAll("button")).toHaveLength(2);
+      });
+      const aiButton = actions.querySelectorAll("button")[1];
+      await userEvent.click(aiButton);
+      const menu = await screen.findByRole("menu");
+      const buttonBounds = aiButton.getBoundingClientRect();
+      const menuBounds = menu.closest(".MuiPaper-root").getBoundingClientRect();
+      expect(Math.abs(menuBounds.top - buttonBounds.bottom)).toBeLessThanOrEqual(1);
+      expect(Math.abs(menuBounds.right - buttonBounds.right)).toBeLessThanOrEqual(1);
+      await userEvent.click(within(menu).getAllByRole("menuitem")[0]);
+      const input = canvasElement.querySelector(".editor-container form input");
+      expect(input).toHaveFocus();
+      const inputBounds = input.closest("form").getBoundingClientRect();
+      const paragraphBounds = paragraph.getBoundingClientRect();
+      expect(Math.abs(inputBounds.top - paragraphBounds.top)).toBeLessThanOrEqual(1);
+      expect(Math.abs(inputBounds.left - paragraphBounds.left)).toBeLessThanOrEqual(1);
+      expect(Math.abs(inputBounds.width - paragraphBounds.width)).toBeLessThanOrEqual(1);
+      await userEvent.type(input, "Explain this block");
+      expect(input).toHaveValue("Explain this block");
+      await userEvent.keyboard("{Escape}");
+      expect(aiButton).toHaveFocus();
+    }
+
+    const checkDrawer = async () => {
+      const paragraph = paragraphs[0];
+      await userEvent.click(paragraph);
+      let commentButton;
+      await waitFor(() => {
+        commentButton = canvasElement.querySelector(".editor-comment-gutter-actions button");
+        expect(commentButton).toBeTruthy();
+      });
+      await userEvent.click(commentButton);
+      const drawer = canvasElement.ownerDocument.querySelector(".MuiDrawer-paper");
+      await waitFor(() => {
+        expect(Math.abs(drawer.getBoundingClientRect().top - appBar.getBoundingClientRect().bottom))
+          .toBeLessThanOrEqual(1);
+        expect(Math.abs(drawer.getBoundingClientRect().bottom - window.innerHeight))
+          .toBeLessThanOrEqual(1);
+      });
+      await userEvent.keyboard("{Escape}");
+    };
+    pane.scrollTop = 0;
+    await waitFor(() => expect(
+      canvasElement.ownerDocument.querySelector("[data-testid=unit-header-collapse]"),
+    ).toHaveClass("MuiCollapse-entered"));
+    const expandedHeight = appBar.getBoundingClientRect().height;
+    await checkDrawer();
+    pane.scrollTop = 200;
+    await waitFor(() => expect(appBar.getBoundingClientRect().height).toBeLessThan(expandedHeight - 10));
+    await checkDrawer();
+  },
+};
+
 export const EditorGutterDark = {
   ...LessonReadingFlowDark,
   play: async (context) => {

@@ -115,7 +115,7 @@ test.describe.serial("Journey 2: Learner — Gamification Dashboard", () => {
     if (
       await completionModal.isVisible({ timeout: 5_000 }).catch(() => false)
     ) {
-      // Already completed — XP earned
+      test.skip(true, "Student has already completed the XP-earning quiz");
       return;
     }
 
@@ -206,33 +206,19 @@ test.describe.serial("Journey 2: Learner — Gamification Dashboard", () => {
         .isVisible({ timeout: 10_000 })
         .catch(() => false))
     ) {
-      // Student not enrolled in sections with assignments — skip
+      test.skip(true, "Student is not enrolled in a section with assignments");
       return;
     }
 
     // Section cards must show stats
     const completionText = page.getByText(/\d+\/\d+\s*assignments/);
-    if (
-      await completionText
-        .first()
-        .isVisible({ timeout: 5_000 })
-        .catch(() => false)
-    ) {
-      // Completion ratio is shown
-      expect(true).toBe(true);
-    }
+    await expect(completionText.first()).toBeVisible({ timeout: 5_000 });
 
     // "View Class" button must be present
     const viewClassBtn = page.getByRole("link", { name: /View Class/i });
-    if (
-      await viewClassBtn
-        .first()
-        .isVisible({ timeout: 5_000 })
-        .catch(() => false)
-    ) {
-      const href = await viewClassBtn.first().getAttribute("href");
-      expect(href).toContain("/section/");
-    }
+    await expect(viewClassBtn.first()).toBeVisible({ timeout: 5_000 });
+    const href = await viewClassBtn.first().getAttribute("href");
+    expect(href).toContain("/section/");
   });
 
   test("Practice button navigates to drill page", async ({ page }) => {
@@ -245,7 +231,7 @@ test.describe.serial("Journey 2: Learner — Gamification Dashboard", () => {
     if (
       !(await practiceBtn.isVisible({ timeout: 10_000 }).catch(() => false))
     ) {
-      // No practice buttons visible (no assignments)
+      test.skip(true, "Student has no practice assignment on the dashboard");
       return;
     }
 
@@ -270,6 +256,7 @@ test.describe.serial("Journey 2: Learner — Gamification Dashboard", () => {
     // Treat this as non-app-breaking for journey smoke coverage.
     const currentPath = new URL(page.url()).pathname;
     if (!currentPath.includes("/leaderboard")) {
+      test.skip(true, "Student has no cohort data for the leaderboard");
       return;
     }
 

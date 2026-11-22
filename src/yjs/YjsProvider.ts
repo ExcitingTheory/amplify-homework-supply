@@ -23,18 +23,114 @@ import {
 } from "./mqttCodec";
 import {
   getCollabMqttConnectionManager,
-  type CollabMqttConnectionManager,
   type CollabMqttStatus,
+  type CollabTransport,
 } from "./mqttConnectionManager";
-import { loadCollabHistory } from "./collabHistoryClient";
+import {
+  loadCollabHistory,
+  type CollabHistoryProgress,
+} from "./collabHistoryClient";
 
 const MQTT_REMOTE_ORIGIN = Symbol("collab-mqtt-remote");
+const MQTT_HISTORY_CURSOR_KEY = "mqttHistoryLogCursor";
+const MQTT_HISTORY_STATE_VECTOR_KEY = "mqttHistoryStateVector";
 const MQTT_LIVE_FLUSH_MS = 50;
+const MQTT_LIVE_FLUSH_BYTES = 64 * 1024;
 const MQTT_PERSIST_FLUSH_MS = 2000;
 const MQTT_AWARENESS_FLUSH_MS = 100;
 const MQTT_AWARENESS_INTERVAL_MS = 15_000;
 const MQTT_SYNC_TIMEOUT_MS = 1500;
 const MQTT_MAX_SYNC_REPLIES = 3;
+const MQTT_PERSIST_ACK_TIMEOUT_MS = 30_000;
+
+function transactionError(transaction: IDBTransaction): Error {
+  return transaction.error ?? new Error("IndexedDB transaction failed");
+}
+
+async function loadHistoryProgress(
+  persistence: IndexeddbPersistence,
+): Promise<CollabHistoryProgress> {
+  const database = persistence.db;
+  if (!database) {
+    throw new Error("IndexedDB is unavailable after persistence synchronization");
+  }
+  const transaction = database.transaction(["custom"], "readonly");
+  const store = transaction.objectStore("custom");
+  let cursor: unknown;
+  let stateVector: unknown;
+
+  return new Promise((resolve, reject) => {
+    const cursorRequest = store.get(MQTT_HISTORY_CURSOR_KEY);
+    const stateVectorRequest = store.get(MQTT_HISTORY_STATE_VECTOR_KEY);
+    cursorRequest.onsuccess = () => {
+      cursor = cursorRequest.result;
+    };
+    stateVectorRequest.onsuccess = () => {
+      stateVector = stateVectorRequest.result;
+    };
+    transaction.oncomplete = () => {
+      if (
+        cursor !== undefined &&
+        (typeof cursor !== "string" || cursor.length === 0)
+      ) {
+        reject(new Error("Stored collaboration history cursor is invalid"));
+        return;
+      }
+      if (
+        stateVector !== undefined &&
+        !(stateVector instanceof Uint8Array)
+      ) {
+        reject(new Error("Stored collaboration history state vector is invalid"));
+        return;
+      }
+      if (cursor && stateVector === undefined) {
+        reject(new Error("Stored collaboration history progress is incomplete"));
+        return;
+      }
+      resolve({
+        logCursor: typeof cursor === "string" ? cursor : null,
+        stateVector:
+          stateVector instanceof Uint8Array
+            ? stateVector
+            : new Uint8Array([0]),
+      });
+    };
+    transaction.onerror = () => reject(transactionError(transaction));
+    transaction.onabort = () => reject(transactionError(transaction));
+  });
+}
+
+async function saveHistoryProgress(
+  persistence: IndexeddbPersistence,
+  doc: Y.Doc,
+  progress: CollabHistoryProgress,
+): Promise<void> {
+  const database = persistence.db;
+  if (!database) {
+    throw new Error("IndexedDB is unavailable after persistence synchronization");
+  }
+  const snapshot = Y.encodeStateAsUpdate(doc);
+  const transaction = database.transaction(
+    ["updates", "custom"],
+    "readwrite",
+  );
+  const updates = transaction.objectStore("updates");
+  const custom = transaction.objectStore("custom");
+  updates.clear();
+  updates.add(snapshot);
+  custom.put(progress.stateVector, MQTT_HISTORY_STATE_VECTOR_KEY);
+  if (progress.logCursor) {
+    custom.put(progress.logCursor, MQTT_HISTORY_CURSOR_KEY);
+  } else {
+    custom.delete(MQTT_HISTORY_CURSOR_KEY);
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transactionError(transaction));
+    transaction.onabort = () => reject(transactionError(transaction));
+  });
+}
 
 function stateVectorHasChanges(
   currentVector: Uint8Array,
@@ -83,13 +179,14 @@ export class YjsDocProvider {
   private listeners: Map<string, Set<(...args: any[]) => void>> = new Map();
   private readonly updateEventHandler = (update: Uint8Array) =>
     this.emit("update", update);
-  private mqttManager: CollabMqttConnectionManager | null = null;
+  private mqttTransport: CollabTransport | null = null;
   private mqttUnsubscribe: (() => void) | null = null;
   private mqttDocUpdateHandler:
     | ((update: Uint8Array, origin: unknown) => void)
     | null = null;
   private mqttAwarenessUpdateHandler: (() => void) | null = null;
   private mqttPendingUpdates: Uint8Array[] = [];
+  private mqttPendingUpdateBytes = 0;
   private mqttLiveFlushTimer: ReturnType<typeof setTimeout> | null = null;
   private mqttPersistTimer: ReturnType<typeof setInterval> | null = null;
   private mqttAwarenessTimer: ReturnType<typeof setTimeout> | null = null;
@@ -156,9 +253,9 @@ export class YjsDocProvider {
       );
     }
 
-    this.mqttManager = getCollabMqttConnectionManager();
+    this.mqttTransport = getCollabMqttConnectionManager();
     this.attachMqttDocumentListeners();
-    this.mqttUnsubscribe = this.mqttManager.openRoom(
+    this.mqttUnsubscribe = this.mqttTransport.openRoom(
       this.config.collabDocKey,
       {
         onMessage: (topic, payload) => this.handleMqttMessage(topic, payload),
@@ -194,6 +291,13 @@ export class YjsDocProvider {
     this.mqttDocUpdateHandler = (update, origin) => {
       if (origin === MQTT_REMOTE_ORIGIN) return;
       this.mqttPendingUpdates.push(update.slice());
+      this.mqttPendingUpdateBytes += update.byteLength;
+      if (this.mqttPendingUpdateBytes >= MQTT_LIVE_FLUSH_BYTES) {
+        if (this.mqttLiveFlushTimer) clearTimeout(this.mqttLiveFlushTimer);
+        this.mqttLiveFlushTimer = null;
+        void this.flushMqttLiveUpdates();
+        return;
+      }
       if (this.mqttLiveFlushTimer) return;
       this.mqttLiveFlushTimer = setTimeout(
         () => void this.flushMqttLiveUpdates(),
@@ -233,9 +337,21 @@ export class YjsDocProvider {
       if (this.mqttHistoryLoad) return this.mqttHistoryLoad;
       this.mqttHistoryLoad = (async () => {
         await this.indexeddb?.whenSynced;
-        const history = await loadCollabHistory(this.config.collabDocKey);
+        const progress = this.indexeddb
+          ? await loadHistoryProgress(this.indexeddb)
+          : undefined;
+        const history = await loadCollabHistory(
+          this.config.collabDocKey,
+          progress,
+        );
         for (const update of history.updates) {
           Y.applyUpdate(this.ydoc, update, MQTT_REMOTE_ORIGIN);
+        }
+        if (this.indexeddb) {
+          await saveHistoryProgress(this.indexeddb, this.ydoc, {
+            logCursor: history.logCursor,
+            stateVector: history.stateVector,
+          });
         }
         this.mqttPersistedStateVector = history.stateVector;
         this.mqttLastPublishedOwnClock = null;
@@ -253,7 +369,7 @@ export class YjsDocProvider {
         this.mqttHistoryLoad = null;
       }
     }
-    if (!this.mqttConnected || !this.mqttManager) return;
+    if (!this.mqttConnected || !this.mqttTransport) return;
     this.startMqttSyncRequest();
     this.publishMqttAwareness();
     void this.flushMqttLiveUpdates();
@@ -264,7 +380,9 @@ export class YjsDocProvider {
     channel: "u" | "p" | "a" | "q",
     payload: Uint8Array,
   ): Promise<void> {
-    if (!this.mqttManager || !this.config.collabDocKey) {
+    const transport = this.mqttTransport;
+    const docKey = this.config.collabDocKey;
+    if (!transport || !docKey) {
       throw new Error("MQTT collaboration is not configured");
     }
     const frames =
@@ -273,13 +391,13 @@ export class YjsDocProvider {
         : [payload];
     await Promise.all(
       frames.map((frame) =>
-        this.mqttManager!.publish(this.config.collabDocKey!, channel, frame),
+        transport.publish(docKey, channel, frame),
       ),
     );
   }
 
   private startMqttSyncRequest(): void {
-    if (!this.mqttManager || !this.config.collabDocKey) return;
+    if (!this.mqttTransport || !this.config.collabDocKey) return;
     if (this.mqttSyncTimer) clearTimeout(this.mqttSyncTimer);
     this.mqttSyncRequestId = globalThis.crypto.randomUUID();
     this.mqttSyncReplyCount = 0;
@@ -375,7 +493,7 @@ export class YjsDocProvider {
     stateVector: Uint8Array,
   ): void {
     if (
-      !this.mqttManager ||
+      !this.mqttTransport ||
       !this.config.collabDocKey ||
       requestId === this.mqttSyncRequestId ||
       !this.mqttSynced ||
@@ -412,11 +530,12 @@ export class YjsDocProvider {
   }
 
   private handleMqttControl(message: CollabControlMessage): void {
-    this.emit("control", message);
     if (message.kind === "persisted") {
       this.mqttPersistedStateVector = message.stateVector;
       this.mqttLastPublishedOwnClock = null;
-    } else if (
+    }
+    this.emit("control", message);
+    if (
       message.kind === "reset" &&
       message.docKey === this.config.collabDocKey
     ) {
@@ -456,18 +575,21 @@ export class YjsDocProvider {
   private async flushMqttLiveUpdates(): Promise<void> {
     if (this.mqttLiveFlushTimer) clearTimeout(this.mqttLiveFlushTimer);
     this.mqttLiveFlushTimer = null;
-    if (!this.mqttConnected || !this.mqttManager || !this.config.collabDocKey) {
+    if (!this.mqttConnected || !this.mqttTransport || !this.config.collabDocKey) {
       return;
     }
     if (this.mqttPendingUpdates.length === 0) return;
 
     const updates = this.mqttPendingUpdates.splice(0);
+    const updateBytes = this.mqttPendingUpdateBytes;
+    this.mqttPendingUpdateBytes = 0;
     const merged = Y.mergeUpdates(updates);
     const message = encodeSyncUpdate(merged);
     try {
       await this.publishMqttFrame("u", message);
     } catch (error) {
       this.mqttPendingUpdates.unshift(...updates);
+      this.mqttPendingUpdateBytes += updateBytes;
       this.emitMqttError(error);
       return;
     }
@@ -490,7 +612,7 @@ export class YjsDocProvider {
   private publishMqttAwareness(): void {
     if (
       !this.mqttConnected ||
-      !this.mqttManager ||
+      !this.mqttTransport ||
       !this.config.collabDocKey
     ) {
       return;
@@ -502,11 +624,11 @@ export class YjsDocProvider {
       .catch((error: unknown) => this.emitMqttError(error));
   }
 
-  private async flushMqttPersistence(): Promise<void> {
+  protected async flushMqttPersistence(): Promise<void> {
     if (
       !this.mqttConnected ||
       !this.mqttHistoryLoaded ||
-      !this.mqttManager ||
+      !this.mqttTransport ||
       !this.config.collabDocKey
     ) {
       return;
@@ -538,6 +660,75 @@ export class YjsDocProvider {
     } finally {
       this.mqttPersistenceInFlight = false;
     }
+  }
+
+  async waitForPersistence(): Promise<void> {
+    if (!this.mqttConnected) {
+      throw new Error("Cannot publish while collaboration is disconnected");
+    }
+
+    if (!this.mqttHistoryLoaded) {
+      await this.prepareMqttSync();
+    }
+    if (!this.mqttConnected || !this.mqttHistoryLoaded) {
+      throw new Error("Collaboration history is not ready to publish");
+    }
+
+    const targetStateVector = Y.encodeStateVector(this.ydoc);
+    if (!stateVectorHasChanges(targetStateVector, this.mqttPersistedStateVector)) {
+      return;
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const cleanup = () => {
+        clearTimeout(timeout);
+        this.off("control", onControl);
+        this.off("status", onStatus);
+        this.off("connection-error", onConnectionError);
+      };
+      const finish = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (error) reject(error);
+        else resolve();
+      };
+      const onControl = (message: CollabControlMessage) => {
+        if (
+          message.kind === "persisted" &&
+          !stateVectorHasChanges(targetStateVector, message.stateVector)
+        ) {
+          finish();
+        }
+      };
+      const onStatus = (status: CollabMqttStatus) => {
+        if (status !== "connected") {
+          finish(new Error("Collaboration disconnected before publish completed"));
+        }
+      };
+      const onConnectionError = (error: Error) => finish(error);
+      const timeout = setTimeout(
+        () =>
+          finish(
+            new Error(
+              `Timed out waiting for collaboration changes to persist for ${this.docName}`,
+            ),
+          ),
+        MQTT_PERSIST_ACK_TIMEOUT_MS,
+      );
+
+      this.on("control", onControl);
+      this.on("status", onStatus);
+      this.on("connection-error", onConnectionError);
+
+      if (!stateVectorHasChanges(targetStateVector, this.mqttPersistedStateVector)) {
+        finish();
+        return;
+      }
+
+      void this.flushMqttPersistence();
+    });
   }
 
   private emitMqttError(error: unknown): void {

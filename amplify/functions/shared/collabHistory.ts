@@ -27,6 +27,8 @@ export interface GetCollabHistoryArguments {
   haveCheckpoint?: number | null;
   /** logWatermarkTs of the manifest the client last applied (0 when none). */
   haveLogTs?: number | null;
+  /** Last S3 log key already applied by the client. */
+  logCursor?: string | null;
 }
 
 export interface CollabHistoryResult {
@@ -34,6 +36,9 @@ export interface CollabHistoryResult {
   checkpointUrl: string | null;
   segmentUrls: string[];
   logUrls: string[];
+  stateVector: number[];
+  nextLogCursor: string | null;
+  hasMoreLogs: boolean;
   expiresAt: number;
 }
 
@@ -66,6 +71,8 @@ export async function getCollabHistory(
   const document = parseCollabDocKey(`${args.docType}:${args.docId}`);
   const haveCheckpoint = nonNegative(args.haveCheckpoint, "haveCheckpoint");
   const haveLogTs = nonNegative(args.haveLogTs, "haveLogTs");
+  const logCursor = args.logCursor ?? null;
+  const hasLogCursor = logCursor !== null;
 
   const liveGroups = await dependencies.groupsForSub(caller.sub);
   const mode = await evaluateCollabAccess(
@@ -78,13 +85,26 @@ export async function getCollabHistory(
   }
 
   const location: CollabDocLocation = { env: dependencies.environment, ...document };
+  if (logCursor !== null) {
+    const parsedCursor = parseCollabLogKey(logCursor);
+    if (
+      !parsedCursor ||
+      parsedCursor.env !== location.env ||
+      parsedCursor.docType !== location.docType ||
+      parsedCursor.docId !== location.docId
+    ) {
+      throw new Error("logCursor does not belong to this collaboration document");
+    }
+  }
   const manifestKey = collabKeys.manifest(location);
   const manifestBytes = await dependencies.getObject(manifestKey);
   const manifest = manifestBytes ? decodeCollabManifest(manifestBytes) : null;
 
   const needsCheckpoint =
-    manifest?.checkpoint != null && manifest.checkpoint.n > haveCheckpoint;
-  const segmentKeys = (manifest?.segments ?? [])
+    !hasLogCursor &&
+    manifest?.checkpoint != null &&
+    manifest.checkpoint.n > haveCheckpoint;
+  const segmentKeys = (hasLogCursor ? [] : manifest?.segments ?? [])
     .filter(
       (segment) =>
         needsCheckpoint ||
@@ -98,13 +118,25 @@ export async function getCollabHistory(
       COLLAB_HISTORY_LOG_GRACE_MS,
   );
   const logKeys: string[] = [];
-  for await (const key of dependencies.listKeys(
-    collabKeys.logPrefix(location),
-    manifest ? collabKeys.logStartAfter(location, logFloor) : undefined,
-  )) {
-    if (!parseCollabLogKey(key)) continue;
+  let hasMoreLogs = false;
+  let nextLogCursor = logCursor;
+  const startAfter =
+    (hasLogCursor ? logCursor : null) ??
+    (manifest ? collabKeys.logStartAfter(location, logFloor) : undefined);
+  for await (const key of dependencies.listKeys(collabKeys.logPrefix(location), startAfter)) {
+    const parsedKey = parseCollabLogKey(key);
+    if (
+      !parsedKey ||
+      parsedKey.env !== location.env ||
+      parsedKey.docType !== location.docType ||
+      parsedKey.docId !== location.docId
+    ) continue;
+    if (logKeys.length === COLLAB_HISTORY_MAX_LOGS) {
+      hasMoreLogs = true;
+      break;
+    }
     logKeys.push(key);
-    if (logKeys.length >= COLLAB_HISTORY_MAX_LOGS) break;
+    nextLogCursor = key;
   }
 
   const ttl = COLLAB_HISTORY_URL_TTL_SECONDS;
@@ -124,6 +156,9 @@ export async function getCollabHistory(
     checkpointUrl,
     segmentUrls,
     logUrls,
+    stateVector: Array.from(manifest?.stateVector ?? new Uint8Array([0])),
+    nextLogCursor,
+    hasMoreLogs,
     expiresAt: now + ttl * 1000,
   };
 }

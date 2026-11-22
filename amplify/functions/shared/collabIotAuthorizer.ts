@@ -284,6 +284,18 @@ export async function authorizeCollabMqttConnection(
     throw new Error("Collaboration ticket expires too soon for an IoT connection");
   }
 
+  await dependencies.connectionStore.syncClient({
+    clientId: claims.clientId,
+    sub: claims.sub,
+    jti: claims.jti,
+    expiresAt: claims.expiresAt,
+    authorizedAt: dependencies.nowMs ? dependencies.nowMs() : Date.now(),
+    rooms: claims.rooms.map((room) => ({
+      docKey: `${room.docType}:${room.docId}`,
+      mode: room.mode,
+    })),
+  });
+
   const liveGroups = await dependencies.groupsForSub(claims.sub);
   const identity: CollabIdentity = { sub: claims.sub, liveGroups };
   const liveModes = await Promise.all(
@@ -307,17 +319,6 @@ export async function authorizeCollabMqttConnection(
   if (isNewTicket === false) {
     console.warn("[collabIotAuthorizer] DUPLICATE_COLLAB_TICKET_JTI");
   }
-  await dependencies.connectionStore.syncClient({
-    clientId: claims.clientId,
-    sub: claims.sub,
-    jti: claims.jti,
-    expiresAt: claims.expiresAt,
-    authorizedAt: dependencies.nowMs ? dependencies.nowMs() : Date.now(),
-    rooms: authorizedRooms.map((room) => ({
-      docKey: `${room.docType}:${room.docId}`,
-      mode: room.mode,
-    })),
-  });
 
   return {
     isAuthenticated: true,

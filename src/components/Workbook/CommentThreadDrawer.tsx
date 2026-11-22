@@ -27,6 +27,7 @@ import SendIcon from '@mui/icons-material/Send'
 import type { CommentThread, CommentReply } from '../../yjs/WorkbookCollaborationProvider'
 import { commentThreadKey } from '../../yjs/blockComments'
 import { ProfileAvatarLink } from '../ProfileAvatarLink'
+import { useAppShell } from '../AppShellContext'
 
 // ============================================================================
 // Types
@@ -224,6 +225,7 @@ export function CommentThreadDrawer({
   onResolve,
 }: CommentThreadDrawerProps) {
   const t = useTranslations('components')
+  const { appBarHeight } = useAppShell()
   const [newCommentText, setNewCommentText] = useState('')
 
   const handleAddComment = () => {
@@ -239,7 +241,9 @@ export function CommentThreadDrawer({
       anchor="right"
       open={open}
       onClose={onClose}
-      PaperProps={{ sx: { width: 380, p: 2 } }}
+      slotProps={{
+        paper: { sx: { top: `${appBarHeight}px`, bottom: 0, height: 'auto', width: 380, maxWidth: '100%', p: 2 } },
+      }}
     >
       {/* Header */}
       <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>

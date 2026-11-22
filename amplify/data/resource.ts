@@ -1,4 +1,4 @@
-qimport { a, defineData, type ClientSchema } from "@aws-amplify/backend";
+import { a, defineData, type ClientSchema } from "@aws-amplify/backend";
 import { computeBootstrapPhases } from "../custom/dataStackWaveOrder/resource";
 import { openaiHandler } from "../functions/openai/resource";
 import { sectionHandler } from "../functions/section/resource";
@@ -154,6 +154,9 @@ const CollabHistory = a.customType({
   checkpointUrl: a.string(),
   segmentUrls: a.string().required().array().required(),
   logUrls: a.string().required().array().required(),
+  stateVector: a.integer().required().array().required(),
+  nextLogCursor: a.string(),
+  hasMoreLogs: a.boolean().required(),
   expiresAt: a.float().required(),
 });
 
@@ -3679,6 +3682,7 @@ const rawSchemaDefinition = {
       docId: a.string().required(),
       haveCheckpoint: a.integer(),
       haveLogTs: a.float(),
+      logCursor: a.string(),
     })
     .returns(a.ref("CollabHistory"))
     .authorization((allow) => [allow.authenticated()])
