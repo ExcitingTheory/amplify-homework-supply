@@ -10,6 +10,7 @@
  */
 
 import { describe, it, expect } from "vitest";
+import { z } from "zod";
 import * as fs from "fs";
 import * as path from "path";
 import {
@@ -26,14 +27,31 @@ import {
   gradeDataSchema,
 } from "../../.github/skills/storybook-audit/schemas/grade.schema";
 import {
+  embeddingInfoSchema,
   wordSchema,
-  wordsSchema,
   questionSchema,
-  questionsSchema,
 } from "../../.github/skills/storybook-audit/schemas/word.schema";
 
 const MOCKS_DIR = path.resolve(process.cwd(), ".storybook/__mocks__");
 const UI_DATA_DIR = path.join(MOCKS_DIR, "ui-data");
+
+const fixtureEmbeddingSchema = embeddingInfoSchema.extend({
+  model: z.string().min(1),
+  dimensions: z.number().int().positive(),
+  version: z.number().int().nonnegative(),
+});
+
+const wordFixtureSchema = wordSchema.extend({
+  phrase: z.string().min(1),
+  definition: z.string().min(1),
+  embedding: fixtureEmbeddingSchema,
+});
+
+const questionFixtureSchema = questionSchema.extend({
+  prompt: z.string().min(1),
+  answer: z.string().min(1),
+  embedding: fixtureEmbeddingSchema,
+});
 
 /**
  * Load and parse JSON file
@@ -129,15 +147,28 @@ describe("Grade Mock Data Validation", () => {
   it("should validate grade-examples.js exports", async () => {
     const gradeModule = await loadJS(path.join(MOCKS_DIR, "grade-examples.js"));
 
-    expect(gradeModule.inProgressGrade).toBeDefined();
-    expect(gradeModule.completeHighScoreGrade).toBeDefined();
-    const inProgressResult = gradeSchema.safeParse(gradeModule.inProgressGrade);
-    const completeResult = gradeSchema.safeParse(
+    const grades = [
+      gradeModule.emptyGrade,
+      gradeModule.inProgressGrade,
       gradeModule.completeHighScoreGrade,
+      gradeModule.completeLowScoreGrade,
+      gradeModule.gradeWithAudioSubmissions,
+      gradeModule.gradeWithDrawingSubmissions,
+      gradeModule.gradeFlaggedForModeration,
+      gradeModule.timedExerciseInProgress,
+      ...gradeModule.multipleAttempts,
+      ...gradeModule.multipleLearnersGrades,
+    ];
+    expectSchemaSuccess(
+      z.array(gradeSchema).nonempty().safeParse(grades),
+      "Grade examples are invalid",
     );
-
-    expectSchemaSuccess(inProgressResult, "In-progress grade is invalid");
-    expectSchemaSuccess(completeResult, "Complete grade is invalid");
+    for (const grade of grades) {
+      expectSchemaSuccess(
+        gradeDataSchema.safeParse(JSON.parse(grade.data)),
+        `Grade data is invalid: ${grade.id}`,
+      );
+    }
   });
 
   it("should validate grade data structure (parsed JSON)", async () => {
@@ -149,6 +180,23 @@ describe("Grade Mock Data Validation", () => {
 
     expectSchemaSuccess(result, "In-progress grade data is invalid");
   });
+
+  it("requires a unit ID without requiring a nonexistent assignment ID", async () => {
+    const { inProgressGrade } = await loadJS(
+      path.join(MOCKS_DIR, "grade-examples.js"),
+    );
+
+    expect(gradeSchema.safeParse(inProgressGrade).success).toBe(true);
+    expect(
+      gradeSchema.safeParse({ ...inProgressGrade, unitID: undefined }).success,
+    ).toBe(false);
+    expect(
+      gradeSchema.safeParse({
+        ...inProgressGrade,
+        moderationStatus: "approved",
+      }).success,
+    ).toBe(false);
+  });
 });
 
 describe("Word/Dictionary Mock Data Validation", () => {
@@ -156,7 +204,10 @@ describe("Word/Dictionary Mock Data Validation", () => {
     const wordModule = await loadJS(path.join(MOCKS_DIR, "mockWordData.js"));
 
     expect(wordModule.MOCK_WORDS_ALL).toBeDefined();
-    const result = wordsSchema.safeParse(wordModule.MOCK_WORDS_ALL);
+    const result = z
+      .array(wordFixtureSchema)
+      .nonempty()
+      .safeParse(wordModule.MOCK_WORDS_ALL);
 
     expectSchemaSuccess(result, "mock words do not match their schema");
   });
@@ -167,9 +218,95 @@ describe("Word/Dictionary Mock Data Validation", () => {
     );
 
     expect(questionModule.MOCK_QUESTIONS_ALL).toBeDefined();
-    const result = questionsSchema.safeParse(questionModule.MOCK_QUESTIONS_ALL);
+    const result = z
+      .array(questionFixtureSchema)
+      .nonempty()
+      .safeParse(questionModule.MOCK_QUESTIONS_ALL);
 
     expectSchemaSuccess(result, "mock questions do not match their schema");
+  });
+
+  it("generates deterministic finite unit vectors at the requested dimensions", async () => {
+    const { generateMockEmbedding } = await loadJS(
+      path.join(MOCKS_DIR, "mockEmbeddingUtils.js"),
+    );
+
+    for (const dimensions of [8, 384, 512]) {
+      const vector = generateMockEmbedding("水: photosynthesis?", dimensions);
+      expect(vector).toHaveLength(dimensions);
+      expect(vector.every(Number.isFinite)).toBe(true);
+      expect(
+        Math.sqrt(
+          vector.reduce((sum: number, value: number) => sum + value * value, 0),
+        ),
+      ).toBeCloseTo(1);
+      expect(generateMockEmbedding("水: photosynthesis?", dimensions)).toEqual(
+        vector,
+      );
+    }
+    expect(() => generateMockEmbedding("test", 0)).toThrow();
+    expect(() => generateMockEmbedding("test", 1.5)).toThrow();
+    expect(() => generateMockEmbedding(" ")).toThrow();
+  });
+
+  it("returns finite similarity scores for semantic fixture searches", async () => {
+    const {
+      searchWords,
+      searchQuestions,
+      findSimilarWords,
+      findSimilarQuestions,
+    } = await loadJS(path.join(MOCKS_DIR, "mockSemanticSearchExample.js"));
+
+    for (const search of [searchWords, searchQuestions]) {
+      const results = search("photosynthesis", 3);
+      expect(results).toHaveLength(3);
+      expect(
+        results.every(({ similarity }: { similarity: number }) =>
+          Number.isFinite(similarity),
+        ),
+      ).toBe(true);
+    }
+
+    const { MOCK_WORDS_ALL } = await loadJS(
+      path.join(MOCKS_DIR, "mockWordData.js"),
+    );
+    const { MOCK_QUESTIONS_ALL } = await loadJS(
+      path.join(MOCKS_DIR, "mockQuestionData.js"),
+    );
+    expect(findSimilarWords(MOCK_WORDS_ALL[0], 3)).toHaveLength(3);
+    expect(findSimilarQuestions(MOCK_QUESTIONS_ALL[0], 3)).toHaveLength(3);
+    expect(MOCK_WORDS_ALL[0].audio).toEqual(["file-audio-japanese-1"]);
+    expect(MOCK_QUESTIONS_ALL[0].audio).toEqual(["file-audio-japanese-1"]);
+  });
+
+  it("rejects legacy field names and inline embedding vectors", async () => {
+    const { MOCK_WORDS_ALL } = await loadJS(
+      path.join(MOCKS_DIR, "mockWordData.js"),
+    );
+    const { MOCK_QUESTIONS_ALL } = await loadJS(
+      path.join(MOCKS_DIR, "mockQuestionData.js"),
+    );
+    const word = MOCK_WORDS_ALL[0];
+    const question = MOCK_QUESTIONS_ALL[0];
+
+    expect(
+      wordFixtureSchema.safeParse({ ...word, word: word.phrase }).success,
+    ).toBe(false);
+    expect(
+      questionFixtureSchema.safeParse({
+        ...question,
+        question: question.prompt,
+      }).success,
+    ).toBe(false);
+    expect(
+      wordFixtureSchema.safeParse({ ...word, embedding: [1, 0] }).success,
+    ).toBe(false);
+    expect(
+      questionFixtureSchema.safeParse({
+        ...question,
+        embedding: { ...question.embedding, vector: [1, 0] },
+      }).success,
+    ).toBe(false);
   });
 });
 

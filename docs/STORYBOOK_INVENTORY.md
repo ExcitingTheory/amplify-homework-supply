@@ -1,8 +1,8 @@
 # Storybook Story Inventory
 
-**Generated:** 2026-11-16T08:02:20.735Z
+**Generated:** 2026-11-23T00:09:34.886Z
 **Total Story Files:** 71
-**Total Story Variants:** 375
+**Total Story Variants:** 376
 **Stories with Interaction Tests:** 62 (87.3%)
 
 ## Summary by Category
@@ -13,7 +13,7 @@
 | Collaborative Chat | 1 | 10 | 1 |
 | Content Management | 3 | 13 | 3 |
 | Instructor Tools | 4 | 18 | 4 |
-| Lesson Editor | 36 | 170 | 33 |
+| Lesson Editor | 36 | 171 | 33 |
 | Recording Studio | 4 | 26 | 4 |
 | UI Components | 10 | 49 | 10 |
 | Workbook | 5 | 20 | 5 |
@@ -321,29 +321,30 @@
 #### 🧪 [✏️ Lesson Editor/Editor](src/components/Editor3/Editor.stories.jsx)
 
 **Component:** `Editor`
-**Variants:** 18
+**Variants:** 19
 **File:** `src/components/Editor3/Editor.stories.jsx`
 
 | Variant | Line | Play Function | Parameters |
 |---------|------|---------------|------------|
-| EmptyEditorTextFormatting | L201 | ✅ | ✅ |
-| EmptyEditorCustomBlocks | L288 | ✅ | ✅ |
-| EditorWithContent | L533 | ⬜ | ✅ |
-| DarkToolbarSurface | L555 | ✅ | ⬜ |
-| KitchenSink | L652 | ⬜ | ✅ |
-| LessonReadingFlow | L819 | ✅ | ⬜ |
-| LessonReadingFlowDark | L884 | ⬜ | ⬜ |
-| EditorGutterInteractions | L973 | ✅ | ⬜ |
-| EditorGutterDark | L1059 | ✅ | ⬜ |
-| LessonReadingFlowNarrow | L1076 | ⬜ | ⬜ |
-| HeaderCollapsesOnScroll | L1085 | ✅ | ⬜ |
-| ResponsiveWorkspace | L1125 | ✅ | ⬜ |
-| LessonReadingFlowWorkbook | L1169 | ✅ | ⬜ |
-| KeyboardShortcutsTest | L1201 | ✅ | ✅ |
-| KeyboardShortcutsDemo | L1365 | ✅ | ✅ |
-| KeyboardShortcutsTextFormatting | L1433 | ✅ | ✅ |
-| KeyboardShortcutsBlockTypes | L1468 | ✅ | ✅ |
-| KeyboardShortcutsAlignment | L1500 | ✅ | ✅ |
+| EmptyEditorTextFormatting | L202 | ✅ | ✅ |
+| EmptyEditorCustomBlocks | L289 | ✅ | ✅ |
+| EditorWithContent | L534 | ⬜ | ✅ |
+| DarkToolbarSurface | L556 | ✅ | ⬜ |
+| KitchenSink | L653 | ⬜ | ✅ |
+| LessonReadingFlow | L820 | ✅ | ⬜ |
+| LessonReadingFlowDark | L889 | ⬜ | ⬜ |
+| EditorGutterInteractions | L982 | ✅ | ⬜ |
+| PromptAndCommentGutters | L1068 | ✅ | ⬜ |
+| EditorGutterDark | L1137 | ✅ | ⬜ |
+| LessonReadingFlowNarrow | L1154 | ⬜ | ⬜ |
+| HeaderCollapsesOnScroll | L1163 | ✅ | ⬜ |
+| ResponsiveWorkspace | L1203 | ✅ | ⬜ |
+| LessonReadingFlowWorkbook | L1247 | ✅ | ⬜ |
+| KeyboardShortcutsTest | L1279 | ✅ | ✅ |
+| KeyboardShortcutsDemo | L1443 | ✅ | ✅ |
+| KeyboardShortcutsTextFormatting | L1511 | ✅ | ✅ |
+| KeyboardShortcutsBlockTypes | L1546 | ✅ | ✅ |
+| KeyboardShortcutsAlignment | L1578 | ✅ | ✅ |
 
 #### 🧪 [✏️ Lesson Editor/Media/YouTube](src/components/Editor3/plugins/YouTubePlugin.stories.jsx)
 
@@ -378,7 +379,7 @@
 | Variant | Line | Play Function | Parameters |
 |---------|------|---------------|------------|
 | Interactive | L168 | ✅ | ⬜ |
-| CompletedWithoutRetry | L220 | ✅ | ⬜ |
+| CompletedWithoutRetry | L221 | ✅ | ⬜ |
 
 #### 🧪 [✏️ Lesson Editor/Formatting/Table](src/components/Editor3/plugins/TablePlugin.stories.jsx)
 
@@ -650,11 +651,11 @@
 |---------|------|---------------|------------|
 | EmptyEditor | L170 | ✅ | ⬜ |
 | AcceptWithTab | L185 | ✅ | ⬜ |
-| CustomBlockGhostPreview | L222 | ✅ | ⬜ |
-| PartialExplanation | L320 | ✅ | ⬜ |
-| MidLesson | L422 | ✅ | ⬜ |
-| StreamingDemo | L440 | ✅ | ⬜ |
-| AIUnavailable | L473 | ✅ | ✅ |
+| CustomBlockGhostPreview | L224 | ✅ | ⬜ |
+| PartialExplanation | L322 | ✅ | ⬜ |
+| MidLesson | L424 | ✅ | ⬜ |
+| StreamingDemo | L442 | ✅ | ⬜ |
+| AIUnavailable | L475 | ✅ | ✅ |
 
 #### 🧪 [✏️ Lesson Editor/Media/PDF Viewer](src/components/Editor3/components/PdfViewerComponent.stories.jsx)
 

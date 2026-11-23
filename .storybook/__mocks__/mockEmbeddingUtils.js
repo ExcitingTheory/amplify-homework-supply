@@ -79,8 +79,11 @@ function extractSemanticFeatures(text) {
  * @returns {number[]} Embedding vector
  */
 export function generateMockEmbedding(text, dimensions = 384) {
-  if (!text || typeof text !== 'string') {
+  if (typeof text !== 'string' || !text.trim()) {
     throw new Error('Text must be a non-empty string');
+  }
+  if (!Number.isInteger(dimensions) || dimensions <= 0) {
+    throw new Error('Dimensions must be a positive integer');
   }
   
   // Normalize text
@@ -97,7 +100,7 @@ export function generateMockEmbedding(text, dimensions = 384) {
   const embedding = new Array(dimensions);
   for (let i = 0; i < dimensions; i++) {
     // Box-Muller transform for normal distribution
-    const u1 = random();
+    const u1 = 1 - random();
     const u2 = random();
     const z = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
     embedding[i] = z * 0.1; // Scale to std dev of 0.1
@@ -108,42 +111,45 @@ export function generateMockEmbedding(text, dimensions = 384) {
   
   // Language clusters (dimensions 0-99)
   if (features.hasJapanese) {
-    for (let i = 0; i < 20; i++) embedding[i] += 0.3;
+    for (let i = 0; i < Math.min(20, dimensions); i++) embedding[i] += 0.3;
   }
   if (features.hasSpanish) {
-    for (let i = 20; i < 40; i++) embedding[i] += 0.3;
+    for (let i = 20; i < Math.min(40, dimensions); i++) embedding[i] += 0.3;
   }
   if (features.hasFrench) {
-    for (let i = 40; i < 60; i++) embedding[i] += 0.3;
+    for (let i = 40; i < Math.min(60, dimensions); i++) embedding[i] += 0.3;
   }
   
   // Content type clusters (dimensions 100-199)
   if (features.isQuestion) {
-    for (let i = 100; i < 120; i++) embedding[i] += 0.25;
+    for (let i = 100; i < Math.min(120, dimensions); i++) embedding[i] += 0.25;
   }
   if (features.isDefinition) {
-    for (let i = 120; i < 140; i++) embedding[i] += 0.25;
+    for (let i = 120; i < Math.min(140, dimensions); i++) embedding[i] += 0.25;
   }
   
   // Subject matter clusters (dimensions 200-399)
   if (features.isScience) {
-    for (let i = 200; i < 250; i++) embedding[i] += 0.3;
+    for (let i = 200; i < Math.min(250, dimensions); i++) embedding[i] += 0.3;
   }
   if (features.isPhilosophy) {
-    for (let i = 250; i < 300; i++) embedding[i] += 0.3;
+    for (let i = 250; i < Math.min(300, dimensions); i++) embedding[i] += 0.3;
   }
   if (features.isGrammar) {
-    for (let i = 300; i < 350; i++) embedding[i] += 0.3;
+    for (let i = 300; i < Math.min(350, dimensions); i++) embedding[i] += 0.3;
   }
   
   // Length-based features (dimensions 400-449)
   const lengthFactor = Math.min(features.wordCount / 50, 1.0); // Normalize to 0-1
-  for (let i = 400; i < 450; i++) {
+  for (let i = 400; i < Math.min(450, dimensions); i++) {
     embedding[i] += lengthFactor * 0.2;
   }
   
   // Normalize to unit vector (standard for embeddings)
   const magnitude = Math.sqrt(embedding.reduce((sum, val) => sum + val * val, 0));
+  if (magnitude === 0) {
+    throw new Error('Cannot normalize a zero-magnitude embedding');
+  }
   for (let i = 0; i < dimensions; i++) {
     embedding[i] /= magnitude;
   }

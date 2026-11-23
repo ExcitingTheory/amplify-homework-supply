@@ -34,27 +34,45 @@ export const blockGradeSchema = z.object({
 export const gradeDataSchema = z.record(z.string(), blockGradeSchema);
 
 /**
- * Complete Grade model matching Amplify DataStore schema
+ * Grade model fields used by the Storybook fixtures.
  */
 export const gradeSchema = z.object({
   id: z.string(),
-  assignmentID: z.string(),
   unitID: z.string(),
-  owner: z.string(), // Student username
-  data: z.string(), // JSON stringified gradeDataSchema
-  accuracy: z.number().min(0).max(100).optional(),
-  complete: z.boolean(),
-  completedAt: z.string().datetime().optional(),
-  submittedAt: z.string().datetime().optional(),
-  gradedBy: z.string().optional(), // Instructor username
-  gradedAt: z.string().datetime().optional(),
-  instructorFeedback: z.string().optional(),
+  owner: z.string().nullable().optional(),
+  identityId: z.string().nullable().optional(),
+  instructor: z.string().nullable().optional(),
+  unitVersion: z.number().int().nullable().optional(),
+  data: z.string().nullable().optional(),
+  feedback: z.string().nullable().optional(),
+  files: z.array(z.string().nullable()).nullable().optional(),
+  percentComplete: z.number().min(0).max(100).nullable().optional(),
+  accuracy: z.number().min(0).max(100).nullable().optional(),
+  complete: z.boolean().nullable().optional(),
+  timerStarted: z.boolean().nullable().optional(),
+  outsideSectionDateRange: z.boolean().nullable().optional(),
+  engagedTimeMs: z.number().int().nullable().optional(),
+  reviewRoomId: z.string().nullable().optional(),
+  aiReviewSummary: z.string().nullable().optional(),
+  nailedItCount: z.number().int().nullable().optional(),
+  peerReviewGroup: z.string().nullable().optional(),
+  practiceSessionID: z.string().nullable().optional(),
+  attempt: z.number().int().nullable().optional(),
+  reviewedAt: z.string().datetime().nullable().optional(),
+  reviewedBy: z.string().nullable().optional(),
+  sectionID: z.string().nullable().optional(),
+  instructorGroup: z.string().nullable().optional(),
+  moderation: z.object({
+    status: z.string().nullable().optional(),
+    flags: z.string().nullable().optional(),
+    checkedAt: z.string().datetime().nullable().optional(),
+  }).strict().nullable().optional(),
   createdAt: z.string().datetime().optional(),
   updatedAt: z.string().datetime().optional(),
   _version: z.number().optional(),
   _deleted: z.boolean().optional(),
   _lastChangedAt: z.number().optional(),
-});
+}).strict();
 
 /**
  * Array of grades

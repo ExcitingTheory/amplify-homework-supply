@@ -29,6 +29,22 @@ import {
   MOCK_QUESTIONS_SCIENCE,
 } from './mockQuestionData';
 
+function modelVector(item) {
+  const text = item.phrase !== undefined
+    ? `${item.phrase} ${item.pronunciation || ''} ${item.definition || ''}`
+    : `${item.prompt} ${item.answer || ''} ${item.hint || ''}`;
+  if (!item.embedding?.dimensions) {
+    throw new Error(`Missing embedding dimensions for ${item.id}`);
+  }
+  return generateMockEmbedding(text, item.embedding.dimensions);
+}
+
+function findSimilarModels(queryEmbedding, items, topK) {
+  const entries = items.map(item => ({ item, embedding: modelVector(item) }));
+  return findSimilarItems(queryEmbedding, entries, topK)
+    .map(({ item, similarity }) => ({ item: item.item, similarity }));
+}
+
 /**
  * Perform semantic search across Words
  * 
@@ -48,7 +64,7 @@ export function searchWords(query, topK = 5) {
     ...MOCK_WORDS_SCIENCE,
   ];
   
-  return findSimilarItems(queryEmbedding, allWords, topK);
+  return findSimilarModels(queryEmbedding, allWords, topK);
 }
 
 /**
@@ -70,7 +86,7 @@ export function searchQuestions(query, topK = 5) {
     ...MOCK_QUESTIONS_SCIENCE,
   ];
   
-  return findSimilarItems(queryEmbedding, allQuestions, topK);
+  return findSimilarModels(queryEmbedding, allQuestions, topK);
 }
 
 /**
@@ -107,7 +123,7 @@ export function searchAll(query, topK = 10) {
     ...allQuestions.map(q => ({ ...q, itemType: 'question' }))
   ];
   
-  const results = findSimilarItems(queryEmbedding, allItems, topK);
+  const results = findSimilarModels(queryEmbedding, allItems, topK);
   
   return {
     all: results,
@@ -134,7 +150,7 @@ export function findSimilarWords(word, topK = 5) {
   ];
   
   // Find similar items, then filter out the input word
-  const results = findSimilarItems(word.embedding, allWords, topK + 1);
+  const results = findSimilarModels(modelVector(word), allWords, topK + 1);
   return results.filter(r => r.item.id !== word.id).slice(0, topK);
 }
 
@@ -156,7 +172,7 @@ export function findSimilarQuestions(question, topK = 5) {
   ];
   
   // Find similar items, then filter out the input question
-  const results = findSimilarItems(question.embedding, allQuestions, topK + 1);
+  const results = findSimilarModels(modelVector(question), allQuestions, topK + 1);
   return results.filter(r => r.item.id !== question.id).slice(0, topK);
 }
 
@@ -171,7 +187,7 @@ export function exampleWaterSearch() {
   const results = searchWords('water', 3);
   
   results.forEach(({ item, similarity }, index) => {
-    console.log(`${index + 1}. ${item.word} (${item.phonetic})`);
+    console.log(`${index + 1}. ${item.phrase} (${item.pronunciation})`);
     console.log(`   Definition: ${item.definition}`);
     console.log(`   Similarity: ${(similarity * 100).toFixed(1)}%`);
     console.log('');
@@ -204,7 +220,7 @@ export function exampleBiologySearch() {
 export function exampleFindSimilar() {
   console.log('=== Finding words similar to "水 (mizu - water)" ===\n');
   
-  const waterWord = MOCK_WORDS_JAPANESE.find(w => w.word === '水');
+  const waterWord = MOCK_WORDS_JAPANESE.find(w => w.phrase === '水');
   if (!waterWord) {
     console.log('Word not found');
     return [];
@@ -213,7 +229,7 @@ export function exampleFindSimilar() {
   const results = findSimilarWords(waterWord, 3);
   
   results.forEach(({ item, similarity }, index) => {
-    console.log(`${index + 1}. ${item.word} (${item.phonetic})`);
+    console.log(`${index + 1}. ${item.phrase} (${item.pronunciation})`);
     console.log(`   Definition: ${item.definition}`);
     console.log(`   Similarity: ${(similarity * 100).toFixed(1)}%`);
     console.log('');
@@ -231,7 +247,7 @@ export function exampleMultiLanguageSearch() {
   const results = searchWords('hello greeting', 5);
   
   results.forEach(({ item, similarity }, index) => {
-    console.log(`${index + 1}. ${item.word} (${item.phonetic})`);
+    console.log(`${index + 1}. ${item.phrase} (${item.pronunciation})`);
     console.log(`   Definition: ${item.definition}`);
     console.log(`   Similarity: ${(similarity * 100).toFixed(1)}%`);
     console.log('');
@@ -250,7 +266,7 @@ export function exampleCombinedSearch() {
   
   console.log('Words found:');
   results.words.forEach(({ item, similarity }, index) => {
-    console.log(`  ${index + 1}. ${item.word} - ${item.definition}`);
+    console.log(`  ${index + 1}. ${item.phrase} - ${item.definition}`);
     console.log(`     Similarity: ${(similarity * 100).toFixed(1)}%`);
   });
   

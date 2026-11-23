@@ -1,87 +1,66 @@
-/**
- * @fileoverview Zod schemas for Word/Dictionary mock data
- * 
- * Validates Word and Question model structures.
- * 
- * @module schemas/word
- */
-
 import { z } from 'zod';
 
-/**
- * Word model matching Amplify DataStore schema
- */
-export const wordSchema = z.object({
-  id: z.string(),
-  word: z.string(),
-  phonetic: z.string().optional(),
-  definition: z.string(),
-  partOfSpeech: z.string().optional(),
-  example: z.string().optional(),
-  audioFileID: z.string().optional(),
-  imageFileID: z.string().optional(),
-  tags: z.array(z.string()).optional(),
-  difficulty: z.number().min(1).max(5).optional(),
-  owner: z.string().optional(),
-  published: z.boolean().optional(),
-  embedding: z.array(z.number()).optional(),
-  embeddingModel: z.string().optional(),
-  embeddingDimensions: z.number().optional(),
+export const embeddingInfoSchema = z.object({
+  model: z.string().nullable().optional(),
+  dimensions: z.number().int().nullable().optional(),
+  version: z.number().int().nullable().optional(),
+  wordCount: z.number().int().nullable().optional(),
+  pageCount: z.number().int().nullable().optional(),
+}).strict();
+
+const moderationSchema = z.object({
+  status: z.string().nullable().optional(),
+  flags: z.string().nullable().optional(),
+  checkedAt: z.string().datetime().nullable().optional(),
+}).strict();
+
+const modelFields = {
+  id: z.string().min(1),
+  owner: z.string().nullable().optional(),
+  identityId: z.string().nullable().optional(),
+  embedding: embeddingInfoSchema.nullable().optional(),
+  moderation: moderationSchema.nullable().optional(),
   createdAt: z.string().datetime().optional(),
   updatedAt: z.string().datetime().optional(),
-  _version: z.number().optional(),
-  _deleted: z.boolean().optional(),
-  _lastChangedAt: z.number().optional(),
-});
+  _version: z.number().int().nullable().optional(),
+  _deleted: z.boolean().nullable().optional(),
+  _lastChangedAt: z.number().int().nullable().optional(),
+  deletedAt: z.string().datetime().nullable().optional(),
+  deletedBy: z.string().nullable().optional(),
+};
 
-/**
- * Array of words
- */
+export const wordSchema = z.object({
+  ...modelFields,
+  phrase: z.string().nullable().optional(),
+  pronunciation: z.string().nullable().optional(),
+  definition: z.string().nullable().optional(),
+  rubyTags: z.string().nullable().optional(),
+  audio: z.array(z.string().nullable()).nullable().optional(),
+  definitionAudio: z.array(z.string().nullable()).nullable().optional(),
+  importedAt: z.string().datetime().nullable().optional(),
+}).strict();
+
 export const wordsSchema = z.array(wordSchema);
 
-/**
- * Question type enum
- */
-export const questionTypeSchema = z.enum([
-  'multiple-choice',
-  'fill-in-blank',
-  'audio-response',
-  'drawing',
-  'matching',
-]);
-
-/**
- * Question model matching Amplify DataStore schema
- */
 export const questionSchema = z.object({
-  id: z.string(),
-  type: questionTypeSchema,
-  question: z.string(),
-  answers: z.array(z.string()).optional(),
-  correctAnswer: z.union([z.string(), z.number()]).optional(),
-  explanation: z.string().optional(),
-  audioFileID: z.string().optional(),
-  imageFileID: z.string().optional(),
-  wordID: z.string().optional(),
-  tags: z.array(z.string()).optional(),
-  difficulty: z.number().min(1).max(5).optional(),
-  owner: z.string().optional(),
-  published: z.boolean().optional(),
-  embedding: z.array(z.number()).optional(),
-  embeddingModel: z.string().optional(),
-  embeddingDimensions: z.number().optional(),
-  createdAt: z.string().datetime().optional(),
-  updatedAt: z.string().datetime().optional(),
-  _version: z.number().optional(),
-  _deleted: z.boolean().optional(),
-  _lastChangedAt: z.number().optional(),
-});
+  ...modelFields,
+  prompt: z.string().nullable().optional(),
+  answer: z.string().nullable().optional(),
+  hint: z.string().nullable().optional(),
+  choices: z.string().nullable().optional(),
+  audio: z.array(z.string().nullable()).nullable().optional(),
+  answerAudio: z.array(z.string().nullable()).nullable().optional(),
+  generated: z.boolean().nullable().optional(),
+  model: z.string().nullable().optional(),
+  promptHex: z.string().nullable().optional(),
+  byPromptHex: z.string().nullable().optional(),
+  thumbnail: z.string().nullable().optional(),
+  difficulty: z.string().nullable().optional(),
+  metadata: z.string().nullable().optional(),
+  importedAt: z.string().datetime().nullable().optional(),
+}).strict();
 
-/**
- * Array of questions
- */
 export const questionsSchema = z.array(questionSchema);
 
 export type Word = z.infer<typeof wordSchema>;
 export type Question = z.infer<typeof questionSchema>;
-export type QuestionType = z.infer<typeof questionTypeSchema>;

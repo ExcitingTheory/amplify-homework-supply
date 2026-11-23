@@ -18,9 +18,7 @@
  * - data: AWSJSON string containing block-level responses
  * - feedback: AWSJSON string containing instructor/AI feedback
  * - files: Array of file IDs (student submissions)
- * - moderationStatus: Content moderation status
- * - moderationFlags: AWSJSON string with moderation details
- * - moderationCheckedAt: AWSDateTime of last moderation check
+ * - moderation: Content moderation status and flags
  * - createdAt: AWSDateTime
  * - updatedAt: AWSDateTime
  * - _version: DataStore version for OCC
@@ -45,9 +43,7 @@ export const emptyGrade = {
   data: JSON.stringify({}),
   feedback: null,
   files: [],
-  moderationStatus: null,
-  moderationFlags: null,
-  moderationCheckedAt: null,
+  moderation: { status: null, flags: null, checkedAt: null },
   createdAt: new Date('2024-01-15T10:00:00Z').toISOString(),
   updatedAt: new Date('2024-01-15T10:00:00Z').toISOString(),
   _version: 1,
@@ -114,9 +110,7 @@ export const inProgressGrade = {
     }
   }),
   files: ['file-submission-1', 'file-submission-2'],
-  moderationStatus: 'approved',
-  moderationFlags: null,
-  moderationCheckedAt: new Date('2024-01-15T10:30:00Z').toISOString(),
+  moderation: { status: 'approved', flags: null, checkedAt: new Date('2024-01-15T10:30:00Z').toISOString() },
   createdAt: new Date('2024-01-15T09:00:00Z').toISOString(),
   updatedAt: new Date('2024-01-15T11:15:00Z').toISOString(),
   _version: 5,
@@ -184,9 +178,7 @@ export const completeHighScoreGrade = {
     instructorNotes: 'Student shows strong comprehension. Ready for next unit.'
   }),
   files: ['file-submission-1', 'file-submission-2', 'file-submission-3'],
-  moderationStatus: 'approved',
-  moderationFlags: null,
-  moderationCheckedAt: new Date('2024-01-15T14:00:00Z').toISOString(),
+  moderation: { status: 'approved', flags: null, checkedAt: new Date('2024-01-15T14:00:00Z').toISOString() },
   createdAt: new Date('2024-01-15T09:00:00Z').toISOString(),
   updatedAt: new Date('2024-01-15T13:45:00Z').toISOString(),
   _version: 12,
@@ -254,9 +246,7 @@ export const completeLowScoreGrade = {
     instructorNotes: 'Student needs additional practice with vocabulary. Recommend reviewing before moving forward.'
   }),
   files: ['file-submission-1'],
-  moderationStatus: 'approved',
-  moderationFlags: null,
-  moderationCheckedAt: new Date('2024-01-16T10:00:00Z').toISOString(),
+  moderation: { status: 'approved', flags: null, checkedAt: new Date('2024-01-16T10:00:00Z').toISOString() },
   createdAt: new Date('2024-01-16T08:00:00Z').toISOString(),
   updatedAt: new Date('2024-01-16T09:30:00Z').toISOString(),
   _version: 8,
@@ -315,9 +305,7 @@ export const gradeWithAudioSubmissions = {
     }
   }),
   files: ['file-audio-submission-1', 'file-audio-submission-2', 'file-audio-submission-3'],
-  moderationStatus: 'approved',
-  moderationFlags: null,
-  moderationCheckedAt: new Date('2024-01-17T15:00:00Z').toISOString(),
+  moderation: { status: 'approved', flags: null, checkedAt: new Date('2024-01-17T15:00:00Z').toISOString() },
   createdAt: new Date('2024-01-17T14:00:00Z').toISOString(),
   updatedAt: new Date('2024-01-17T14:45:00Z').toISOString(),
   _version: 6,
@@ -363,9 +351,7 @@ export const gradeWithDrawingSubmissions = {
     }
   }),
   files: ['file-drawing-submission-1', 'file-drawing-submission-2'],
-  moderationStatus: 'approved',
-  moderationFlags: null,
-  moderationCheckedAt: new Date('2024-01-18T11:00:00Z').toISOString(),
+  moderation: { status: 'approved', flags: null, checkedAt: new Date('2024-01-18T11:00:00Z').toISOString() },
   createdAt: new Date('2024-01-18T10:00:00Z').toISOString(),
   updatedAt: new Date('2024-01-18T10:50:00Z').toISOString(),
   _version: 4,
@@ -402,19 +388,21 @@ export const gradeFlaggedForModeration = {
     }
   }),
   files: [],
-  moderationStatus: 'flagged',
-  moderationFlags: JSON.stringify({
-    flags: [
-      {
-        blockId: 'custom-q-1',
-        reason: 'potentially_inappropriate',
-        confidence: 0.65,
-        details: 'Content may contain inappropriate language'
-      }
-    ],
-    requiresReview: true
-  }),
-  moderationCheckedAt: new Date('2024-01-19T09:00:00Z').toISOString(),
+  moderation: {
+    status: 'flagged',
+    flags: JSON.stringify({
+      flags: [
+        {
+          blockId: 'custom-q-1',
+          reason: 'potentially_inappropriate',
+          confidence: 0.65,
+          details: 'Content may contain inappropriate language'
+        }
+      ],
+      requiresReview: true
+    }),
+    checkedAt: new Date('2024-01-19T09:00:00Z').toISOString(),
+  },
   createdAt: new Date('2024-01-19T08:30:00Z').toISOString(),
   updatedAt: new Date('2024-01-19T09:00:00Z').toISOString(),
   _version: 3,
@@ -437,8 +425,6 @@ export const timedExerciseInProgress = {
   complete: false,
   timerStarted: true,
   data: JSON.stringify({
-    timerStartedAt: new Date('2024-01-20T10:00:00Z').toISOString(),
-    timeLimit: 1800000, // 30 minutes in milliseconds
     'quiz-block-1': {
       complete: true,
       accuracy: 75,
@@ -452,9 +438,7 @@ export const timedExerciseInProgress = {
   }),
   feedback: null,
   files: [],
-  moderationStatus: null,
-  moderationFlags: null,
-  moderationCheckedAt: null,
+  moderation: { status: null, flags: null, checkedAt: null },
   createdAt: new Date('2024-01-20T10:00:00Z').toISOString(),
   updatedAt: new Date('2024-01-20T10:06:15Z').toISOString(),
   _version: 4,
@@ -484,9 +468,7 @@ export const multipleAttempts = [
     }),
     feedback: JSON.stringify({ overall: 'First attempt - good start!' }),
     files: [],
-    moderationStatus: 'approved',
-    moderationFlags: null,
-    moderationCheckedAt: new Date('2024-01-10T10:00:00Z').toISOString(),
+    moderation: { status: 'approved', flags: null, checkedAt: new Date('2024-01-10T10:00:00Z').toISOString() },
     createdAt: new Date('2024-01-10T09:00:00Z').toISOString(),
     updatedAt: new Date('2024-01-10T09:45:00Z').toISOString(),
     _version: 8,
@@ -511,9 +493,7 @@ export const multipleAttempts = [
     }),
     feedback: JSON.stringify({ overall: 'Much improved! Keep practicing.' }),
     files: [],
-    moderationStatus: 'approved',
-    moderationFlags: null,
-    moderationCheckedAt: new Date('2024-01-12T14:00:00Z').toISOString(),
+    moderation: { status: 'approved', flags: null, checkedAt: new Date('2024-01-12T14:00:00Z').toISOString() },
     createdAt: new Date('2024-01-12T13:00:00Z').toISOString(),
     updatedAt: new Date('2024-01-12T13:50:00Z').toISOString(),
     _version: 9,
@@ -538,9 +518,7 @@ export const multipleAttempts = [
     }),
     feedback: JSON.stringify({ overall: 'Excellent mastery!' }),
     files: [],
-    moderationStatus: 'approved',
-    moderationFlags: null,
-    moderationCheckedAt: new Date('2024-01-15T16:00:00Z').toISOString(),
+    moderation: { status: 'approved', flags: null, checkedAt: new Date('2024-01-15T16:00:00Z').toISOString() },
     createdAt: new Date('2024-01-15T15:00:00Z').toISOString(),
     updatedAt: new Date('2024-01-15T15:55:00Z').toISOString(),
     _version: 11,
@@ -625,9 +603,7 @@ export const multipleLearnersGrades = [
       }
     }),
     files: ['file-alice-1', 'file-alice-2'],
-    moderationStatus: 'approved',
-    moderationFlags: null,
-    moderationCheckedAt: new Date('2024-01-20T14:00:00Z').toISOString(),
+    moderation: { status: 'approved', flags: null, checkedAt: new Date('2024-01-20T14:00:00Z').toISOString() },
     createdAt: new Date('2024-01-20T10:00:00Z').toISOString(),
     updatedAt: new Date('2024-01-20T13:30:00Z').toISOString(),
     _version: 8,
@@ -662,9 +638,7 @@ export const multipleLearnersGrades = [
       }
     }),
     files: ['file-bob-1'],
-    moderationStatus: 'approved',
-    moderationFlags: null,
-    moderationCheckedAt: new Date('2024-01-20T15:00:00Z').toISOString(),
+    moderation: { status: 'approved', flags: null, checkedAt: new Date('2024-01-20T15:00:00Z').toISOString() },
     createdAt: new Date('2024-01-20T10:30:00Z').toISOString(),
     updatedAt: new Date('2024-01-20T14:45:00Z').toISOString(),
     _version: 7,
@@ -691,9 +665,7 @@ export const multipleLearnersGrades = [
     }),
     feedback: null,
     files: ['file-charlie-1'],
-    moderationStatus: null,
-    moderationFlags: null,
-    moderationCheckedAt: null,
+    moderation: { status: null, flags: null, checkedAt: null },
     createdAt: new Date('2024-01-20T11:00:00Z').toISOString(),
     updatedAt: new Date('2024-01-20T13:15:00Z').toISOString(),
     _version: 5,
@@ -729,9 +701,7 @@ export const multipleLearnersGrades = [
       instructorNotes: 'May need additional support or tutoring'
     }),
     files: [],
-    moderationStatus: 'approved',
-    moderationFlags: null,
-    moderationCheckedAt: new Date('2024-01-20T16:00:00Z').toISOString(),
+    moderation: { status: 'approved', flags: null, checkedAt: new Date('2024-01-20T16:00:00Z').toISOString() },
     createdAt: new Date('2024-01-20T09:30:00Z').toISOString(),
     updatedAt: new Date('2024-01-20T15:30:00Z').toISOString(),
     _version: 9,
@@ -753,9 +723,7 @@ export const multipleLearnersGrades = [
     data: JSON.stringify({}),
     feedback: null,
     files: [],
-    moderationStatus: null,
-    moderationFlags: null,
-    moderationCheckedAt: null,
+    moderation: { status: null, flags: null, checkedAt: null },
     createdAt: new Date('2024-01-20T08:00:00Z').toISOString(),
     updatedAt: new Date('2024-01-20T08:00:00Z').toISOString(),
     _version: 1,

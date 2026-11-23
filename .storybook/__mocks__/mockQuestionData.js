@@ -1,28 +1,23 @@
 /**
  * Mock Question Data for Storybook - Question Editor & Semantic Search
  * 
- * Comprehensive mock Question records with media file references
- * and realistic embeddings for semantic search testing.
+ * Mock Question records with audio references and embedding metadata.
  */
 
-import { generateMockEmbedding } from './mockEmbeddingUtils';
-
 /**
- * Helper to create a mock Question record with automatic embedding generation
+ * Helper to create a mock Question record.
  */
 export const createMockQuestion = ({
   id,
   prompt,
   answer,
-  audioFile = null,
-  imageFile = null,
+  audio = [],
   questionType = 'short-answer',
   difficulty = 'medium',
   tags = [],
   hints = [],
   explanation = '',
   owner = 'mock-user-sub',
-  embedding = null,
   embeddingModel = 'Xenova/all-MiniLM-L6-v2',
   embeddingDimensions = 384,
   createdAt = new Date().toISOString(),
@@ -31,26 +26,21 @@ export const createMockQuestion = ({
   _deleted = false,
   _lastChangedAt = Date.now(),
 }) => {
-  // Auto-generate embedding if not provided
-  // Combines prompt, answer, and explanation for semantic richness
-  const embeddingText = `${prompt} ${answer}. ${explanation}`.trim();
-  const generatedEmbedding = embedding || generateMockEmbedding(embeddingText, embeddingDimensions);
-  
   return {
     id,
     prompt,
     answer,
-    audioFile,
-    imageFile,
-    questionType,
+    hint: hints.join(' '),
+    audio,
     difficulty,
-    tags: JSON.stringify(tags),
-    hints: JSON.stringify(hints),
-    explanation,
+    metadata: JSON.stringify({ questionType, tags, explanation }),
     owner,
-    embedding: generatedEmbedding,
-    embeddingModel,
-    embeddingDimensions,
+    embedding: {
+      model: embeddingModel,
+      dimensions: embeddingDimensions,
+      version: Math.floor(Date.parse(updatedAt) / 1000),
+      wordCount: `${prompt} ${answer} ${hints.join(' ')}`.trim().split(/\s+/).length,
+    },
     createdAt,
     updatedAt,
     _version,
@@ -65,7 +55,7 @@ export const MOCK_QUESTION_JAPANESE_GREETING = createMockQuestion({
   id: 'question-jp-1',
   prompt: 'How do you say "Hello" in Japanese?',
   answer: 'こんにちは (Konnichiwa)',
-  audioFile: 'file-audio-japanese-1',
+  audio: ['file-audio-japanese-1'],
   questionType: 'short-answer',
   difficulty: 'easy',
   tags: ['japanese', 'greeting', 'beginner'],
@@ -77,8 +67,7 @@ export const MOCK_QUESTION_JAPANESE_PHOTOSYNTHESIS = createMockQuestion({
   id: 'question-jp-2',
   prompt: '光合成とは何ですか？ (What is photosynthesis?)',
   answer: '植物が光エネルギーを化学エネルギーに変換する過程です。 (The process by which plants convert light energy into chemical energy.)',
-  imageFile: 'file-image-diagram-1',
-  audioFile: 'file-audio-listening-1',
+  audio: ['file-audio-listening-1'],
   questionType: 'short-answer',
   difficulty: 'hard',
   tags: ['japanese', 'biology', 'science', 'advanced'],
@@ -102,7 +91,7 @@ export const MOCK_QUESTION_SPANISH_CONJUGATION = createMockQuestion({
   id: 'question-es-1',
   prompt: 'Conjugate the verb "hablar" in the first person singular (yo) present tense.',
   answer: 'hablo',
-  audioFile: 'file-audio-spanish-1',
+  audio: ['file-audio-spanish-1'],
   questionType: 'conjugation',
   difficulty: 'easy',
   tags: ['spanish', 'grammar', 'ar-verbs', 'conjugation'],
@@ -138,7 +127,7 @@ export const MOCK_QUESTION_FRENCH_SEASONS = createMockQuestion({
   id: 'question-fr-1',
   prompt: 'Nommez les quatre saisons en français. (Name the four seasons in French.)',
   answer: 'printemps, été, automne, hiver',
-  audioFile: 'file-audio-french-1',
+  audio: ['file-audio-french-1'],
   questionType: 'listing',
   difficulty: 'medium',
   tags: ['french', 'vocabulary', 'seasons'],
@@ -163,7 +152,6 @@ export const MOCK_QUESTION_BIOLOGY_CELL_DEFINITION = createMockQuestion({
   id: 'question-bio-1',
   prompt: 'What is the basic unit of life?',
   answer: 'The cell',
-  imageFile: 'file-image-diagram-1',
   questionType: 'short-answer',
   difficulty: 'easy',
   tags: ['biology', 'cell', 'fundamental'],
@@ -175,7 +163,6 @@ export const MOCK_QUESTION_BIOLOGY_MITOCHONDRIA = createMockQuestion({
   id: 'question-bio-2',
   prompt: 'What organelle is known as the "powerhouse of the cell"?',
   answer: 'Mitochondria',
-  imageFile: 'file-image-diagram-1',
   questionType: 'short-answer',
   difficulty: 'medium',
   tags: ['biology', 'cell', 'organelle'],
@@ -187,8 +174,7 @@ export const MOCK_QUESTION_BIOLOGY_PHOTOSYNTHESIS_EQUATION = createMockQuestion(
   id: 'question-bio-3',
   prompt: 'Write the simplified equation for photosynthesis.',
   answer: '6CO₂ + 6H₂O + light energy → C₆H₁₂O₆ + 6O₂',
-  imageFile: 'file-image-diagram-1',
-  audioFile: 'file-audio-listening-1',
+  audio: ['file-audio-listening-1'],
   questionType: 'equation',
   difficulty: 'hard',
   tags: ['biology', 'photosynthesis', 'chemistry'],
@@ -200,7 +186,6 @@ export const MOCK_QUESTION_BIOLOGY_CHLOROPLAST = createMockQuestion({
   id: 'question-bio-4',
   prompt: 'Where does photosynthesis occur in plant cells?',
   answer: 'Chloroplasts',
-  imageFile: 'file-image-diagram-1',
   questionType: 'short-answer',
   difficulty: 'medium',
   tags: ['biology', 'plant', 'organelle'],
@@ -225,7 +210,6 @@ export const MOCK_QUESTION_PHILOSOPHY_ARCHE = createMockQuestion({
   id: 'question-phil-1',
   prompt: 'According to Thales, what is the arche (fundamental principle) of all things?',
   answer: 'Water',
-  imageFile: 'file-image-philosophy-1',
   questionType: 'short-answer',
   difficulty: 'hard',
   tags: ['philosophy', 'presocratic', 'thales'],
@@ -261,7 +245,6 @@ export const MOCK_QUESTION_SCIENCE_WATER_CYCLE = createMockQuestion({
   id: 'question-sci-1',
   prompt: 'Name the three main stages of the water cycle.',
   answer: 'Evaporation, condensation, and precipitation',
-  imageFile: 'file-image-water-cycle-1',
   questionType: 'listing',
   difficulty: 'medium',
   tags: ['science', 'water-cycle', 'earth-science'],
@@ -273,7 +256,6 @@ export const MOCK_QUESTION_SCIENCE_EVAPORATION = createMockQuestion({
   id: 'question-sci-2',
   prompt: 'What process turns liquid water into water vapor?',
   answer: 'Evaporation',
-  imageFile: 'file-image-water-cycle-1',
   questionType: 'short-answer',
   difficulty: 'easy',
   tags: ['science', 'water-cycle'],
@@ -308,7 +290,6 @@ export const MOCK_QUESTION_MC_CELL_STRUCTURE = createMockQuestion({
   id: 'question-mc-2',
   prompt: 'Which organelle controls cell activities?\nA) Mitochondria\nB) Nucleus\nC) Ribosome\nD) Chloroplast',
   answer: 'B) Nucleus',
-  imageFile: 'file-image-diagram-1',
   questionType: 'multiple-choice',
   difficulty: 'easy',
   tags: ['biology', 'cell', 'multiple-choice'],
@@ -321,7 +302,6 @@ export const MOCK_QUESTION_DRAWING_CELL = createMockQuestion({
   id: 'question-draw-1',
   prompt: 'Draw and label a plant cell showing: nucleus, cell wall, chloroplasts, and vacuole.',
   answer: '[Drawing expected]',
-  imageFile: 'file-image-diagram-1',
   questionType: 'drawing',
   difficulty: 'hard',
   tags: ['biology', 'cell', 'plant', 'drawing'],
@@ -333,7 +313,6 @@ export const MOCK_QUESTION_DRAWING_WATER_CYCLE = createMockQuestion({
   id: 'question-draw-2',
   prompt: 'Draw a diagram of the water cycle, labeling all major processes.',
   answer: '[Drawing expected]',
-  imageFile: 'file-image-water-cycle-1',
   questionType: 'drawing',
   difficulty: 'hard',
   tags: ['science', 'water-cycle', 'drawing'],

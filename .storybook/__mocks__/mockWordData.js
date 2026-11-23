@@ -1,29 +1,19 @@
 /**
  * Mock Word Data for Storybook - Dictionary Editor & Semantic Search
  * 
- * Comprehensive mock Word (vocabulary) records with audio file references
- * and realistic embeddings for semantic search testing.
+ * Mock Word records with audio references and embedding metadata.
  */
 
-import { generateMockEmbedding } from './mockEmbeddingUtils';
-
 /**
- * Helper to create a mock Word record with automatic embedding generation
+ * Helper to create a mock Word record.
  */
 export const createMockWord = ({
   id,
-  word,
-  phonetic = '',
+  phrase,
+  pronunciation = '',
   definition,
-  audioFile = null,
-  imageFile = null,
-  example = '',
-  notes = '',
-  tags = [],
-  difficulty = 'medium',
-  partOfSpeech = '',
+  audio = [],
   owner = 'mock-user-sub',
-  embedding = null,
   embeddingModel = 'Xenova/all-MiniLM-L6-v2',
   embeddingDimensions = 384,
   createdAt = new Date().toISOString(),
@@ -32,27 +22,19 @@ export const createMockWord = ({
   _deleted = false,
   _lastChangedAt = Date.now(),
 }) => {
-  // Auto-generate embedding if not provided
-  // Combines word, phonetic, definition, and example for semantic richness
-  const embeddingText = `${word} ${phonetic} - ${definition}. ${example}`.trim();
-  const generatedEmbedding = embedding || generateMockEmbedding(embeddingText, embeddingDimensions);
-  
   return {
     id,
-    word,
-    phonetic,
+    phrase,
+    pronunciation,
     definition,
-    audioFile,
-    imageFile,
-    example,
-    notes,
-    tags: JSON.stringify(tags),
-    difficulty,
-    partOfSpeech,
+    audio,
     owner,
-    embedding: generatedEmbedding,
-    embeddingModel,
-    embeddingDimensions,
+    embedding: {
+      model: embeddingModel,
+      dimensions: embeddingDimensions,
+      version: Math.floor(Date.parse(updatedAt) / 1000),
+      wordCount: `${phrase} ${pronunciation} ${definition}`.trim().split(/\s+/).length,
+    },
     createdAt,
     updatedAt,
     _version,
@@ -65,307 +47,194 @@ export const createMockWord = ({
 
 export const MOCK_WORD_JAPANESE_KONNICHIWA = createMockWord({
   id: 'word-jp-1',
-  word: 'こんにちは',
-  phonetic: 'konnichiwa',
+  phrase: 'こんにちは',
+  pronunciation: 'konnichiwa',
   definition: 'Hello; Good afternoon (greeting)',
-  audioFile: 'file-audio-japanese-1', // References mock file
-  example: 'こんにちは、元気ですか？ (Hello, how are you?)',
-  tags: ['greeting', 'common', 'beginner'],
-  difficulty: 'easy',
-  partOfSpeech: 'interjection',
+  audio: ['file-audio-japanese-1'],
 });
 
 export const MOCK_WORD_JAPANESE_SENSEI = createMockWord({
   id: 'word-jp-2',
-  word: '先生',
-  phonetic: 'sensei',
+  phrase: '先生',
+  pronunciation: 'sensei',
   definition: 'Teacher; master; doctor',
-  example: '田中先生は英語の先生です。 (Tanaka-sensei is an English teacher.)',
-  tags: ['people', 'profession', 'common'],
-  difficulty: 'easy',
-  partOfSpeech: 'noun',
 });
 
 export const MOCK_WORD_JAPANESE_YOUKOSO = createMockWord({
   id: 'word-jp-3',
-  word: 'ようこそ',
-  phonetic: 'youkoso',
+  phrase: 'ようこそ',
+  pronunciation: 'youkoso',
   definition: 'Welcome',
-  audioFile: 'file-audio-japanese-1',
-  example: '日本へようこそ！ (Welcome to Japan!)',
-  tags: ['greeting', 'polite'],
-  difficulty: 'easy',
-  partOfSpeech: 'interjection',
+  audio: ['file-audio-japanese-1'],
 });
 
 export const MOCK_WORD_JAPANESE_KOURYOKU = createMockWord({
   id: 'word-jp-4',
-  word: '光合成',
-  phonetic: 'kōgōsei',
+  phrase: '光合成',
+  pronunciation: 'kōgōsei',
   definition: 'Photosynthesis',
-  imageFile: 'file-image-diagram-1',
-  example: '植物は光合成によってエネルギーを作ります。 (Plants create energy through photosynthesis.)',
-  tags: ['biology', 'science', 'technical'],
-  difficulty: 'hard',
-  partOfSpeech: 'noun',
-  notes: 'Scientific term used in biology',
 });
 
 export const MOCK_WORD_JAPANESE_YOROKOBIBU = createMockWord({
   id: 'word-jp-5',
-  word: '葉緑体',
-  phonetic: 'yōryokutai',
+  phrase: '葉緑体',
+  pronunciation: 'yōryokutai',
   definition: 'Chloroplast',
-  example: '葉緑体は光合成を行う。 (Chloroplasts perform photosynthesis.)',
-  tags: ['biology', 'science', 'cell'],
-  difficulty: 'hard',
-  partOfSpeech: 'noun',
 });
 
 // ==================== SPANISH VOCABULARY ====================
 
 export const MOCK_WORD_SPANISH_HABLAR = createMockWord({
   id: 'word-es-1',
-  word: 'hablar',
-  phonetic: 'a·ˈblar',
+  phrase: 'hablar',
+  pronunciation: 'a·ˈblar',
   definition: 'To speak; to talk',
-  audioFile: 'file-audio-spanish-1',
-  example: 'Yo hablo español. (I speak Spanish.)',
-  tags: ['verb', 'ar-verb', 'common', 'beginner'],
-  difficulty: 'easy',
-  partOfSpeech: 'verb',
-  notes: 'Regular -AR verb',
+  audio: ['file-audio-spanish-1'],
 });
 
 export const MOCK_WORD_SPANISH_CAMINAR = createMockWord({
   id: 'word-es-2',
-  word: 'caminar',
-  phonetic: 'ka·mi·ˈnar',
+  phrase: 'caminar',
+  pronunciation: 'ka·mi·ˈnar',
   definition: 'To walk',
-  example: 'Me gusta caminar en el parque. (I like to walk in the park.)',
-  tags: ['verb', 'ar-verb', 'movement'],
-  difficulty: 'easy',
-  partOfSpeech: 'verb',
-  notes: 'Regular -AR verb',
 });
 
 export const MOCK_WORD_SPANISH_ESTUDIAR = createMockWord({
   id: 'word-es-3',
-  word: 'estudiar',
-  phonetic: 'es·tu·ˈdjar',
+  phrase: 'estudiar',
+  pronunciation: 'es·tu·ˈdjar',
   definition: 'To study',
-  audioFile: 'file-audio-spanish-1',
-  example: 'Necesito estudiar para el examen. (I need to study for the exam.)',
-  tags: ['verb', 'ar-verb', 'education'],
-  difficulty: 'easy',
-  partOfSpeech: 'verb',
+  audio: ['file-audio-spanish-1'],
 });
 
 export const MOCK_WORD_SPANISH_PRIMAVERA = createMockWord({
   id: 'word-es-4',
-  word: 'primavera',
-  phonetic: 'pri·ma·ˈve·ra',
+  phrase: 'primavera',
+  pronunciation: 'pri·ma·ˈve·ra',
   definition: 'Spring (season)',
-  example: 'La primavera es mi estación favorita. (Spring is my favorite season.)',
-  tags: ['season', 'nature', 'noun'],
-  difficulty: 'medium',
-  partOfSpeech: 'noun',
 });
 
 export const MOCK_WORD_SPANISH_VERANO = createMockWord({
   id: 'word-es-5',
-  word: 'verano',
-  phonetic: 've·ˈra·no',
+  phrase: 'verano',
+  pronunciation: 've·ˈra·no',
   definition: 'Summer',
-  example: 'En verano hace mucho calor. (In summer it is very hot.)',
-  tags: ['season', 'nature', 'noun'],
-  difficulty: 'medium',
-  partOfSpeech: 'noun',
 });
 
 // ==================== FRENCH VOCABULARY ====================
 
 export const MOCK_WORD_FRENCH_PRINTEMPS = createMockWord({
   id: 'word-fr-1',
-  word: 'printemps',
-  phonetic: 'pʁɛ̃tɑ̃',
+  phrase: 'printemps',
+  pronunciation: 'pʁɛ̃tɑ̃',
   definition: 'Spring (season)',
-  audioFile: 'file-audio-french-1',
-  example: 'Le printemps arrive en mars. (Spring arrives in March.)',
-  tags: ['season', 'nature', 'beginner'],
-  difficulty: 'medium',
-  partOfSpeech: 'noun (masculine)',
+  audio: ['file-audio-french-1'],
 });
 
 export const MOCK_WORD_FRENCH_ETE = createMockWord({
   id: 'word-fr-2',
-  word: 'été',
-  phonetic: 'e.te',
+  phrase: 'été',
+  pronunciation: 'e.te',
   definition: 'Summer',
-  example: 'J\'aime l\'été. (I love summer.)',
-  tags: ['season', 'nature'],
-  difficulty: 'easy',
-  partOfSpeech: 'noun (masculine)',
 });
 
 export const MOCK_WORD_FRENCH_AUTOMNE = createMockWord({
   id: 'word-fr-3',
-  word: 'automne',
-  phonetic: 'o.tɔn',
+  phrase: 'automne',
+  pronunciation: 'o.tɔn',
   definition: 'Autumn; Fall',
-  audioFile: 'file-audio-french-1',
-  example: 'Les feuilles tombent en automne. (The leaves fall in autumn.)',
-  tags: ['season', 'nature'],
-  difficulty: 'medium',
-  partOfSpeech: 'noun (masculine)',
+  audio: ['file-audio-french-1'],
 });
 
 export const MOCK_WORD_FRENCH_HIVER = createMockWord({
   id: 'word-fr-4',
-  word: 'hiver',
-  phonetic: 'i.vɛʁ',
+  phrase: 'hiver',
+  pronunciation: 'i.vɛʁ',
   definition: 'Winter',
-  example: 'Il neige en hiver. (It snows in winter.)',
-  tags: ['season', 'nature'],
-  difficulty: 'easy',
-  partOfSpeech: 'noun (masculine)',
 });
 
 // ==================== BIOLOGY VOCABULARY ====================
 
 export const MOCK_WORD_BIOLOGY_CELL = createMockWord({
   id: 'word-bio-1',
-  word: 'cell',
-  phonetic: 'sel',
+  phrase: 'cell',
+  pronunciation: 'sel',
   definition: 'The basic structural and functional unit of all living organisms',
-  imageFile: 'file-image-diagram-1',
-  example: 'The human body contains trillions of cells.',
-  tags: ['biology', 'structure', 'fundamental'],
-  difficulty: 'easy',
-  partOfSpeech: 'noun',
 });
 
 export const MOCK_WORD_BIOLOGY_MITOCHONDRIA = createMockWord({
   id: 'word-bio-2',
-  word: 'mitochondria',
-  phonetic: 'ˌmaɪtəˈkɒndrɪə',
+  phrase: 'mitochondria',
+  pronunciation: 'ˌmaɪtəˈkɒndrɪə',
   definition: 'Organelles that generate most of the cell\'s energy (ATP)',
-  imageFile: 'file-image-diagram-1',
-  example: 'Mitochondria are known as the powerhouse of the cell.',
-  tags: ['biology', 'organelle', 'energy'],
-  difficulty: 'medium',
-  partOfSpeech: 'noun (plural)',
-  notes: 'Singular: mitochondrion',
 });
 
 export const MOCK_WORD_BIOLOGY_PHOTOSYNTHESIS = createMockWord({
   id: 'word-bio-3',
-  word: 'photosynthesis',
-  phonetic: 'ˌfoʊtoʊˈsɪnθəsɪs',
+  phrase: 'photosynthesis',
+  pronunciation: 'ˌfoʊtoʊˈsɪnθəsɪs',
   definition: 'Process by which plants convert light energy into chemical energy',
-  imageFile: 'file-image-diagram-1',
-  audioFile: 'file-audio-listening-1',
-  example: 'During photosynthesis, plants absorb carbon dioxide and release oxygen.',
-  tags: ['biology', 'plant', 'process'],
-  difficulty: 'hard',
-  partOfSpeech: 'noun',
+  audio: ['file-audio-listening-1'],
 });
 
 export const MOCK_WORD_BIOLOGY_CHLOROPLAST = createMockWord({
   id: 'word-bio-4',
-  word: 'chloroplast',
-  phonetic: 'ˈklɔːrəˌplæst',
+  phrase: 'chloroplast',
+  pronunciation: 'ˈklɔːrəˌplæst',
   definition: 'Organelle in plant cells where photosynthesis occurs',
-  imageFile: 'file-image-diagram-1',
-  example: 'Chloroplasts contain chlorophyll, which gives plants their green color.',
-  tags: ['biology', 'plant', 'organelle'],
-  difficulty: 'hard',
-  partOfSpeech: 'noun',
 });
 
 export const MOCK_WORD_BIOLOGY_OSMOSIS = createMockWord({
   id: 'word-bio-5',
-  word: 'osmosis',
-  phonetic: 'ɒzˈmoʊsɪs',
+  phrase: 'osmosis',
+  pronunciation: 'ɒzˈmoʊsɪs',
   definition: 'Movement of water molecules through a semipermeable membrane',
-  example: 'Osmosis is crucial for nutrient absorption in cells.',
-  tags: ['biology', 'process', 'cell'],
-  difficulty: 'hard',
-  partOfSpeech: 'noun',
 });
 
 // ==================== PHILOSOPHY VOCABULARY ====================
 
 export const MOCK_WORD_PHILOSOPHY_ARCHE = createMockWord({
   id: 'word-phil-1',
-  word: 'arche',
-  phonetic: 'ˈɑːrkeɪ',
+  phrase: 'arche',
+  pronunciation: 'ˈɑːrkeɪ',
   definition: 'The fundamental principle or source of all things (Greek philosophy)',
-  imageFile: 'file-image-philosophy-1',
-  example: 'Thales believed water was the arche of all things.',
-  tags: ['philosophy', 'greek', 'presocratic', 'concept'],
-  difficulty: 'hard',
-  partOfSpeech: 'noun',
-  notes: 'From Ancient Greek ἀρχή (arkhḗ)',
 });
 
 export const MOCK_WORD_PHILOSOPHY_LOGOS = createMockWord({
   id: 'word-phil-2',
-  word: 'logos',
-  phonetic: 'ˈloʊɡɒs',
+  phrase: 'logos',
+  pronunciation: 'ˈloʊɡɒs',
   definition: 'Reason, principle, or universal truth (Heraclitus)',
-  example: 'Heraclitus described the logos as the rational principle governing the cosmos.',
-  tags: ['philosophy', 'greek', 'reason'],
-  difficulty: 'hard',
-  partOfSpeech: 'noun',
 });
 
 export const MOCK_WORD_PHILOSOPHY_NOUS = createMockWord({
   id: 'word-phil-3',
-  word: 'nous',
-  phonetic: 'naʊs',
+  phrase: 'nous',
+  pronunciation: 'naʊs',
   definition: 'Mind or intellect; cosmic intelligence (Anaxagoras)',
-  example: 'According to Anaxagoras, nous is the force that organizes matter.',
-  tags: ['philosophy', 'greek', 'mind'],
-  difficulty: 'hard',
-  partOfSpeech: 'noun',
 });
 
 // ==================== EARTH SCIENCE VOCABULARY ====================
 
 export const MOCK_WORD_SCIENCE_EVAPORATION = createMockWord({
   id: 'word-sci-1',
-  word: 'evaporation',
-  phonetic: 'ɪˌvæpəˈreɪʃən',
+  phrase: 'evaporation',
+  pronunciation: 'ɪˌvæpəˈreɪʃən',
   definition: 'Process of liquid water changing into water vapor',
-  imageFile: 'file-image-water-cycle-1',
-  example: 'Evaporation is the first stage of the water cycle.',
-  tags: ['science', 'water-cycle', 'process'],
-  difficulty: 'medium',
-  partOfSpeech: 'noun',
 });
 
 export const MOCK_WORD_SCIENCE_CONDENSATION = createMockWord({
   id: 'word-sci-2',
-  word: 'condensation',
-  phonetic: 'ˌkɒndɛnˈseɪʃən',
+  phrase: 'condensation',
+  pronunciation: 'ˌkɒndɛnˈseɪʃən',
   definition: 'Process of water vapor changing into liquid water',
-  imageFile: 'file-image-water-cycle-1',
-  example: 'Condensation forms clouds in the atmosphere.',
-  tags: ['science', 'water-cycle', 'process'],
-  difficulty: 'medium',
-  partOfSpeech: 'noun',
 });
 
 export const MOCK_WORD_SCIENCE_PRECIPITATION = createMockWord({
   id: 'word-sci-3',
-  word: 'precipitation',
-  phonetic: 'prɪˌsɪpɪˈteɪʃən',
+  phrase: 'precipitation',
+  pronunciation: 'prɪˌsɪpɪˈteɪʃən',
   definition: 'Water falling from clouds as rain, snow, sleet, or hail',
-  example: 'Precipitation returns water from the atmosphere to the Earth\'s surface.',
-  tags: ['science', 'water-cycle', 'weather'],
-  difficulty: 'hard',
-  partOfSpeech: 'noun',
 });
 
 // ==================== COLLECTIONS ====================
