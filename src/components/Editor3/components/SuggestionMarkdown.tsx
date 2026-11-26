@@ -92,10 +92,13 @@ export default function SuggestionMarkdown({
   referenceContext,
 }: SuggestionMarkdownProps) {
   const segments = React.useMemo(() => splitSuggestionMarkdown(markdown), [markdown]);
+  // Markdown parsing drops leading whitespace, but the inline separator must stay visible.
+  const separator = segments[0]?.kind === "markdown" && /^[ \t]/.test(markdown) ? " " : null;
 
   // The first paragraph continues the line the suggestion is typed on, as it will on accept.
   return (
     <span className="ai-suggestion-markdown">
+      {separator}
       {segments.map((segment, index) =>
         segment.kind === "markdown" ? (
           <span key={index} className="ai-suggestion-markdown__text">

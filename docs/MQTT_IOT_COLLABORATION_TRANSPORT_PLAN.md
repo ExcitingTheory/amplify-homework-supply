@@ -263,7 +263,7 @@ collab/{env}/{docType}/{docId}/quarantine/…                         invalid lo
   - presigns S3 GET URLs that expire in **15 s**; the client fetches each page's URLs before requesting the next page, then applies the binary updates
 - The cursor and server state vector are committed with a compact Yjs snapshot in the same IndexedDB transaction. If a browser closes before that transaction commits, the old cursor remains and replay is idempotent.
 - The GraphQL response contains URLs, booleans, strings, and integer state-vector bytes only; collaboration payload bytes remain in S3.
-- The bucket has a GET-only CORS rule. Wildcard origin is intentional: the short-lived presigned URL is the authorization boundary, not the browser origin.
+- The bucket uses Amplify Storage's CORS defaults, including GET for collaboration history and write methods used by browser uploads. The short-lived presigned URL is the authorization boundary for history, not the browser origin.
 - No signed cookies, no CloudFront, and no Amplify Storage path rule.
 
 ### 5.5 Seeding and removing base64 fields (legacy-data tooling)

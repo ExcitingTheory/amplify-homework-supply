@@ -242,9 +242,15 @@ export default function BlockCommentGutterPlugin({
   const handlePromptCompletion = () => {
     const prompt = promptText.trim();
     if (!prompt || !promptTarget) return;
+    const target = promptTarget;
     const handled = editor.dispatchCommand(PROMPT_AI_COMPLETION_COMMAND, {
       prompt,
-      nodeKey: promptTarget.key,
+      nodeKey: target.key,
+      onError: () => {
+        setPromptTarget(target);
+        setPromptText(prompt);
+        setPromptError(true);
+      },
     });
     if (!handled) {
       setPromptError(true);
@@ -320,33 +326,35 @@ export default function BlockCommentGutterPlugin({
           </div>
         );
       })}
-      <Menu
-        anchorEl={actionMenu?.button}
-        open={showAIActions && menuOpen}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-        transformOrigin={{ vertical: "top", horizontal: "right" }}
-        disablePortal={false}
-        disableRestoreFocus
-        onClose={() => {
-          actionMenu?.button.focus();
-          setActionMenu(null);
-        }}
-        slotProps={{ list: { id: actionMenuId } }}
-      >
-        <MenuItem
-          onClick={() => {
-            setPromptTarget(actionMenu);
+      {actionMenu && (
+        <Menu
+          anchorEl={actionMenu.button}
+          open={showAIActions && menuOpen}
+          anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+          transformOrigin={{ vertical: "top", horizontal: "right" }}
+          disablePortal={false}
+          disableRestoreFocus
+          onClose={() => {
+            actionMenu.button.focus();
             setActionMenu(null);
-            setPromptText("");
-            setPromptError(false);
           }}
+          slotProps={{ list: { id: actionMenuId } }}
         >
-          {t("autocompletePreference.heading")}
-        </MenuItem>
-        <MenuItem onClick={handleOpenBlockSuggestions}>
-          {t("blockSuggestionMenu.aiTitle")}
-        </MenuItem>
-      </Menu>
+          <MenuItem
+            onClick={() => {
+              setPromptTarget(actionMenu);
+              setActionMenu(null);
+              setPromptText("");
+              setPromptError(false);
+            }}
+          >
+            {t("autocompletePreference.heading")}
+          </MenuItem>
+          <MenuItem onClick={handleOpenBlockSuggestions}>
+            {t("blockSuggestionMenu.aiTitle")}
+          </MenuItem>
+        </Menu>
+      )}
       {promptRow && (
         <Box
           key={promptRow.key}

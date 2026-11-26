@@ -73,7 +73,10 @@
       "questions": "Questions",
       "recycleBin": "Corbeille",
       "showNavigation": "Afficher la navigation",
-      "words": "Mots"
+      "words": "Mots",
+      "adminAssignments": "Devoirs",
+      "adminDrills": "Exercices d'entraînement",
+      "adminReviewRooms": "Salles de relecture"
     }
   },
   "navigation": {
@@ -178,12 +181,12 @@
     "contactPlaceholder": "Afin que nous puissions vous recontacter",
     "describeIssueLabel": "Décrivez le problème (facultatif)",
     "describeIssuePlaceholder": "Que faisiez-vous lorsque le problème est survenu ?",
-    "diagnosticSent": "✅ Diagnostic envoyé à l'équipe d'assistance ! (Le lien S3 expirera dans 30 jours)",
+    "diagnosticSent": "✅ Diagnostic envoyé à l'équipe d'assistance !",
     "performanceComingSoon": "Les indicateurs de performance seront bientôt disponibles...",
-    "sendDialogDescription": "Cette action enverra votre instantané de diagnostic à notre équipe d'assistance via Discord. Vos données seront nettoyées afin de supprimer toute information sensible.",
+    "sendDialogDescription": "Cette action enverra votre instantané de diagnostic à notre équipe d'assistance via Slack. Vos données seront nettoyées afin de supprimer toute information sensible.",
     "sendDialogTitle": "Envoyer les informations de diagnostic au support",
     "sendFailed": "Échec de l'envoi : {error}",
-    "sendingToDiscord": "Envoi vers Discord en cours...",
+    "sendingToSlack": "Envoi vers Slack en cours...",
     "sendToSupport": "Envoyer au support",
     "snapshotDownloaded": "Instantané de diagnostic téléchargé",
     "tabs": {
@@ -196,7 +199,7 @@
     "unknownError": "Erreur inconnue",
     "uploadFailed": "Échec du téléversement : {error}",
     "uploadingArtifact": "Téléversement de l'artefact de diagnostic vers S3 en cours...",
-    "webhookNotConfigured": "Webhook Discord non configuré"
+    "webhookNotConfigured": "Webhook Slack non configuré"
   },
   "meaningAssociationExercise": {
     "accuracyDescription": "Taux de réussite sur l'ensemble des tentatives dans les modes d'entraînement activés.",

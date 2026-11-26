@@ -35,6 +35,32 @@ import { synthesizeHandwriting, type GlyphPaths } from "./handwriting";
 export const VOCAB_BLOCK_KEY = "vocab-recall-1";
 export const AI_BLOCK_KEY = "custom-ai-1";
 
+export function japaneseVocabBlock(wordIDs: string[]) {
+  return {
+    type: "answer",
+    version: 1,
+    wordIDs,
+    requestDefinition: false,
+    allowedInput: ["text", "audio", "writing"],
+    promptMethod: ["text"],
+    responseBlockId: VOCAB_BLOCK_KEY,
+  };
+}
+
+export function biologyAIBlock(ids: string[]) {
+  return {
+    type: "custom-ai",
+    version: 1,
+    ids,
+    inputMode: "text",
+    criteria:
+      "Grade based on scientific accuracy and completeness. Award full marks for correctly identifying the reactants, products, and location of photosynthesis. Partial credit for incomplete but correct answers.",
+    allowedInput: ["text", "audio"],
+    format: "",
+    responseBlockId: AI_BLOCK_KEY,
+  };
+}
+
 /**
  * What test/mocks/student-responses/biology-chloroplast-answer.webm says.
  * It is a re-encode of test/mocks/biology-spoken-answer.wav; keep in sync

@@ -5,6 +5,7 @@
 
 import React from "react";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
@@ -13,9 +14,12 @@ import { HeadingNode, QuoteNode } from "@lexical/rich-text";
 import { ListNode, ListItemNode } from "@lexical/list";
 import { CodeNode, CodeHighlightNode } from "@lexical/code";
 import { AutoLinkNode, LinkNode } from "@lexical/link";
-import { Box, Paper, Typography, Alert } from "@mui/material";
+import { $getRoot } from "lexical";
+import { Box, Paper, Typography, Alert, Button } from "@mui/material";
 
 import AIContentCompletionPlugin from "./AIContentCompletionPlugin";
+import { WordBlockNode } from "./WordBlockPlugin";
+import { PROMPT_AI_COMPLETION_COMMAND } from "../constants/aiCompletion";
 import "../components/SuggestionBlockPreview";
 import UnitContext from "../../../context/unitContext";
 import DictionaryContext from "../../../context/dictionaryContext";
@@ -65,7 +69,24 @@ const onError = (error) => {
   console.error(error);
 };
 
-const Template = ({ editorState, instructions, title }) => {
+function PromptEmptyBlock() {
+  const [editor] = useLexicalComposerContext();
+  return (
+    <Button onClick={() => {
+      const nodeKey = editor.getEditorState().read(() =>
+        $getRoot().getLastChildOrThrow().getKey(),
+      );
+      editor.dispatchCommand(PROMPT_AI_COMPLETION_COMMAND, {
+        nodeKey,
+        prompt: "Explain the nucleus",
+      });
+    }}>
+      Generate from empty block
+    </Button>
+  );
+}
+
+const Template = ({ editorState, instructions, title, promptEmptyBlock = false }) => {
   const initialConfig = {
     namespace: "AIContentCompletionDemo",
     theme: LanguageEditorTheme,
@@ -83,6 +104,7 @@ const Template = ({ editorState, instructions, title }) => {
       LinkNode,
       AIContentSuggestionNode,
       AILoadingNode,
+      WordBlockNode,
     ],
   };
 
@@ -116,6 +138,7 @@ const Template = ({ editorState, instructions, title }) => {
             position: "relative",
           }}
         >
+          {promptEmptyBlock && <PromptEmptyBlock />}
           <RichTextPlugin
             contentEditable={
               <ContentEditable
@@ -221,6 +244,43 @@ export const AcceptWithTab = {
   },
 };
 
+export const PromptFromEmptyBlock = {
+  render: () => (
+    <Template
+      title="Prompt from an empty block"
+      instructions="Generate a suggestion for an empty lesson block and accept it with Tab."
+      promptEmptyBlock
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const originalFetch = window.fetch;
+    const suggestion = "The nucleus contains the cell's DNA.";
+    window.fetch = (input, init) => {
+      if (String(input).endsWith("/api/content-completion")) {
+        return Promise.resolve(new Response(suggestion));
+      }
+      return originalFetch.call(window, input, init);
+    };
+    try {
+      await userEvent.click(canvas.getByRole("button", { name: "Generate from empty block" }));
+      const editor = canvas.getByRole("textbox");
+      await waitFor(() => {
+        expect(editor.querySelector('[contenteditable="false"]')?.textContent)
+          .toContain(suggestion);
+      });
+      await userEvent.click(editor);
+      await userEvent.keyboard("{Tab}");
+      await waitFor(() => {
+        expect(editor.querySelector('[contenteditable="false"]')).toBeNull();
+        expect(editor.textContent).toContain(suggestion);
+      });
+    } finally {
+      window.fetch = originalFetch;
+    }
+  },
+};
+
 export const CustomBlockGhostPreview = {
   render: () => {
     const word = {
@@ -263,6 +323,70 @@ export const CustomBlockGhostPreview = {
         expect(preview?.textContent).toContain("Chloroplast");
         expect(preview?.textContent).not.toContain(":::word");
       }, { timeout: 20000 });
+    } finally {
+      window.fetch = originalFetch;
+    }
+  },
+};
+
+export const YamlBlockGhostPreview = {
+  ...CustomBlockGhostPreview,
+  play: async ({ canvasElement }) => {
+    const originalFetch = window.fetch;
+    window.fetch = (input, init) => {
+      if (String(input).endsWith("/api/content-completion")) {
+        return Promise.resolve(new Response("```yaml\ntype: word\nrefs: [w1]\n```\n\n:::meaning[w1]"));
+      }
+      return originalFetch.call(window, input, init);
+    };
+    try {
+      const editor = within(canvasElement).getByRole("textbox");
+      await userEvent.click(editor);
+      await userEvent.type(editor, "Plants use sunlight", { delay: 20 });
+      await waitFor(() => {
+        const preview = editor.querySelector('[data-block-type="word"]');
+        expect(preview?.querySelector("[inert] .MuiCard-root")).not.toBeNull();
+        expect(preview?.textContent).toContain("Chloroplast");
+        expect(editor.querySelector('[data-block-type="meaning"]')).toBeNull();
+        expect(editor.textContent).not.toContain("type: word");
+      }, { timeout: 20000 });
+      await userEvent.keyboard("{Tab}");
+      await waitFor(() => {
+        expect(editor.querySelector(".ai-suggestion-markdown")).toBeNull();
+        expect(editor.querySelector("[inert]")).toBeNull();
+        expect(editor.querySelector(".MuiCard-root")).not.toBeNull();
+      });
+      expect(editor.textContent).toContain("Chloroplast");
+    } finally {
+      window.fetch = originalFetch;
+    }
+  },
+};
+
+export const ShortAutomaticCompletion = {
+  render: () => <Template title="Short Automatic Completion" />,
+  play: async ({ canvasElement }) => {
+    const originalFetch = window.fetch;
+    window.fetch = (input, init) => {
+      if (String(input).endsWith("/api/content-completion")) {
+        return Promise.resolve(new Response("to produce glucose. Oxygen is released. This extra sentence should not appear.\n\nNeither should another paragraph."));
+      }
+      return originalFetch.call(window, input, init);
+    };
+    try {
+      const editor = within(canvasElement).getByRole("textbox");
+      await userEvent.click(editor);
+      await userEvent.type(editor, "Plants use sunlight", { delay: 20 });
+      await waitFor(() => {
+        expect(editor.querySelector('[contenteditable="false"]')?.textContent)
+          .toContain("to produce glucose. Oxygen is released.");
+      });
+      expect(editor.textContent).not.toContain("extra sentence");
+      expect(editor.textContent).not.toContain("another paragraph");
+      await userEvent.keyboard("{Tab}");
+      await waitFor(() => expect(editor.querySelector('[contenteditable="false"]')).toBeNull());
+      expect(editor.textContent).toContain("Plants use sunlight to produce glucose. Oxygen is released.");
+      expect(editor.textContent).not.toContain("extra sentence");
     } finally {
       window.fetch = originalFetch;
     }

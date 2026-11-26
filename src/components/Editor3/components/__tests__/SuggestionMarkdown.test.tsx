@@ -28,12 +28,15 @@ describe("SuggestionMarkdown", () => {
     expect(container.textContent).not.toContain("##");
   });
 
-  it("renders actual word and meaning blocks in an inert preview", async () => {
+  it.each([
+    "Read this.\n\n- :::word{w1}\n\n:::meaning[w1]",
+    "Read this.\n\n```yaml\n- type: word\n  refs: [w1]\n- type: meaning\n  refs: [w1]\n```",
+  ])("renders actual word and meaning blocks in an inert preview: %s", async (markdown) => {
     const word = { id: "word-1", phrase: "Chloroplast", definition: "A cell organelle" };
     const { container } = render(
       <DictionaryContext.Provider value={{ wordMapId: { [word.id]: word } }}>
         <SuggestionMarkdown
-          markdown={"Read this.\n\n- :::word{w1}\n\n:::meaning[w1]"}
+          markdown={markdown}
           referenceContext={{
             idByReference: { w1: word.id },
             fileById: {},
@@ -50,6 +53,7 @@ describe("SuggestionMarkdown", () => {
     expect(wordBlock?.querySelector(".MuiCard-root")).toBeInTheDocument();
     expect(await screen.findByRole("grid", { hidden: true }, { timeout: 20000 })).toBeInTheDocument();
     expect(container.textContent).not.toContain(":::");
+    expect(container.querySelector("pre")).toBeNull();
   });
 
 });

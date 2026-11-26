@@ -39,6 +39,10 @@ import {
   type ResolvedAgentConfig,
 } from "../_shared/botPersonas";
 import { buildAgentTools, type AgentContext } from "../_shared/agentTools";
+import {
+  sanitizeInput,
+  sanitizePromptData,
+} from "@/utils/promptSecurity";
 
 export const maxDuration = 30; // seconds (matches Lambda timeout of 29s)
 
@@ -173,13 +177,14 @@ async function summarizeAndUpdateMemory(
         return `${role}: ${text.substring(0, 500)}`;
       })
       .join("\n");
+    const safeConversationText = sanitizeInput(conversationText);
 
     // Generate summary via lightweight model
     const { text: newSummary } = await generateText({
       model: openai("gpt-4o-mini"),
       system:
         "You are a conversation summarizer for an educational platform. Produce a 2-3 sentence summary of what was discussed, what the student learned or struggled with, and any key takeaways. Be concise and factual.",
-      prompt: conversationText,
+      prompt: safeConversationText,
       maxOutputTokens: 200,
     });
 
@@ -602,6 +607,15 @@ export async function POST(req: Request) {
       );
     }
 
+    const safeMessages = sanitizePromptData(
+      messages.filter(
+        (message: any) =>
+          message &&
+          (message.role === "user" || message.role === "assistant"),
+      ),
+    );
+    const safeContext = sanitizePromptData(context);
+
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) {
       console.error("[Chat Route] OPENAI_API_KEY not set");
@@ -630,27 +644,27 @@ export async function POST(req: Request) {
     const agentCtx: AgentContext = {
       userId: auth.userId!,
       groups: auth.groups || [],
-      identityId: context?.identityId,
+      identityId: safeContext?.identityId,
       sessionIdentityId: auth.identityId,
       ownerIds: auth.ownerIds,
-      unitId: context?.unit?.id,
-      sectionId: context?.sectionId,
+      unitId: safeContext?.unit?.id,
+      sectionId: safeContext?.sectionId,
       locale:
-        context?.locale ||
+        safeContext?.locale ||
         req.headers.get("accept-language")?.split(",")[0]?.split("-")[0] ||
         "en",
-      courseOutline: context?.courseOutline,
+      courseOutline: safeContext?.courseOutline,
     };
 
     // Build system message with persona-specific prompt + context
-    let systemMessage = buildPersonaSystemMessage(persona, context);
+    let systemMessage = buildPersonaSystemMessage(persona, safeContext);
 
     // Resolve model config: Section.aiConfig → PlatformSettings → persona defaults
-    const agentConfig = await resolveAgentConfig(persona, context?.sectionId);
+    const agentConfig = await resolveAgentConfig(persona, safeContext?.sectionId);
 
     // Append section/platform prompt overrides if present
     if (agentConfig.systemPromptAppend) {
-      systemMessage += `\n\n${agentConfig.systemPromptAppend}`;
+      systemMessage += `\n\n${sanitizeInput(agentConfig.systemPromptAppend)}`;
     }
 
     // Enforce system prompt token budget (only when enforcement is enabled)
@@ -679,7 +693,7 @@ export async function POST(req: Request) {
     const result = streamText({
       model: openai(agentConfig.model),
       system: systemMessage,
-      messages: await convertToModelMessages(messages as UIMessage[]),
+      messages: await convertToModelMessages(safeMessages as UIMessage[]),
       tools,
       stopWhen: stepCountIs(agentConfig.maxSteps),
       temperature: agentConfig.temperature,

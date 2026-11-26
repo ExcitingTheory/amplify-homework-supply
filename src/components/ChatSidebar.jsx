@@ -105,6 +105,7 @@ import {
   trackDocumentAnalyzed,
 } from "../utils/analytics";
 import ComponentErrorBoundary from "./ComponentErrorBoundary";
+import { pickGlobalMemory } from "../utils/studentMemory";
 
 function getChatErrorMessage(error, t) {
   const status = error?.status;
@@ -362,9 +363,9 @@ const ChatSidebarContent = ({ onClose }) => {
       filter: { studentId: { eq: user.username } },
     }).subscribe({
       next: ({ items }) => {
-        const valid = (items || []).filter((i) => i != null && i.id != null);
-        if (valid.length > 0) {
-          const memory = valid[0];
+        // The global memory record (unit and section records are separate).
+        const memory = pickGlobalMemory(items);
+        if (memory?.id) {
           // Version guard: only rerender if incoming version is greater than expected
           if (
             memory._version != null &&
@@ -3657,6 +3658,7 @@ const ChatSidebarContent = ({ onClose }) => {
           unitId={unit?.id || ""}
           unitName={unit?.name || ""}
           config={practiceDrillConfig}
+          sectionId={sectionId || undefined}
         />
       )}
     </>

@@ -37,8 +37,8 @@ export interface JobRecord {
 async function getAuthenticatedClient() {
   const client = getServerClient();
   // Auth enforced by Amplify authorization directives on each model
-  // AgentJob: allow.authenticated() — Admins + Instructors + Learners can read
-  // Retry/cancel actions require write, allowed by allow.authenticated()
+  // AgentJob: owner + Admins only. Users see, retry and cancel their own jobs
+  // (the analysis Lambda sets owner from the document); Admins see all.
   return client;
 }
 

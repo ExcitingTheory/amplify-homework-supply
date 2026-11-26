@@ -77,6 +77,7 @@ async function getCachedBundle(unitId: string): Promise<SearchBundle | null> {
       request.onerror = () => resolve(null);
       request.onsuccess = () => {
         const db = request.result;
+        db.onversionchange = () => db.close();
         if (!db.objectStoreNames.contains(BUNDLE_STORE)) {
           resolve(null);
           return;
@@ -109,6 +110,7 @@ async function getLocalBundle(unitId: string): Promise<LocalBundle | null> {
       request.onerror = () => resolve(null);
       request.onsuccess = () => {
         const db = request.result;
+        db.onversionchange = () => db.close();
         if (!db.objectStoreNames.contains(LOCAL_BUNDLE_STORE)) {
           resolve(null);
           return;
@@ -144,6 +146,7 @@ async function saveLocalBundle(
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         const db = request.result;
+        db.onversionchange = () => db.close();
         const tx = db.transaction(LOCAL_BUNDLE_STORE, "readwrite");
         const store = tx.objectStore(LOCAL_BUNDLE_STORE);
         store.put(bundle, `local:${unitId}`);

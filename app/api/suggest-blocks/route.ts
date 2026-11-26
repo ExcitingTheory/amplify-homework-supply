@@ -17,6 +17,7 @@ import {
   getClientKey,
   rateLimitResponse,
 } from "../_shared/rateLimit";
+import { sanitizePromptData } from "@/utils/promptSecurity";
 
 export const maxDuration = 30;
 
@@ -218,7 +219,7 @@ export async function POST(req: Request) {
     const rateLimit = checkAiRateLimit(getClientKey(req));
     if (!rateLimit.allowed) return rateLimitResponse(rateLimit.retryAfterSeconds);
 
-    const body = await req.json();
+    const body = sanitizePromptData(await req.json());
     const {
       unitStructure,
       currentContext,

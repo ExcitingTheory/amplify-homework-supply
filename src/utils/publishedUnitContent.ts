@@ -1,9 +1,9 @@
 /**
  * Server-side loader for published unit content stored in S3.
  *
- * Plain util (NOT a `"use server"` Server Action) so it can be safely called
- * from within a `"use cache"` render path (the workbook SSR HTML cache).
- * Uses IAM role credentials — no request/cookie access — so it is cacheable.
+ * Plain util (NOT a `"use server"` Server Action). Unit metadata is authorized
+ * with the request's Cognito cookies; S3 reads use the server's IAM credentials.
+ * This loader requires request context and must not run inside a shared cache.
  */
 
 import { getServerClient } from "@/utils/amplifyServerClient";
@@ -42,18 +42,17 @@ export async function loadPublishedUnitContent(
       {
         selectionSet: [
           "id",
-          "identityId",
           "contentVersion",
           "publishedContentVersion",
         ],
       },
     );
 
-    if (!unit?.identityId || !unit.publishedContentVersion) {
+    if (!unit?.publishedContentVersion) {
       return null;
     }
 
-    const key = `protected/${unit.identityId}/units/${unitId}/published.json`;
+    const key = `protected/units/${unitId}/published.json`;
 
     const resolvedBucket = getBucketName();
     if (!resolvedBucket) {

@@ -67,7 +67,11 @@ export function SecretLinkIcon({ unitId }: SecretLinkIconProps) {
       setEggs((prev) => prev.filter((e) => e.id !== egg.id));
 
       try {
-        await (client as any).mutations?.discoverEasterEgg?.({ studentId, eggId: egg.id });
+        // The backend awards the egg's XP (students can't write XP logs).
+        await (client as any).mutations?.gamificationAction?.({
+          action: 'discoverEasterEgg',
+          args: JSON.stringify({ studentId, eggId: egg.id }),
+        });
       } catch (err) {
         console.error('[SecretLinkIcon] discoverEasterEgg error:', err);
       }

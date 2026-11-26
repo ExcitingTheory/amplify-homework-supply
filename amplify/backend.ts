@@ -57,6 +57,7 @@ import {
 } from "./custom/dataStackWaveOrder/resource";
 import { CfKeyRotationConstruct } from "./custom/cfKeyRotation/resource";
 import { CollabTicketPublicKey } from "./custom/collabIot/publicKey";
+import { applyConnectionIndexMigration } from "./custom/collabIot/connectionIndexMigration";
 import { ApplySyncConfigConstruct } from "./custom/applySyncConfig/resource";
 import { gamificationHandler } from "./functions/gamification/resource";
 import { peerReviewAIHandler } from "./functions/peerReviewAI/resource";
@@ -134,6 +135,53 @@ export const backend = defineBackend({
   collabGroupReconcileHandler,
   collabMigrateHandler,
 });
+
+/**
+ * Owner-only storage access for Cognito group roles.
+ *
+ * Signed-in users who belong to a group get that group's IAM role (identity
+ * pool "Token" role mapping), not the authenticated role. Amplify attaches
+ * allow.entity("identity") rules to the authenticated role only, and
+ * allow.groups() rules cannot use the {entity_id} token. So group members need
+ * this policy to read and write their own protected/ and private/ folders.
+ * See amplify/storage/resource.ts.
+ *
+ * The policy lives in the storage stack (like Amplify's own storage policies)
+ * so the auth stack does not take a dependency on the bucket.
+ */
+function grantGroupRolesOwnerStorageAccess() {
+  const bucket = backend.storage.resources.bucket;
+  // IAM policy variable, resolved per request to the caller's identity ID.
+  const owner = "${cognito-identity.amazonaws.com:sub}";
+  const ownerPrefixes = [`protected/${owner}`, `private/${owner}`];
+  const groupRoles = Object.values(backend.auth.resources.groups).map(
+    (group) => group.role,
+  );
+  new Policy(Stack.of(bucket), "GroupRolesOwnerStorageAccess", {
+    roles: groupRoles,
+    statements: [
+      new PolicyStatement({
+        actions: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+        resources: ownerPrefixes.map((prefix) =>
+          bucket.arnForObjects(`${prefix}/*`),
+        ),
+      }),
+      new PolicyStatement({
+        actions: ["s3:ListBucket"],
+        resources: [bucket.bucketArn],
+        conditions: {
+          StringLike: {
+            "s3:prefix": ownerPrefixes.flatMap((prefix) => [
+              `${prefix}/`,
+              `${prefix}/*`,
+            ]),
+          },
+        },
+      }),
+    ],
+  });
+}
+grantGroupRolesOwnerStorageAccess();
 
 const dataStack = backend.data.resources.cfnResources.cfnGraphqlApi.stack;
 const apiId = backend.data.resources.cfnResources.cfnGraphqlApi.attrApiId;
@@ -327,6 +375,10 @@ const collabConnectionsTable = new dynamodb.Table(
     timeToLiveAttribute: "ttl",
     removalPolicy: cdk.RemovalPolicy.RETAIN,
   },
+);
+applyConnectionIndexMigration(
+  collabConnectionsTable,
+  process.env.COLLAB_CONNECTIONS_INDEX_MIGRATION_STAGE,
 );
 const collabConnectionLookupTable = new dynamodb.Table(
   dataStack,
@@ -2492,13 +2544,6 @@ cfnBucket.addPropertyOverride(
     EventBridgeEnabled: true,
   },
 );
-cfnBucket.addPropertyOverride("CorsConfiguration.CorsRules", [
-  {
-    AllowedHeaders: ["*"],
-    AllowedMethods: ["GET"],
-    AllowedOrigins: ["*"],
-  },
-]);
 cfnBucket.addPropertyOverride("LifecycleConfiguration.Rules", [
   {
     // Collaboration history is never deleted; it only moves to cheaper storage.

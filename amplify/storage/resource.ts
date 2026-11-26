@@ -5,14 +5,15 @@ import { defineStorage, defineFunction } from "@aws-amplify/backend";
  *
  * Implements the Gen 1 public/protected/private pattern adapted for Gen 2:
  * - public/*: Guest (unauthenticated) read + authenticated RWD (published content)
- * - protected/{entity_id}/*: Owner (entity_id) RWD + authenticated read (submissions/drafts)
- * - private/{entity_id}/*: Owner (entity_id) RWD only (personal materials)
+ * - protected/{entity_id}/*: Owner (entity_id) RWD + signed-in read (instructor media/drafts)
+ * - private/{entity_id}/*: Owner (entity_id) RWD only (student work, personal materials)
  *
  * Key Patterns:
  * - use allow.guest for unauthenticated (public) access
  * - use allow.entity('identity') for owner-based access in paths
  * - use allow.authenticated for all signed-in users
- * - use allow.groups() for role-based access (for data model, not storage paths)
+ * - use allow.groups() for role-based access. It ignores {entity_id}, so a
+ *   group rule on an owner path applies to every user's folder.
  * - Path permissions override parent path permissions (no inheritance)
  *
  * Integration with Data Models:
@@ -40,33 +41,40 @@ export const storage = defineStorage({
       allow.authenticated.to(["read", "write", "delete"]),
     ],
 
-    // Protected files - owner (entity_id) full control + all authenticated read
+    // Protected files - owner (entity_id) full control + all signed-in read
     // Pattern: protected/{entity_id}/*
-    // Use for: student submissions, recordings, draft work
-    // Note: groups added because Cognito group roles override the authenticated
-    // role, so allow.entity('identity') alone is insufficient for group members.
+    // Use for: instructor media that students play (unit audio, dictionary
+    // audio, images, thumbnails, takes) and instructor unit drafts.
+    // Never put student work here: every signed-in user can read and list it.
+    // Student work goes in private/{entity_id}/*.
+    //
+    // Cognito group members get their group's IAM role instead of the
+    // authenticated role, and Amplify attaches allow.entity rules to the
+    // authenticated role only. Group rules cannot use the {entity_id} token, so
+    // they are read-only here; owner write/delete for group roles is added in
+    // amplify/backend.ts (grantGroupRolesOwnerStorageAccess). Do NOT add
+    // write or delete to a group rule on this path: it would let any member of
+    // that group overwrite or delete every user's files.
     "protected/{entity_id}/*": [
       allow.authenticated.to(["read"]),
       allow.entity("identity").to(["read", "write", "delete"]),
       allow
         .groups(["Admins", "Instructors", "Moderators", "Learners"])
-        .to(["read", "write", "delete"]),
+        .to(["read"]),
     ],
 
     // Private files - owner (entity_id) only
     // Pattern: private/{entity_id}/*
-    // Use for: personal/instructor materials, answer keys
+    // Use for: student submissions and recordings, personal/instructor
+    // materials, answer keys, documents, embeddings.
     // Cross-user access (instructor reviewing student submissions) is mediated
-    // by the getStudentSubmissionUrl Lambda, which validates section membership
-    // before generating a short-lived presigned/signed URL.
-    // Note: groups added because Cognito group roles override the authenticated
-    // role, so allow.entity('identity') alone is insufficient for group members.
-    // The {entity_id} substitution still ensures per-user isolation.
+    // by the getStudentSubmissionUrls Lambda, which validates section
+    // membership before generating a short-lived signed URL.
+    // Group roles get owner-only access in amplify/backend.ts
+    // (grantGroupRolesOwnerStorageAccess). Do NOT add a group rule here: group
+    // rules match every user's folder, not just the member's own.
     "private/{entity_id}/*": [
       allow.entity("identity").to(["read", "write", "delete"]),
-      allow
-        .groups(["Admins", "Instructors", "Moderators", "Learners"])
-        .to(["read", "write", "delete"]),
     ],
 
     // Platform-wide search bundle (all instructors' content): Admins only.

@@ -22,9 +22,9 @@ frontend:
       commands:
         # Amplify exposes console variables to the build only; write the server-side
         # secrets into .env.production so the SSR runtime can read them (quick-login
-        # route, OpenAI-backed API routes/actions). No-op on branches that do not
-        # define them.
-        - env | grep -E '^(TEST_USER_PASSWORD_SEED|OPENAI_API_KEY)=' >> .env.production || true
+        # route, OpenAI-backed API routes/actions, Debug Panel reports to Slack).
+        # No-op on branches that do not define them.
+        - env | grep -E '^(TEST_USER_PASSWORD_SEED|OPENAI_API_KEY|SLACK_DEBUG_WEBHOOK_URL)=' >> .env.production || true
         - env NODE_ENV=production npm run build
   artifacts:
     baseDirectory: .next

@@ -1075,12 +1075,14 @@ export const PromptAndCommentGutters = {
     const appBar = canvasElement.ownerDocument.querySelector(".MuiAppBar-root");
     const paragraphs = [...content.querySelectorAll(":scope > p")];
 
-    for (const paragraph of paragraphs.slice(0, 2)) {
+    for (const [index, paragraph] of paragraphs.slice(0, 2).entries()) {
       paragraph.scrollIntoView({ block: "center" });
       await userEvent.click(paragraph);
       let actions;
       await waitFor(() => {
-        actions = canvasElement.querySelector(".editor-comment-gutter-actions");
+        actions = [...canvasElement.querySelectorAll(".editor-comment-gutter-actions")].find(
+          (element) => Math.abs(element.getBoundingClientRect().top - paragraph.getBoundingClientRect().top) < 20,
+        );
         expect(actions?.querySelectorAll("button")).toHaveLength(2);
       });
       const aiButton = actions.querySelectorAll("button")[1];
@@ -1100,8 +1102,15 @@ export const PromptAndCommentGutters = {
       expect(Math.abs(inputBounds.width - paragraphBounds.width)).toBeLessThanOrEqual(1);
       await userEvent.type(input, "Explain this block");
       expect(input).toHaveValue("Explain this block");
+      if (index === 1) {
+        await userEvent.click(within(input.closest("form")).getAllByRole("button")[1]);
+        await waitFor(() => {
+          expect(paragraph).toHaveTextContent("This is a sample paragraph about Japanese language.");
+        }, { timeout: 5000 });
+        await userEvent.click(paragraph);
+      }
       await userEvent.keyboard("{Escape}");
-      expect(aiButton).toHaveFocus();
+      if (index === 0) expect(aiButton).toHaveFocus();
     }
 
     const checkDrawer = async () => {

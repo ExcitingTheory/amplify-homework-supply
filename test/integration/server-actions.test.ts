@@ -13,7 +13,8 @@
  * - SA5. Feedback (feedback.ts) — summarizeFeedback
  * - SA6. Practice Drill (drill.ts) — generatePracticeDrill
  * - SA7. Section (section.ts) — joinSection, createSection
- * - SA8. Gamification (gamification.ts) — recordGradeCompletion, generateSkillTreeFromUnit
+ * - SA8. Gamification (gamification.ts forwards to the Lambda; gamification-flows.ts
+ *   runs the engine) — recordGradeCompletion, generateSkillTreeFromUnit
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -62,7 +63,8 @@ const mockModels: Record<string, any> = {
   File: { create: mockCreate },
   Unit: { get: mockGet, list: mockList },
   Section: { get: mockGet, list: mockList, create: mockCreate },
-  Grade: { list: mockList },
+  Grade: { list: mockList, get: mockGet },
+  Assignment: { list: mockList },
   Word: { get: mockGet, list: mockList },
   Question: { get: mockGet, list: mockList },
   UnitWord: { list: mockList },
@@ -83,6 +85,7 @@ const mockModels: Record<string, any> = {
   StudentProfile: {
     create: mockCreate,
     list: mockList,
+    listStudentProfileByStudentId: mockList,
     update: mockUpdate,
     get: mockGet,
   },
@@ -102,6 +105,7 @@ const mockMutations: Record<string, any> = {
   checkEasterEggs: vi.fn(),
   generateSkillTree: vi.fn(),
   discoverEasterEgg: vi.fn(),
+  gamificationAction: vi.fn(),
 };
 
 vi.mock("@/utils/amplifyServerClient", () => ({
@@ -190,6 +194,10 @@ import {
   recordGradeCompletion,
   generateSkillTreeFromUnit,
 } from "../../app/actions/gamification";
+import {
+  flowRecordGradeCompletion,
+  flowGenerateSkillTree,
+} from "../../app/actions/gamification-flows";
 
 // ============================================================================
 // Tests
@@ -903,9 +911,20 @@ describe("Server Actions Integration Tests", () => {
   });
 
   // ==========================================================================
-  // SA8. Gamification (gamification.ts) — engine calls via client.models.*
+  // SA8. Gamification — the server actions forward to the gamificationAction
+  // mutation; the flows run the engine against client.models.* (in the Lambda,
+  // with backend credentials).
   // ==========================================================================
   describe("SA8. Gamification", () => {
+    const client = { models: mockModels, mutations: mockMutations };
+    const student = { privileged: false };
+    const ownGrade = {
+      id: "grade-ref-1",
+      owner: "student-1::student-1",
+      unitID: "unit-1",
+      accuracy: 85,
+    };
+
     beforeEach(() => {
       // Default: all model operations succeed with sensible empty/stub values.
       // Individual tests override with mockResolvedValueOnce as needed.
@@ -929,27 +948,47 @@ describe("Server Actions Integration Tests", () => {
       mockDelete.mockResolvedValue({ data: {} });
     });
 
-    describe("recordGradeCompletion", () => {
-      it("creates an XP log and returns xp + personalBest result", async () => {
-        const result = await recordGradeCompletion(
-          "student-1",
-          "unit-1",
-          85,
-          "grade-ref-1",
-        );
+    describe("recordGradeCompletion (server action)", () => {
+      it("forwards to gamificationAction and returns the Lambda's result", async () => {
+        mockMutations.gamificationAction.mockResolvedValueOnce({
+          data: JSON.stringify({
+            xp: { alreadyAwarded: false, xpAmount: 50, totalXP: 50 },
+            personalBest: null,
+            easterEggs: null,
+          }),
+        });
+        const result = await recordGradeCompletion("student-1", "unit-1", 85, "grade-ref-1");
+        expect(result.xp?.xpAmount).toBe(50);
+        const [{ action, args }] = mockMutations.gamificationAction.mock.calls[0];
+        expect(action).toBe("recordGradeCompletion");
+        expect(JSON.parse(args)).toMatchObject({ studentId: "student-1", referenceId: "grade-ref-1" });
+        // The action writes nothing itself.
+        expect(mockCreate).not.toHaveBeenCalled();
+      });
+    });
 
-        expect(result).toBeDefined();
+    describe("flowRecordGradeCompletion", () => {
+      it("creates an XP log owned by the student and returns xp + personalBest", async () => {
+        mockGet.mockResolvedValueOnce({ data: ownGrade }); // Grade.get
 
-        // engineAwardXP must have created a StudentXPLog with the right fields
+        const result = await flowRecordGradeCompletion(client, student, {
+          studentId: "student-1",
+          unitID: "unit-1",
+          accuracy: 99,
+          referenceId: "grade-ref-1",
+        });
+
+        // engineAwardXP created a StudentXPLog for the student, with the
+        // saved grade's accuracy rather than the number sent with the call.
         expect(mockCreate).toHaveBeenCalledWith(
           expect.objectContaining({
+            owner: "student-1::student-1",
             studentId: "student-1",
             reason: "HOMEWORK_SUBMITTED",
             accuracy: 85,
           }),
         );
 
-        // XP was awarded (no existing logs → not a duplicate)
         expect(result.xp).not.toBeNull();
         expect(result.xp?.alreadyAwarded).toBe(false);
         expect(result.xp?.xpAmount).toBeGreaterThan(0);
@@ -963,7 +1002,8 @@ describe("Server Actions Integration Tests", () => {
         expect(result.easterEggs).toBeNull();
       });
 
-      it("returns alreadyAwarded:true when referenceId was previously logged", async () => {
+      it("returns alreadyAwarded:true when the grade was previously logged", async () => {
+        mockGet.mockResolvedValueOnce({ data: ownGrade }); // Grade.get
         const existingLog = {
           id: "log-1",
           studentId: "student-1",
@@ -975,19 +1015,30 @@ describe("Server Actions Integration Tests", () => {
         // All list calls return the existing log (duplicate detected in engineAwardXP)
         mockList.mockResolvedValue({ data: [existingLog] });
 
-        const result = await recordGradeCompletion(
-          "student-1",
-          "unit-1",
-          85,
-          "grade-ref-1",
-        );
+        const result = await flowRecordGradeCompletion(client, student, {
+          studentId: "student-1",
+          unitID: "unit-1",
+          referenceId: "grade-ref-1",
+        });
 
         expect(result.xp?.alreadyAwarded).toBe(true);
         expect(result.xp?.xpAmount).toBe(0);
       });
+
+      it("refuses a grade the student doesn't own", async () => {
+        mockGet.mockResolvedValueOnce({ data: { ...ownGrade, owner: "student-2::student-2" } });
+        await expect(
+          flowRecordGradeCompletion(client, student, {
+            studentId: "student-1",
+            unitID: "unit-1",
+            referenceId: "grade-ref-1",
+          }),
+        ).rejects.toThrow(/Grade not found/);
+        expect(mockCreate).not.toHaveBeenCalled();
+      });
     });
 
-    describe("generateSkillTreeFromUnit", () => {
+    describe("generateSkillTree", () => {
       it("generates skills from unit content via AI", async () => {
         // Unit.get returns a unit
         mockGet.mockResolvedValueOnce({
@@ -1022,7 +1073,7 @@ describe("Server Actions Integration Tests", () => {
           data: { id: "skill-db-1", title: "Basic Verbs", _version: 1 },
         });
 
-        const result = await generateSkillTreeFromUnit("unit-1");
+        const result: any = await flowGenerateSkillTree(client, student, { unitID: "unit-1" });
 
         expect(result).toBeDefined();
         expect(result?.generated).toBe(true);
@@ -1035,8 +1086,11 @@ describe("Server Actions Integration Tests", () => {
         );
       });
 
-      it("returns null when unit does not exist", async () => {
-        mockGet.mockResolvedValueOnce({ data: null });
+      it("server action returns null when the Lambda reports an error", async () => {
+        mockMutations.gamificationAction.mockResolvedValueOnce({
+          data: null,
+          errors: [{ message: "Unit not found: nonexistent" }],
+        });
         const result = await generateSkillTreeFromUnit("nonexistent");
         expect(result).toBeNull();
       });

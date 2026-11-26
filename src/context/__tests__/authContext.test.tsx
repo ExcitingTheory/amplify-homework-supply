@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { fetchAuthSession, fetchUserAttributes } from "aws-amplify/auth";
 import AuthContext, { AuthProvider } from "../authContext";
+import { reconcileLocalDataOwner } from "../../utils/localUserData";
 
 const hub = vi.hoisted(() => ({
   listener: undefined as undefined | ((data: { payload: Record<string, unknown> }) => void),
@@ -23,6 +24,9 @@ vi.mock("aws-amplify/utils", () => ({
 vi.mock("../../utils/authSessionRecovery", () => ({
   clearLocalAuthData: vi.fn(),
   signOutAndClearLocalAuthData: vi.fn(),
+}));
+vi.mock("../../utils/localUserData", () => ({
+  reconcileLocalDataOwner: vi.fn(async () => {}),
 }));
 
 const token = (value: string) => ({ payload: { "cognito:groups": ["Instructors"] }, toString: () => value });
@@ -54,6 +58,21 @@ afterEach(() => {
 });
 
 describe("AuthProvider", () => {
+  it("clears an earlier user's browser data before signing the user in", async () => {
+    vi.mocked(fetchAuthSession).mockResolvedValue(session("id-1") as never);
+    vi.mocked(fetchUserAttributes).mockResolvedValue({ sub: "user" });
+    let finishWipe = () => {};
+    vi.mocked(reconcileLocalDataOwner).mockImplementationOnce(
+      () => new Promise<void>((resolve) => { finishWipe = resolve; }),
+    );
+    render(<AuthProvider><Probe onRender={() => {}} /></AuthProvider>);
+
+    await waitFor(() => expect(reconcileLocalDataOwner).toHaveBeenCalledWith("user"));
+    expect(screen.getByTestId("state")).toHaveTextContent("loading");
+    await act(async () => finishWipe());
+    await waitFor(() => expect(screen.getByTestId("state")).toHaveTextContent("signed-in"));
+  });
+
   it("updates the session for a burst of token refreshes without GetUser or a loading state", async () => {
     const states = await renderSignedIn();
     vi.mocked(fetchAuthSession).mockResolvedValue(session("id-2") as never);

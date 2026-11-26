@@ -62,8 +62,10 @@ export interface StateInspectorProps {
   /** Callback to refresh snapshot */
   onRefresh?: () => void;
   /** Callback to export snapshot */
-  onExport?: (snapshot: StateSnapshot) => void;  /** Callback to send snapshot to Discord */
-  onSendToDiscord?: (snapshot: StateSnapshot) => void;}
+  onExport?: (snapshot: StateSnapshot) => void;
+  /** Callback to send snapshot to the support Slack channel */
+  onSendToSupport?: (snapshot: StateSnapshot) => void;
+}
 
 /**
  * Filter options for logs

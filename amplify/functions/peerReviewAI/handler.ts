@@ -42,7 +42,7 @@ const GET_UNIT = `query GetUnit($id: ID!) {
 
 const GET_STUDENT_MEMORY = `query GetStudentMemory($studentId: String!) {
   listStudentMemoryByStudentId(studentId: $studentId) {
-    items { id studentId memoryMarkdown _version _lastChangedAt _deleted }
+    items { id studentId unitID sectionID memoryMarkdown _version _lastChangedAt _deleted }
   }
 }`
 
@@ -181,7 +181,10 @@ async function handleAIMention(
     variables: { studentId: grade.owner },
   })
   const memory =
-    memoryData?.listStudentMemoryByStudentId?.items?.[0]?.memoryMarkdown || ''
+    // Global memory only; unit and section records are separate.
+    (memoryData?.listStudentMemoryByStudentId?.items || []).find(
+      (m: any) => m != null && !m.unitID && !m.sectionID,
+    )?.memoryMarkdown || ''
 
   // Build system prompt
   const systemPrompt = buildAIMentionPrompt(unit, grade, memory, unitText)

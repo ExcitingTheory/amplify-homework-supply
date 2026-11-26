@@ -15,6 +15,7 @@
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { createOpenAI } from "@ai-sdk/openai";
 import { streamText } from "ai";
+import { sanitizePromptData } from "../../../src/utils/promptSecurity.js";
 
 let openaiInstance: any = null;
 
@@ -54,7 +55,9 @@ export const handler = awslambda.streamifyResponse(
         userId: requestContext?.authorizer?.claims?.sub,
       });
 
-      const body = event.body ? JSON.parse(event.body) : {};
+      const body = sanitizePromptData(
+        event.body ? JSON.parse(event.body) : {},
+      );
       const { prompt, context } = body;
 
       if (!prompt) {

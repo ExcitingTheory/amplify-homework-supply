@@ -184,9 +184,38 @@ async function getDB(): Promise<IDBPDatabase> {
           assignments.createIndex("unitID", "unitID", { unique: false });
         }
       },
+      // Another tab, or clearLocalUserData at sign-out, wants to delete or
+      // upgrade the database: let go so it isn't blocked.
+      blocking() {
+        closeOfflineDataStore();
+      },
+      terminated() {
+        _dbPromise = null;
+      },
     });
   }
   return _dbPromise;
+}
+
+/** Closes this tab's connection; the next read or write reopens it. */
+export function closeOfflineDataStore(): void {
+  const pending = _dbPromise;
+  _dbPromise = null;
+  pending?.then((db) => db.close()).catch(() => {});
+}
+
+/**
+ * Empties every store except the queue of answers waiting to upload, so a
+ * student who signs out before syncing still gets their work saved next time.
+ */
+export async function clearOfflineDataExceptSyncQueue(): Promise<void> {
+  const db = await getDB();
+  const stores = Array.from(db.objectStoreNames).filter(
+    (name) => name !== "syncQueue",
+  );
+  if (stores.length === 0) return;
+  const tx = db.transaction(stores, "readwrite");
+  await Promise.all([...stores.map((name) => tx.objectStore(name).clear()), tx.done]);
 }
 
 // ── Generic helpers ───────────────────────────────────────────────────────────

@@ -785,7 +785,7 @@ const RecordingStudio3Content = forwardRef(function RecordingStudio3(
       setIsGenerating(true);
       try {
         const systemParts = [
-          "You are a screenplay writer. Output ONLY valid Fountain format text, no explanation.",
+          "Write Fountain screenplays in the following style. Output ONLY valid Fountain format text, no explanation.",
           "Fountain format rules:",
           '- Title page: "Title: ..." and "Date: ..." at the top, followed by a blank line',
           "- Scene headings: lines starting with INT. or EXT.",
@@ -796,7 +796,6 @@ const RecordingStudio3Content = forwardRef(function RecordingStudio3(
           "- Blank line between each dialogue block",
         ];
 
-        // Add course context for progression-aware dialogue
         if (currentUnit) {
           systemParts.push(
             `\nCurrent Unit: ${currentUnit.name}${currentUnit.description ? ` — ${currentUnit.description}` : ""}`,
@@ -813,10 +812,11 @@ const RecordingStudio3Content = forwardRef(function RecordingStudio3(
         }
         if (dictionary && Object.keys(dictionary).length > 0) {
           const vocabList = Object.values(dictionary)
-            .filter((w) => w?.phrase)
+            .filter((word) => word?.phrase)
             .slice(0, 15)
             .map(
-              (w) => `${w.phrase}${w.definition ? ` (${w.definition})` : ""}`,
+              (word) =>
+                `${word.phrase}${word.definition ? ` (${word.definition})` : ""}`,
             )
             .join(", ");
           if (vocabList) {
@@ -825,13 +825,10 @@ const RecordingStudio3Content = forwardRef(function RecordingStudio3(
         }
 
         const systemMessage = systemParts.join("\n");
-
-        // Include current script as context if it exists
         const currentContext =
           scriptData.dialogue.length > 0
             ? `\n\nCurrent screenplay:\n${fountainText}\n\nModify or extend the above based on the user request.`
             : "";
-
         const data = await chatCompletion({
           messages: [
             { role: "system", content: systemMessage + currentContext },

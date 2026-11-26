@@ -73,7 +73,10 @@
       "questions": "问题",
       "recycleBin": "回收站",
       "showNavigation": "显示导航",
-      "words": "词汇"
+      "words": "词汇",
+      "adminAssignments": "作业",
+      "adminDrills": "练习训练",
+      "adminReviewRooms": "互评房间"
     }
   },
   "navigation": {
@@ -178,12 +181,12 @@
     "contactPlaceholder": "以便我们与您联系并跟进处理",
     "describeIssueLabel": "描述问题(选填)",
     "describeIssuePlaceholder": "出现问题时，您正在进行什么操作？",
-    "diagnosticSent": "✅ 诊断信息已发送至支持团队!(S3 链接将于 30 天后失效)",
+    "diagnosticSent": "✅ 诊断信息已发送至支持团队!",
     "performanceComingSoon": "性能指标即将推出……",
-    "sendDialogDescription": "此操作将通过 Discord 把您的诊断快照发送给我们的支持团队。您的数据在发送前会经过脱敏处理，以移除敏感信息。",
+    "sendDialogDescription": "此操作将通过 Slack 把您的诊断快照发送给我们的支持团队。您的数据在发送前会经过脱敏处理，以移除敏感信息。",
     "sendDialogTitle": "向支持团队发送诊断信息",
     "sendFailed": "发送失败：{error}",
-    "sendingToDiscord": "正在发送至 Discord...",
+    "sendingToSlack": "正在发送至 Slack...",
     "sendToSupport": "发送给技术支持",
     "snapshotDownloaded": "诊断快照已下载",
     "tabs": {
@@ -196,7 +199,7 @@
     "unknownError": "未知错误",
     "uploadFailed": "上传失败:{error}",
     "uploadingArtifact": "正在将诊断文件上传至 S3...",
-    "webhookNotConfigured": "未配置 Discord Webhook"
+    "webhookNotConfigured": "未配置 Slack Webhook"
   },
   "meaningAssociationExercise": {
     "accuracyDescription": "在已启用的练习模式中,各次尝试的正确率。",

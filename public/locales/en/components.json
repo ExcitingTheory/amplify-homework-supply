@@ -3140,7 +3140,7 @@
     "performanceMetrics": "Performance Metrics",
     "platformLabel": "Platform:",
     "refreshSnapshot": "Refresh snapshot",
-    "sendToDiscord": "Send to Discord support channel",
+    "sendToSlack": "Send to Slack support channel",
     "sessionStorage": "Session Storage ({count})",
     "urlLabel": "URL:",
     "userAgentLabel": "User Agent:",

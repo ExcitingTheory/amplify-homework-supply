@@ -9,6 +9,7 @@
  */
 
 import { getServerClient } from "@/utils/amplifyServerClient";
+import { isGrantFromUnitOwner } from "@/utils/collaboratorGrants";
 
 // Must match unitBundleKey / sectionBundleKey in
 // amplify/functions/rebuildSearchBundle/handler.ts (which writes them).
@@ -37,7 +38,12 @@ export interface BundleAccessData {
     unitId: string,
   ): Promise<{ identityId?: string | null; owner?: string | null } | null>;
   getSection(sectionId: string): Promise<{ instructor?: string | null } | null>;
-  isCollaborator(unitId: string, userId: string): Promise<boolean>;
+  /** A grant counts only when the unit's owner made it (see collaboratorGrants). */
+  isCollaborator(
+    unitId: string,
+    userId: string,
+    unitOwner: string | null | undefined,
+  ): Promise<boolean>;
   sectionAssignsUnit(sectionId: string, unitId: string): Promise<boolean>;
 }
 
@@ -98,7 +104,7 @@ export async function canReadUnitBundle(
   if (viaSection) return true;
 
   // The collaborator lookup scans a table, so only reach for it when needed.
-  return data.isCollaborator(unitId, user.userId);
+  return data.isCollaborator(unitId, user.userId, unit.owner);
 }
 
 /**
@@ -148,7 +154,7 @@ export function createBundleAccessData(
       return data ?? null;
     },
 
-    async isCollaborator(unitId, userId) {
+    async isCollaborator(unitId, userId, unitOwner) {
       let nextToken: string | null | undefined;
       do {
         const page: any = await client.models.CollaboratorAccess.list({
@@ -156,10 +162,16 @@ export function createBundleAccessData(
             unitID: { eq: unitId },
             collaboratorId: { eq: userId },
           },
-          selectionSet: ["id"],
+          selectionSet: ["id", "owner"],
           nextToken,
         });
-        if ((page.data ?? []).some(Boolean)) return true;
+        if (
+          (page.data ?? []).some(
+            (grant: any) => grant && isGrantFromUnitOwner(grant.owner, unitOwner),
+          )
+        ) {
+          return true;
+        }
         nextToken = page.nextToken;
       } while (nextToken);
       return false;

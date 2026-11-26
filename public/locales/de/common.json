@@ -73,7 +73,10 @@
       "questions": "Fragen",
       "recycleBin": "Papierkorb",
       "showNavigation": "Navigation anzeigen",
-      "words": "Wörter"
+      "words": "Wörter",
+      "adminAssignments": "Aufgaben",
+      "adminDrills": "Übungsdrills",
+      "adminReviewRooms": "Review-Räume"
     }
   },
   "navigation": {
@@ -178,12 +181,12 @@
     "contactPlaceholder": "Damit wir uns bei Ihnen melden können",
     "describeIssueLabel": "Beschreiben Sie das Problem (optional)",
     "describeIssuePlaceholder": "Was haben Sie getan, als das Problem aufgetreten ist?",
-    "diagnosticSent": "✅ Diagnose an das Support-Team gesendet! (S3-Link läuft in 30 Tagen ab)",
+    "diagnosticSent": "✅ Diagnose an das Support-Team gesendet!",
     "performanceComingSoon": "Leistungskennzahlen folgen in Kürze...",
-    "sendDialogDescription": "Dadurch wird Ihr Diagnose-Snapshot über Discord an unser Support-Team gesendet. Ihre Daten werden bereinigt, um sensible Informationen zu entfernen.",
+    "sendDialogDescription": "Dadurch wird Ihr Diagnose-Snapshot über Slack an unser Support-Team gesendet. Ihre Daten werden bereinigt, um sensible Informationen zu entfernen.",
     "sendDialogTitle": "Diagnose an den Support senden",
     "sendFailed": "Senden fehlgeschlagen: {error}",
-    "sendingToDiscord": "Wird an Discord gesendet...",
+    "sendingToSlack": "Wird an Slack gesendet...",
     "sendToSupport": "An den Support senden",
     "snapshotDownloaded": "Diagnose-Snapshot heruntergeladen",
     "tabs": {
@@ -196,7 +199,7 @@
     "unknownError": "Unbekannter Fehler",
     "uploadFailed": "Upload fehlgeschlagen: {error}",
     "uploadingArtifact": "Diagnoseartefakt wird zu S3 hochgeladen...",
-    "webhookNotConfigured": "Discord-Webhook nicht konfiguriert"
+    "webhookNotConfigured": "Slack-Webhook nicht konfiguriert"
   },
   "meaningAssociationExercise": {
     "accuracyDescription": "Genauigkeit über alle Versuche in den aktivierten Übungsmodi.",

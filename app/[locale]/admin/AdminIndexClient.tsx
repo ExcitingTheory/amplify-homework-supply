@@ -16,6 +16,9 @@ import QuizIcon from "@mui/icons-material/Quiz";
 import Inventory2Icon from "@mui/icons-material/Inventory2";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import TuneIcon from "@mui/icons-material/Tune";
+import AssignmentIcon from "@mui/icons-material/Assignment";
+import FitnessCenterIcon from "@mui/icons-material/FitnessCenter";
+import RateReviewIcon from "@mui/icons-material/RateReview";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import AdminRouteGuard from "./_components/AdminRouteGuard";
 import { alpha } from "@mui/material/styles";
@@ -82,6 +85,27 @@ export default function AdminIndexClient({
       icon: <QuizIcon />,
       title: "Questions",
       description: "Question bank health: missing audio, answers, embeddings.",
+    },
+    {
+      key: "assignments",
+      href: "/admin/assignments",
+      icon: <AssignmentIcon />,
+      title: "Assignments",
+      description: "Every assigned unit: availability windows, due dates, past due.",
+    },
+    {
+      key: "drills",
+      href: "/admin/drills",
+      icon: <FitnessCenterIcon />,
+      title: "Practice Drills",
+      description: "Every practice drill by section, unit and student, with accuracy.",
+    },
+    {
+      key: "review-rooms",
+      href: "/admin/review-rooms",
+      icon: <RateReviewIcon />,
+      title: "Review Rooms",
+      description: "Every peer review room: reviewers, status and activity.",
     },
     {
       key: "archives",

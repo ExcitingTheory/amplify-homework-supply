@@ -114,18 +114,43 @@ describe("scoped authentication cleanup", () => {
     expect(clearLocalAuthData).toThrow("could not be cleared");
   });
 
-  it.each([false, true])("cleans auth state on logout even when SDK signOut fails: %s", async (fails) => {
+  it.each([false, true])("cleans auth state and user data on logout even when SDK signOut fails: %s", async (fails) => {
     const failure = new Error("SDK sign-out failed");
     localStorage.setItem(`${prefix}user.deviceKey`, "stale-device");
     sessionStorage.setItem("CognitoSignInState.challengeName", "PASSWORD_VERIFIER");
     localStorage.setItem("application.draft", "saved");
+    localStorage.setItem("mui-mode", "dark");
     if (fails) signOut.mockRejectedValueOnce(failure);
     const result = signOutAndClearLocalAuthData();
     if (fails) await expect(result).rejects.toBe(failure);
     else await expect(result).resolves.toBeUndefined();
     expect(localStorage.getItem(`${prefix}user.deviceKey`)).toBeNull();
     expect(sessionStorage.getItem("CognitoSignInState.challengeName")).toBeNull();
-    expect(localStorage.getItem("application.draft")).toBe("saved");
+    // The next person on this browser must not find the student's drafts.
+    expect(localStorage.getItem("application.draft")).toBeNull();
+    expect(localStorage.getItem("mui-mode")).toBe("dark");
+  });
+
+  it("keeps unsynced answers unless the user chose to discard them", async () => {
+    const deleteDatabase = vi.fn((name: string) => {
+      const request: { onsuccess?: () => void } = {};
+      queueMicrotask(() => request.onsuccess?.());
+      return request;
+    });
+    vi.stubGlobal("indexedDB", {
+      databases: vi.fn(async () => [{ name: "HomeworkSupplyTemporaryAudio" }]),
+      deleteDatabase,
+    });
+    vi.stubGlobal("caches", { keys: vi.fn(async () => []), delete: vi.fn() });
+    localStorage.setItem("hs.localDataOwner", "student-a");
+
+    // Used directly as a click handler: the event must not discard anything.
+    await signOutAndClearLocalAuthData({ type: "click" } as never);
+    expect(localStorage.getItem("hs.localDataOwner")).toBe("student-a");
+
+    await signOutAndClearLocalAuthData({ discardUnsyncedWork: true });
+    expect(localStorage.getItem("hs.localDataOwner")).toBeNull();
+    expect(deleteDatabase).toHaveBeenCalledWith("HomeworkSupplyTemporaryAudio");
   });
 });
 

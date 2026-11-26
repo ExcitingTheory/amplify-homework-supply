@@ -78,7 +78,7 @@ describe('GamificationToastLayer', () => {
     expect(container).toBeDefined()
   })
 
-  it('renders RankChangeToast, BadgeCoinFlip, EasterEggToast, ContentUnlockAnimation children', () => {
+  it('renders BadgeCoinFlip, EasterEggToast, ContentUnlockAnimation children', () => {
     render(<GamificationToastLayer />)
     // All toast sub-components are rendered but closed (open=false)
     // They shouldn't show visible text when closed
@@ -127,7 +127,7 @@ describe('GamificationToastLayer', () => {
     expect(screen.getByText('First Steps')).toBeDefined()
   })
 
-  it('detects rank change and shows rank toast', () => {
+  it("doesn't tell students their rank (leaderboards are instructor-only)", () => {
     const { rerender } = render(<GamificationToastLayer />)
 
     act(() => {
@@ -139,7 +139,7 @@ describe('GamificationToastLayer', () => {
     })
 
     rerender(<GamificationToastLayer />)
-    expect(screen.getByText(/\+3 positions on leaderboard/)).toBeDefined()
+    expect(screen.queryByText(/positions on leaderboard/)).toBeNull()
   })
 
   it('handles unknown badge type gracefully', () => {

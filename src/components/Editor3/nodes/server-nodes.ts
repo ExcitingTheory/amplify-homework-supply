@@ -9,6 +9,7 @@ export { QuizNode } from "./QuizNode.js";
 export { PlaylistNode } from "./PlaylistNode.js";
 export { AnswerNode } from "./AnswerNode.js";
 export { CustomAnswerNode } from "./CustomAnswerNode.js";
+export { CustomAINodeServer as CustomAINode } from "./CustomAINode.server";
 export { PdfViewerNode } from "./PdfViewerNode.js";
 export { ImageNode } from "./ImageNode.js";
 export { AutocompleteNode } from "./AutocompleteNode.js";

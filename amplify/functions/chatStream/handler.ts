@@ -8,7 +8,7 @@
  * Features:
  * - Server-side SSE streaming
  * - Tool execution (search_content, create_section, insert_quiz, insert_answer_block, insert_meaning_association, insert_custom_answer)
- * - Prompt injection detection
+ * - Shared prompt-input sanitization
  * - Context-aware system prompts (unit, files, dictionary, sections)
  *
  * Reference: amplify/backend/function/chatStream/src/index.js
@@ -19,6 +19,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { streamText, tool, convertToModelMessages } from "ai";
 import { z } from "zod";
 import { blockTools } from "../shared/blockTools";
+import { sanitizePromptData } from "../../../src/utils/promptSecurity.js";
 
 // OpenAI initialization
 let openaiInstance: any = null;
@@ -528,35 +529,6 @@ If the student has NOT demonstrated mastery, do NOT include any nailed-it block.
   };
 }
 
-// Prompt injection detection
-function detectPromptInjection(message: string): boolean {
-  if (!message || typeof message !== "string") return false;
-
-  // Check for injection patterns
-  const hasInjection =
-    /ignore (all |previous |above |prior )?instructions|disregard (all |previous |above |prior )?instructions|forget (all |previous |everything |your )?instructions|you are (now |a |an )|new instructions:|system:? (prompt|message|role)|\[system\]|pretend (you are|to be)|your (new )?role is|from now on/i.test(
-      message,
-    );
-
-  // If injection pattern detected, check if it's an allowed exception
-  if (hasInjection) {
-    // Allow legitimate role requests for teaching assistance
-    if (/act as (a |an )?(teaching assistant|tutor|kai)/i.test(message)) {
-      return false; // Not an injection - it's a legitimate request
-    }
-    return true; // Is an injection
-  }
-
-  // Check for "act as X" patterns (but allow teaching assistant, tutor, kai)
-  if (/act as (a |an )?/i.test(message)) {
-    if (!/act as (a |an )?(teaching assistant|tutor|kai)/i.test(message)) {
-      return true; // Injection detected
-    }
-  }
-
-  return false;
-}
-
 export const handler = awslambda.streamifyResponse(
   async (
     event: any,
@@ -575,7 +547,9 @@ export const handler = awslambda.streamifyResponse(
         userId: requestContext?.authorizer?.claims?.sub,
       });
 
-      const { messages, context: chatContext } = JSON.parse(event.body || "{}");
+      const requestBody = JSON.parse(event.body || "{}");
+      const messages = requestBody.messages;
+      const chatContext = sanitizePromptData(requestBody.context);
 
       console.log(
         "[Chat] Received request with",
@@ -615,53 +589,28 @@ export const handler = awslambda.streamifyResponse(
 
       // Normalize messages to ensure UIMessage format with parts array
       // AI SDK v6 convertToModelMessages requires parts array on each message
-      const normalizedMessages = messages.map((msg: any) => {
-        if (msg.parts && Array.isArray(msg.parts)) {
-          return msg; // Already has parts array
-        }
-        // Convert content string to parts format
-        if (typeof msg.content === "string") {
-          return {
-            ...msg,
-            parts: [{ type: "text", text: msg.content }],
-          };
-        }
-        // Fallback: ensure parts exists as empty array
-        return {
-          ...msg,
-          parts: msg.parts || [{ type: "text", text: "" }],
-        };
-      });
-
-      // Check last user message for prompt injection attempts
-      const lastUserMessage = normalizedMessages
-        ?.filter((m: any) => m.role === "user")
-        .pop();
-      if (lastUserMessage) {
-        // Extract content from either content string or parts array
-        let messageContent = "";
-        if (typeof lastUserMessage.content === "string") {
-          messageContent = lastUserMessage.content;
-        } else if (
-          lastUserMessage.parts &&
-          Array.isArray(lastUserMessage.parts)
-        ) {
-          const textParts = lastUserMessage.parts.filter(
-            (part: any) => part.type === "text",
-          );
-          if (textParts && Array.isArray(textParts)) {
-            messageContent = textParts.map((part: any) => part.text).join("");
-          }
-        }
-
-        if (messageContent && detectPromptInjection(messageContent)) {
-          console.warn(
-            "[Chat] Potential prompt injection detected:",
-            messageContent.substring(0, 100),
-          );
-          // Don't reject - let the system prompt handle it, but log for monitoring
-        }
-      }
+      const normalizedMessages = sanitizePromptData(
+        messages
+          .filter(
+            (msg: any) =>
+              msg && (msg.role === "user" || msg.role === "assistant"),
+          )
+          .map((msg: any) => {
+            if (msg.parts && Array.isArray(msg.parts)) {
+              return msg;
+            }
+            if (typeof msg.content === "string") {
+              return {
+                ...msg,
+                parts: [{ type: "text", text: msg.content }],
+              };
+            }
+            return {
+              ...msg,
+              parts: msg.parts || [{ type: "text", text: "" }],
+            };
+          }),
+      );
 
       const openai = await getOpenAI();
       const systemMessage = buildSystemMessage(chatContext);

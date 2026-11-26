@@ -461,7 +461,7 @@ globalThis.fetch = async (url, options) => {
         "Children learn hiragana first before moving to katakana and kanji.";
     }
 
-    // Stream text chunks using AI SDK data stream protocol
+    // Match the route's toTextStreamResponse() raw UTF-8 deltas.
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
       async start(controller) {
@@ -469,11 +469,8 @@ globalThis.fetch = async (url, options) => {
         for (let i = 0; i < words.length; i++) {
           await new Promise((resolve) => setTimeout(resolve, 30));
           const chunk = words[i] + (i < words.length - 1 ? " " : "");
-          controller.enqueue(encoder.encode(`0:${JSON.stringify(chunk)}\n`));
+          controller.enqueue(encoder.encode(chunk));
         }
-        controller.enqueue(
-          encoder.encode(`d:${JSON.stringify({ finishReason: "stop" })}\n`),
-        );
         controller.close();
       },
     });
@@ -481,7 +478,7 @@ globalThis.fetch = async (url, options) => {
     return new Response(stream, {
       status: 200,
       headers: {
-        "Content-Type": "text/event-stream",
+        "Content-Type": "text/plain; charset=utf-8",
         "Cache-Control": "no-cache",
       },
     });

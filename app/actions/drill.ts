@@ -20,6 +20,7 @@ import {
   type EntryOrigins,
   type ItemSource,
 } from "../../src/utils/documentLinks";
+import { sanitizeInput } from "../../src/utils/promptSecurity";
 
 function getOpenAI() {
   const apiKey = process.env.OPENAI_API_KEY;
@@ -609,9 +610,14 @@ export async function generatePracticeDrill(params: {
   // The LLM generates blocks, then calls validate_blocks to check them.
   // If validation fails, it gets the errors and can fix them in the same turn.
 
+  const safeUnitName = sanitizeInput(unit.name);
+  const safeDrillType = sanitizeInput(params.drillType);
+  const safeCourseContext = sanitizeInput(courseContext);
+  const safeSources = sources.map(sanitizeInput);
+
   const systemPrompt = `You are an educational content generator specializing in practice drills.
 
-Your task: Generate exactly ${params.count} practice drill blocks of type "${params.drillType}" using the provided source material.
+Your task: Generate exactly ${params.count} practice drill blocks of type "${safeDrillType}" using the provided source material.
 
 AFTER generating blocks, you MUST call the validate_blocks tool to verify your output is correct. If validation returns errors, fix them and call validate_blocks again until all errors are resolved.
 
@@ -626,7 +632,7 @@ BLOCK RULES:
 - For "meaning-association" blocks: sourceIndices must be an array of vocabulary indices (one per pair, 2-6 pairs). Each pair's "term" = the word's phrase, "definition" = the word's definition. sourceType = "vocabulary".
 - For "quiz" blocks: exactly 4 choices with exactly 1 correct. sourceIndex references the tested item.
 - For "custom-answer" blocks: sourceIndex must point to a vocabulary item. sourceType = "vocabulary". Must include expectedAnswer.
-${courseContext}
+${safeCourseContext}
 
 Block types:
 - "quiz": Multiple choice with choices array (exactly one correct answer)
@@ -634,11 +640,11 @@ Block types:
 - "meaning-association": Match terms to definitions with pairs array (2-6 pairs)
 - "custom-answer": Open-ended with expectedAnswer for AI grading`;
 
-  const userPrompt = `Unit: "${unit.name}"
+  const userPrompt = `Unit: "${safeUnitName}"
 Source material (reference items by their [index] number):
-${sources.join("\n\n")}
+${safeSources.join("\n\n")}
 
-Generate ${params.count} "${params.drillType}" practice blocks. Reference sources by index number only.
+Generate ${params.count} "${safeDrillType}" practice blocks. Reference sources by index number only.
 
 After generating, call validate_blocks to verify correctness. Fix any errors and re-validate until valid.`;
 

@@ -43,20 +43,18 @@ export default async function StudentProfilePage({
   try {
     const [sectionRes, profileRes, memoryRes, actionRes] = await Promise.all([
       (client as any).models.Section.get({ id }),
-      (client as any).models.StudentProfile.list({
-        filter: {
-          sectionID: { eq: id },
-          studentId: { eq: studentId },
-        },
-        limit: 20,
-      }),
-      (client as any).models.StudentMemory.list({
-        filter: {
-          sectionID: { eq: id },
-          studentId: { eq: studentId },
-        },
-        limit: 20,
-      }),
+      // This section's numbers: student profiles are private to the
+      // student, and SectionProgress is what the section's instructors read.
+      (client as any).models.SectionProgress.listSectionProgressByStudentId(
+        { studentId },
+        { filter: { sectionId: { eq: id } }, limit: 100 },
+      ),
+      // Index query on the student, so the limit doesn't cut off the
+      // section record (a filtered list scans only `limit` items).
+      (client as any).models.StudentMemory.listStudentMemoryByStudentId(
+        { studentId },
+        { filter: { sectionID: { eq: id } }, limit: 100 },
+      ),
       (client as any).models.StudentActionRecord.list({
         filter: {
           sectionID: { eq: id },

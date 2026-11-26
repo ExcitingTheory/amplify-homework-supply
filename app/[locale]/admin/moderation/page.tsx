@@ -31,37 +31,72 @@ export default async function ModerationDashboardPage() {
 
   let initialItems: FlaggedItem[] = [];
   try {
-    const client = getServerClient() as any;
-    const models: Array<{ name: string; model: any }> = [
-      { name: "Grade", model: client.models.Grade },
-      { name: "Unit", model: client.models.Unit },
-      { name: "Word", model: client.models.Word },
-      { name: "Question", model: client.models.Question },
+    const client = getServerClient();
+    const options = {
+      limit: 100,
+      selectionSet: [
+        "id", "owner", "createdAt", "updatedAt", "moderation.*",
+      ] as const,
+    };
+    const models = [
+      {
+        name: "Grade",
+        list: (nextToken?: string | null) =>
+          client.models.Grade.list({ ...options, nextToken }),
+      },
+      {
+        name: "Unit",
+        list: (nextToken?: string | null) =>
+          client.models.Unit.list({ ...options, nextToken }),
+      },
+      {
+        name: "Word",
+        list: (nextToken?: string | null) =>
+          client.models.Word.list({ ...options, nextToken }),
+      },
+      {
+        name: "Question",
+        list: (nextToken?: string | null) =>
+          client.models.Question.list({ ...options, nextToken }),
+      },
+      {
+        name: "File",
+        list: (nextToken?: string | null) =>
+          client.models.File.list({ ...options, nextToken }),
+      },
     ];
 
     const allFlagged: FlaggedItem[] = [];
-    for (const { name, model } of models) {
+    for (const { name, list } of models) {
       try {
-        const { data } = await model.list({
-          filter: { moderationStatus: { eq: "flagged" } },
-          limit: 100,
-        });
-        for (const item of data || []) {
-          if (!item) continue;
-          allFlagged.push({
-            id: item.id,
-            modelName: name,
-            owner: item.owner || item.ownerId || null,
-            moderation: item.moderation || {
-              status: item.moderationStatus,
-              flags: item.moderationFlags,
-              checkedAt: item.moderationCheckedAt,
-            },
-            createdAt: item.createdAt,
-            updatedAt: item.updatedAt,
-            sectionId: item.sectionID || null,
-          });
-        }
+        let nextToken: string | null | undefined;
+        do {
+          // AppSync model filters cannot target nested custom-type fields.
+          const page = await list(nextToken);
+          if (page.errors?.length) {
+            throw new Error(page.errors.map((error) => error.message).join("; "));
+          }
+          for (const item of page.data) {
+            if (item?.moderation?.status !== "flagged") continue;
+            allFlagged.push({
+              id: item.id,
+              modelName: name,
+              owner: item.owner || null,
+              moderation: {
+                status: item.moderation.status,
+                flags: typeof item.moderation.flags === "string"
+                  ? item.moderation.flags
+                  : item.moderation.flags == null
+                    ? null
+                    : JSON.stringify(item.moderation.flags),
+                checkedAt: item.moderation.checkedAt || null,
+              },
+              createdAt: item.createdAt,
+              updatedAt: item.updatedAt,
+            });
+          }
+          nextToken = page.nextToken;
+        } while (nextToken);
       } catch (err) {
         console.warn(`[Moderation RSC] Failed to load flagged ${name}s:`, err);
       }

@@ -196,7 +196,10 @@
       "questions": "Questions",
       "recycleBin": "Recycle Bin",
       "showNavigation": "Show navigation",
-      "words": "Words"
+      "words": "Words",
+      "adminAssignments": "Assignments",
+      "adminDrills": "Practice Drills",
+      "adminReviewRooms": "Review Rooms"
     },
     "settings": {
       "colorMode": "Color mode",
@@ -411,12 +414,12 @@
     "contactPlaceholder": "So we can follow up with you",
     "describeIssueLabel": "Describe the issue (optional)",
     "describeIssuePlaceholder": "What were you doing when the problem occurred?",
-    "diagnosticSent": "✅ Diagnostic sent to support team! (S3 link expires in 30 days)",
+    "diagnosticSent": "✅ Diagnostic sent to support team!",
     "performanceComingSoon": "Performance metrics coming soon...",
-    "sendDialogDescription": "This will send your diagnostic snapshot to our support team via Discord. Your data will be sanitized to remove sensitive information.",
+    "sendDialogDescription": "This will send your diagnostic snapshot to our support team via Slack. Your data will be sanitized to remove sensitive information.",
     "sendDialogTitle": "Send Diagnostic to Support",
     "sendFailed": "Failed to send: {error}",
-    "sendingToDiscord": "Sending to Discord...",
+    "sendingToSlack": "Sending to Slack...",
     "sendToSupport": "Send to Support",
     "snapshotDownloaded": "Diagnostic snapshot downloaded",
     "tabs": {
@@ -429,7 +432,7 @@
     "unknownError": "Unknown error",
     "uploadFailed": "Upload failed: {error}",
     "uploadingArtifact": "Uploading diagnostic artifact to S3...",
-    "webhookNotConfigured": "Discord webhook not configured"
+    "webhookNotConfigured": "Slack webhook not configured"
   },
   "meaningAssociationExercise": {
     "accuracyDescription": "Accuracy across attempts in enabled practice modes.",

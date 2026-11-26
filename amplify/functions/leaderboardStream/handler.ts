@@ -40,6 +40,7 @@ import {
   toBadgeEntryInputs,
   toCosmeticRewardInputs,
 } from "../shared/typedSelectionsLeaderboard";
+import { studentOwner } from "../../../src/utils/studentOwner";
 
 // ============================================================================
 // GraphQL Operations
@@ -311,6 +312,8 @@ interface XPRecord {
   sectionID?: string;
   unitID?: string;
   referenceId?: string;
+  /** Owner of the XP log (the student, when the log was written as them). */
+  owner?: string;
 }
 
 // ============================================================================
@@ -383,6 +386,7 @@ export const handler: DynamoDBStreamHandler = async (event) => {
       sectionID: img.sectionID?.S || undefined,
       unitID: img.unitID?.S || undefined,
       referenceId: img.referenceId?.S || undefined,
+      owner: img.owner?.S || undefined,
     });
   }
 
@@ -715,6 +719,12 @@ export const handler: DynamoDBStreamHandler = async (event) => {
                 levelThresholds,
               );
 
+              // Only an owner that is this student (sub::username, sub or
+              // username). A log written as someone else must not make them
+              // the owner of the student's progress.
+              const sectionOwner = records.find((r) =>
+                r.owner?.split("::").includes(studentId),
+              )?.owner;
               const initReasonCounts: Record<string, number> = {};
               for (const rec of records) {
                 if (rec.reason) {
@@ -746,6 +756,10 @@ export const handler: DynamoDBStreamHandler = async (event) => {
                     input: {
                       studentId,
                       sectionId: sectionID,
+                      // Auth: the student owns their progress record and the
+                      // section's instructors can read it (see schema).
+                      ...(sectionOwner ? { owner: sectionOwner } : {}),
+                      instructorGroup: `section-${sectionID}-instructors`,
                       totalXP: totalDelta,
                       level: sectionLevel,
                       nailedItCount: spNailedItDelta,
@@ -1043,6 +1057,9 @@ export const handler: DynamoDBStreamHandler = async (event) => {
                     query: CREATE_STUDENT_XP_LOG,
                     variables: {
                       input: {
+                        // Set explicitly so the student can read it (IAM
+                        // writes don't fill in the owner).
+                        owner: studentOwner(contributorId),
                         studentId: contributorId,
                         xpAmount: finalRewardXP,
                         reason: "SQUAD_CHALLENGE_BONUS",

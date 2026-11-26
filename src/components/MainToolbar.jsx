@@ -44,7 +44,6 @@ import ClassIcon from "@mui/icons-material/Class";
 import PersonAddIcon from "@mui/icons-material/PersonAdd";
 import GroupsIcon from "@mui/icons-material/Groups";
 import HandshakeIcon from "@mui/icons-material/Handshake";
-import LeaderboardIcon from "@mui/icons-material/Leaderboard";
 import Collapse from "@mui/material/Collapse";
 import ExpandLess from "@mui/icons-material/ExpandLess";
 import ExpandMore from "@mui/icons-material/ExpandMore";
@@ -98,6 +97,9 @@ import Inventory2Icon from "@mui/icons-material/Inventory2";
 import SpellcheckIcon from "@mui/icons-material/Spellcheck";
 import InsertDriveFileIcon from "@mui/icons-material/InsertDriveFile";
 import QuizIcon from "@mui/icons-material/Quiz";
+import AssignmentIcon from "@mui/icons-material/Assignment";
+import FitnessCenterIcon from "@mui/icons-material/FitnessCenter";
+import RateReviewIcon from "@mui/icons-material/RateReview";
 import HistoryIcon from "@mui/icons-material/History";
 import PolicyIcon from "@mui/icons-material/Policy";
 import { Link } from "../i18n/navigation";
@@ -497,8 +499,30 @@ export function UserMenu({ onJoinSection }) {
             key="signout"
             onClick={async () => {
               handleClose();
+              // Sign-out clears this browser for the next person. Upload
+              // answers saved offline first; ask before deleting any that
+              // still can't go.
+              let discardUnsyncedWork = false;
               try {
-                await signOut();
+                const { countUnsyncedChanges, flushSyncQueue } = await import(
+                  "../offline/syncExecutor"
+                );
+                let unsynced = await countUnsyncedChanges();
+                if (unsynced > 0 && navigator.onLine) {
+                  await flushSyncQueue().catch(() => {});
+                  unsynced = await countUnsyncedChanges();
+                }
+                if (unsynced > 0) {
+                  if (!window.confirm(tAuth("sign_out_unsynced", { count: unsynced }))) {
+                    return;
+                  }
+                  discardUnsyncedWork = true;
+                }
+              } catch (error) {
+                console.warn("[UserMenu] Could not check for unsynced answers:", error);
+              }
+              try {
+                await signOut({ discardUnsyncedWork });
               } catch (error) {
                 console.error("[UserMenu] Sign out failed:", error);
               } finally {
@@ -1322,16 +1346,6 @@ export default function MainToolbar({ children }) {
         )}
 
         <ListItem disablePadding>
-          <ListItemButton component="a" href="/leaderboard">
-            <ListItemIcon sx={{ color: "text.primary" }}>
-              <NotificationBadge category="GAMIFICATION">
-                <LeaderboardIcon />
-              </NotificationBadge>
-            </ListItemIcon>
-            <ListItemText primary={t("navigation.leaderboard")} />
-          </ListItemButton>
-        </ListItem>
-        <ListItem disablePadding>
           <ListItemButton component="a" href="/squads">
             <ListItemIcon sx={{ color: "text.primary" }}>
               <NotificationBadge category="SQUAD">
@@ -1410,6 +1424,36 @@ export default function MainToolbar({ children }) {
                 <QuizIcon />
               </ListItemIcon>
               <ListItemText primary={t("mainToolbar.nav.questions")} />
+            </ListItemButton>
+          </ListItem>
+        )}
+        {isAdmin && (
+          <ListItem disablePadding>
+            <ListItemButton component="a" href="/admin/assignments">
+              <ListItemIcon sx={{ color: "text.primary" }}>
+                <AssignmentIcon />
+              </ListItemIcon>
+              <ListItemText primary={t("mainToolbar.nav.adminAssignments")} />
+            </ListItemButton>
+          </ListItem>
+        )}
+        {isAdmin && (
+          <ListItem disablePadding>
+            <ListItemButton component="a" href="/admin/drills">
+              <ListItemIcon sx={{ color: "text.primary" }}>
+                <FitnessCenterIcon />
+              </ListItemIcon>
+              <ListItemText primary={t("mainToolbar.nav.adminDrills")} />
+            </ListItemButton>
+          </ListItem>
+        )}
+        {isAdmin && (
+          <ListItem disablePadding>
+            <ListItemButton component="a" href="/admin/review-rooms">
+              <ListItemIcon sx={{ color: "text.primary" }}>
+                <RateReviewIcon />
+              </ListItemIcon>
+              <ListItemText primary={t("mainToolbar.nav.adminReviewRooms")} />
             </ListItemButton>
           </ListItem>
         )}
@@ -1645,17 +1689,6 @@ export default function MainToolbar({ children }) {
           </ListItem>
         )}
         <ListItem disablePadding>
-          <Tooltip title={t("navigation.leaderboard")} placement="right" arrow>
-            <ListItemButton component="a" href="/leaderboard" sx={railItemSx}>
-              <ListItemIcon sx={{ color: "text.primary" }}>
-                <NotificationBadge category="GAMIFICATION">
-                  <LeaderboardIcon />
-                </NotificationBadge>
-              </ListItemIcon>
-            </ListItemButton>
-          </Tooltip>
-        </ListItem>
-        <ListItem disablePadding>
           <Tooltip title={t("navigation.squads")} placement="right" arrow>
             <ListItemButton component="a" href="/squads" sx={railItemSx}>
               <ListItemIcon sx={{ color: "text.primary" }}>
@@ -1770,6 +1803,39 @@ export default function MainToolbar({ children }) {
               >
                 <ListItemIcon sx={{ color: "text.primary" }}>
                   <QuizIcon />
+                </ListItemIcon>
+              </ListItemButton>
+            </Tooltip>
+          </ListItem>
+        )}
+        {isAdmin && (
+          <ListItem disablePadding>
+            <Tooltip title={t("mainToolbar.nav.adminAssignments")} placement="right" arrow>
+              <ListItemButton component="a" href="/admin/assignments" sx={railItemSx}>
+                <ListItemIcon sx={{ color: "text.primary" }}>
+                  <AssignmentIcon />
+                </ListItemIcon>
+              </ListItemButton>
+            </Tooltip>
+          </ListItem>
+        )}
+        {isAdmin && (
+          <ListItem disablePadding>
+            <Tooltip title={t("mainToolbar.nav.adminDrills")} placement="right" arrow>
+              <ListItemButton component="a" href="/admin/drills" sx={railItemSx}>
+                <ListItemIcon sx={{ color: "text.primary" }}>
+                  <FitnessCenterIcon />
+                </ListItemIcon>
+              </ListItemButton>
+            </Tooltip>
+          </ListItem>
+        )}
+        {isAdmin && (
+          <ListItem disablePadding>
+            <Tooltip title={t("mainToolbar.nav.adminReviewRooms")} placement="right" arrow>
+              <ListItemButton component="a" href="/admin/review-rooms" sx={railItemSx}>
+                <ListItemIcon sx={{ color: "text.primary" }}>
+                  <RateReviewIcon />
                 </ListItemIcon>
               </ListItemButton>
             </Tooltip>

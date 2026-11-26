@@ -2947,7 +2947,7 @@
     "performanceMetrics": "性能指标",
     "platformLabel": "平台：",
     "refreshSnapshot": "刷新快照",
-    "sendToDiscord": "发送至 Discord 支持频道",
+    "sendToSlack": "发送至 Slack 支持频道",
     "sessionStorage": "会话存储 ({count})",
     "urlLabel": "网址：",
     "userAgentLabel": "用户代理:",

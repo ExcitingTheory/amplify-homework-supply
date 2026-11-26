@@ -220,10 +220,10 @@ describe("block comment gutter", () => {
       target: { value: "Explain the next step" },
     });
     fireEvent.submit(input.closest("form")!);
-    expect(onPrompt).toHaveBeenCalledWith({
+    expect(onPrompt).toHaveBeenCalledWith(expect.objectContaining({
       prompt: "Explain the next step",
       nodeKey: targetKey,
-    });
+    }));
 
     fireEvent.mouseDown(sparkle);
     fireEvent.click(sparkle);

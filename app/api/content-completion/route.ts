@@ -16,6 +16,10 @@ import {
   getClientKey,
   rateLimitResponse,
 } from "../_shared/rateLimit";
+import {
+  sanitizeInput,
+  sanitizePromptData,
+} from "@/utils/promptSecurity";
 
 export const maxDuration = 15; // Shorter timeout for autocomplete
 
@@ -66,7 +70,15 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { prompt, context } = body;
 
-    if (!prompt) {
+    if (typeof prompt !== "string" || !prompt.trim()) {
+      return new Response(JSON.stringify({ error: "prompt is required" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    const safePrompt = sanitizeInput(prompt);
+    const safeContext = sanitizePromptData(context);
+    if (!safePrompt) {
       return new Response(JSON.stringify({ error: "prompt is required" }), {
         status: 400,
         headers: { "Content-Type": "application/json" },
@@ -103,21 +115,23 @@ Interactive block codes (put each on its own line, with a blank line before and 
 - :::youtube[VIDEO_ID] embeds a YouTube video; use only an 11-character video ID present in the user's text.
 - :::call-response[q1,q2] creates a call-and-response activity from listed questions that have both a prompt and an answer.
 
-References are temporary, type-specific indices: qN means question, wN means vocabulary word, and fN means file. Use only references from the available lists, and do not write UUIDs or other IDs. Choose only a few relevant items. To introduce or define a listed vocabulary word, insert its :::word card instead of writing the definition as prose; the card already shows the definition. When you add :::word cards, place any :::meaning exercise after them so learners see the words first. Do not insert a block in the middle of a sentence; finish the sentence first.`;
+References are temporary, type-specific indices: qN means question, wN means vocabulary word, and fN means file. Use only references from the available lists, and do not write UUIDs or other IDs. Choose only a few relevant items. To introduce or define a listed vocabulary word, insert its :::word card instead of writing the definition as prose; the card already shows the definition. When you add :::word cards, place any :::meaning exercise after them so learners see the words first. Do not insert a block in the middle of a sentence; finish the sentence first.
 
-    if (context) {
-      if (context.mode === "block-suggestion") {
+Inline spacing: if the text ends partway through a word, continue that word without a leading space. Otherwise, begin the completion with a single space when its first word belongs on the same line. Do not add a space between Japanese or Chinese characters, or after text that already ends with whitespace.`;
+
+    if (safeContext) {
+      if (safeContext.mode === "block-suggestion") {
         systemMessage += "\n\nSuggest the next complete pedagogically appropriate lesson block, not an inline sentence continuation. Return only the block's Markdown, including supported interactive block codes where appropriate. Do not include explanations about the suggestion or wrap the Markdown in a code fence.";
       }
-      if (context.unit?.name) {
-        systemMessage += `\n\nCurrent Unit: ${context.unit.name}`;
-        if (context.unit?.description) {
-          systemMessage += `\nUnit Description: ${context.unit.description}`;
+      if (safeContext.unit?.name) {
+        systemMessage += `\n\nCurrent Unit: ${safeContext.unit.name}`;
+        if (safeContext.unit?.description) {
+          systemMessage += `\nUnit Description: ${safeContext.unit.description}`;
         }
       }
-      if (context.courseOutline && Array.isArray(context.courseOutline)) {
+      if (safeContext.courseOutline && Array.isArray(safeContext.courseOutline)) {
         systemMessage += `\n\nCourse Chapter Outline (for progression context):`;
-        for (const entry of context.courseOutline) {
+        for (const entry of safeContext.courseOutline) {
           const marker = entry.isCurrent ? " ← CURRENT" : "";
           systemMessage += `\n  ${entry.number != null ? `${entry.number}. ` : "• "}${entry.name}${marker}`;
           if (entry.summary) {
@@ -125,19 +139,19 @@ References are temporary, type-specific indices: qN means question, wN means voc
           }
         }
       }
-      if (context.draftHeadings && context.draftHeadings.length > 0) {
+      if (safeContext.draftHeadings && safeContext.draftHeadings.length > 0) {
         systemMessage += `\n\nCurrent draft headings in this unit:`;
-        for (const heading of context.draftHeadings) {
+        for (const heading of safeContext.draftHeadings) {
           systemMessage += `\n  • ${heading}`;
         }
       }
-      if (context.lastBlocks) {
-        systemMessage += `\n\nRecent context: ${JSON.stringify(context.lastBlocks)}`;
+      if (safeContext.lastBlocks) {
+        systemMessage += `\n\nRecent context: ${JSON.stringify(safeContext.lastBlocks)}`;
       }
-      if (context.language) {
-        systemMessage += `\n\nContent language: ${context.language}`;
+      if (safeContext.language) {
+        systemMessage += `\n\nContent language: ${safeContext.language}`;
       }
-      const resources = context.resources;
+      const resources = safeContext.resources;
       if (resources && typeof resources === "object") {
         systemMessage += formatResources(
           "vocabulary words (use their wN refs)",
@@ -160,13 +174,24 @@ References are temporary, type-specific indices: qN means question, wN means voc
       }
     }
 
+    if (safeContext?.mode !== "prompted-completion") {
+      systemMessage += "\n\nKeep autocomplete small: return only the next short paragraph of at most two sentences OR one complete exercise or lesson block. Stop immediately after it. Do not generate multiple paragraphs, a sequence of exercises, or the rest of the lesson.";
+    }
+    systemMessage += `\n\nYou may also return a complete fenced yaml lesson block using a mapping with type and refs, for example:
+\`\`\`yaml
+type: quiz
+refs: [q1]
+\`\`\`
+Use the same supported block types and temporary references as the block codes above. For answer/custom-answer blocks, optional direction, prompt, and input fields use the same supported values (prompt/input may be YAML lists). Never mix YAML and block codes for the same exercise.`;
+
     const result = streamText({
       model: openai("gpt-4o"),
       system: systemMessage,
-      messages: [{ role: "user", content: prompt }],
+      messages: [{ role: "user", content: safePrompt }],
       temperature: 0.7,
       maxOutputTokens: 500,
       maxRetries: 1,
+      abortSignal: req.signal,
     });
 
     return result.toTextStreamResponse();

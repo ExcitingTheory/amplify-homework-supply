@@ -34,7 +34,7 @@ import {
   mergeSearchResults,
   useAdminSemanticSearch,
 } from "../_components/adminSemanticSearch";
-import { getAmplifyClient } from "@/utils/amplifyClient";
+import { getAmplifyClient, type Schema } from "@/utils/amplifyClient";
 import ConfirmDialog from "@/components/ConfirmDialog";
 
 // ============================================================================
@@ -54,8 +54,8 @@ interface FileRecord {
   owner: string | null;
   createdAt: string;
   updatedAt: string;
-  moderation?: { status?: string; flags?: string; checkedAt?: string } | null;
-  embedding?: { model?: string } | null;
+  moderation?: Schema["File"]["type"]["moderation"];
+  embedding?: Schema["File"]["type"]["embedding"];
   // Computed server-side from the File join tables — true when nothing (unit,
   // word, question, chat, document) references this file.
   orphaned: boolean;
@@ -122,7 +122,7 @@ export default function FileListClient({
   // unless the page is reloaded. Good enough for a manual refresh between visits.
   async function loadFiles() {
     setLoading(true);
-    const client = getAmplifyClient() as any;
+    const client = getAmplifyClient();
 
     try {
       const allFiles: FileRecord[] = [];
@@ -132,27 +132,34 @@ export default function FileListClient({
         const {
           data,
           nextToken: token,
-        }: { data: any; nextToken: string | null } =
-          await client.models.File.list({
-            limit: 500,
-            nextToken,
-            selectionSet: [
-              "id",
-              "name",
-              "description",
-              "mimeType",
-              "path",
-              "size",
-              "thumbnail",
-              "generated",
-              "documentID",
-              "owner",
-              "createdAt",
-              "updatedAt",
-              "moderation.*",
-              "embedding.*",
-            ],
-          });
+          errors,
+        }: {
+          data: Omit<FileRecord, "orphaned">[];
+          nextToken?: string | null;
+          errors?: readonly { message: string }[];
+        } = await client.models.File.list({
+          limit: 500,
+          nextToken,
+          selectionSet: [
+            "id",
+            "name",
+            "description",
+            "mimeType",
+            "path",
+            "size",
+            "thumbnail",
+            "generated",
+            "documentID",
+            "owner",
+            "createdAt",
+            "updatedAt",
+            "moderation.*",
+            "embedding.*",
+          ],
+        });
+        if (errors?.length) {
+          throw new Error(errors.map((error) => error.message).join("; "));
+        }
         for (const item of data || []) {
           if (item) {
             allFiles.push({

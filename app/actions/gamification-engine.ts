@@ -1,14 +1,23 @@
 /**
  * Gamification Engine — Core Business Logic
  *
- * Ported from amplify/functions/gamification/handler.ts
- * Uses cookie-based Amplify Data Client instead of IAM GraphQL.
+ * Runs in the gamification Lambda with an IAM data client
+ * (amplify/functions/gamification/engineActions.ts). Students can only read
+ * their XP logs, profiles, section progress and AI memory, so every write
+ * here happens with backend credentials, and records created here set
+ * `owner` to the student explicitly.
  *
- * All functions accept a `client` parameter (from getServerClient())
- * and implement the same logic as the Lambda handler.
+ * All functions accept a `client` parameter: an Amplify Data client.
  */
 
 import { chatCompletion } from "./chat";
+import {
+  isGlobalMemory,
+  isSectionMemory,
+  sectionInstructorGroup,
+} from "@/utils/studentMemory";
+import { STUDENT_PROFILE_PUBLIC_FIELDS } from "@/utils/studentProfileFields";
+import { studentOwner } from "@/utils/studentOwner";
 import {
   type BattleStakes,
   parseAndValidateBattleStakes,
@@ -629,12 +638,21 @@ async function getOrCreateStudentProfile(
   studentId: string,
   sectionID?: string,
 ): Promise<any> {
-  const { data: profiles } = await client.models.StudentProfile.list({
-    filter: { studentId: { eq: studentId } },
-  });
-  if (profiles && profiles.length > 0) return profiles[0];
+  // Index query: a filtered list scans one page of the table and missed
+  // existing profiles, creating duplicates. Profiles are private, so this
+  // finds the caller's own profile (or any profile, for admins).
+  const { data: profiles } =
+    await client.models.StudentProfile.listStudentProfileByStudentId(
+      { studentId },
+      { selectionSet: STUDENT_PROFILE_PUBLIC_FIELDS },
+    );
+  const existing = (profiles || []).find(Boolean);
+  if (existing) return existing;
 
-  const { data: created } = await client.models.StudentProfile.create({
+  // Owned by the student (read-only for them). Written with backend
+  // credentials, so the owner has to be set explicitly.
+  const { data: created, errors } = await client.models.StudentProfile.create({
+    owner: studentOwner(studentId),
     studentId,
     sectionID: sectionID || null,
     totalXP: 0,
@@ -644,6 +662,11 @@ async function getOrCreateStudentProfile(
     freezesRemaining: 0,
     freezesUsed: 0,
   });
+  if (!created) {
+    throw new Error(
+      errors?.[0]?.message || "Could not create the student profile",
+    );
+  }
   return created;
 }
 
@@ -672,8 +695,15 @@ export async function engineAwardXP(
     accuracy,
     overrideAmount,
   } = args;
-  let xpAmount = overrideAmount ?? XP_AMOUNTS[reason];
-  if (!xpAmount) throw new Error(`Invalid XP reason: ${reason}`);
+  const baseAmount = XP_AMOUNTS[reason];
+  if (!baseAmount) throw new Error(`Invalid XP reason: ${reason}`);
+  // The browser computes late-work penalties and passes them as an override.
+  // It can only lower the award: a student never asks for less XP, so a
+  // lower override is safe to honor and a higher one is ignored.
+  let xpAmount =
+    typeof overrideAmount === "number" && Number.isFinite(overrideAmount)
+      ? Math.max(0, Math.min(Math.round(overrideAmount), baseAmount))
+      : baseAmount;
 
   // Load section XP config
   let xpConfig: {
@@ -815,6 +845,7 @@ export async function engineAwardXP(
 
   // Create XP log entry
   await client.models.StudentXPLog.create({
+    owner: studentOwner(studentId),
     studentId,
     xpAmount,
     reason,
@@ -1477,7 +1508,10 @@ export async function engineDiscoverEasterEgg(
 }
 
 // ============================================================================
-// updateSquadXP — Updates squad total and contributes to challenges
+// updateSquadXP — Adds the student's XP to their squad's total
+//
+// Runs with backend credentials (students can't write squads). Challenge
+// rollup happens separately via the DynamoDB Stream on StudentXPLog.
 // ============================================================================
 
 export async function engineUpdateSquadXP(
@@ -1485,6 +1519,7 @@ export async function engineUpdateSquadXP(
   args: { studentId: string; xpAmount: number },
 ) {
   const { studentId, xpAmount } = args;
+  if (!(xpAmount > 0)) return { updated: false, reason: "No XP to add" };
 
   const profile = await getOrCreateStudentProfile(client, studentId);
   const sectionID = profile.sectionID;
@@ -1492,35 +1527,35 @@ export async function engineUpdateSquadXP(
     return { updated: false, reason: "Student has no cohort" };
   }
 
-  const { data: allSquads } = await client.models.Squad.list({
-    filter: { sectionID: { eq: sectionID } },
-  });
-  const validSquads = (allSquads || []).filter((g: any) => g != null);
+  const squads: any[] = [];
+  let nextToken: string | null | undefined;
+  do {
+    const page: any = await client.models.Squad.list({
+      filter: { sectionID: { eq: sectionID } },
+      ...(nextToken ? { nextToken } : {}),
+    });
+    squads.push(...(page?.data || []));
+    nextToken = page?.nextToken;
+  } while (nextToken);
 
-  const memberSquads = validSquads.filter((squad: any) => {
-    const members = squad.members || [];
-    return members.some((m: any) => m?.studentId === studentId);
-  });
-
+  const memberSquads = squads.filter(
+    (g: any) =>
+      g &&
+      !g._deleted &&
+      (g.members || []).some((m: any) => m?.studentId === studentId),
+  );
   if (memberSquads.length === 0) {
     return { updated: false, reason: "Student has no squad memberships" };
   }
 
-  const updatedSquads: string[] = [];
-
   for (const squad of memberSquads) {
-    const newTotal = (squad.totalXP || 0) + xpAmount;
     await client.models.Squad.update({
       id: squad.id,
-      totalXP: newTotal,
-      _version: squad._version ?? 1,
+      totalXP: (squad.totalXP || 0) + xpAmount,
+      _version: (squad._version ?? 0) + 1,
     });
-    updatedSquads.push(squad.id);
-    // Challenge rollup happens automatically via the DynamoDB Stream on any
-    // StudentXPLog entry that carries sectionID. No explicit call needed here.
   }
-
-  return { updated: true, squads: updatedSquads };
+  return { updated: true, squads: memberSquads.map((g: any) => g.id) };
 }
 
 // ============================================================================
@@ -1765,6 +1800,7 @@ export async function engineUpdateStudentUnitMemory(
     );
 
     await client.models.StudentMemory.create({
+      owner: studentOwner(studentId),
       studentId,
       unitID,
       weakConcepts: weakAreas.map((c) => ({
@@ -1821,26 +1857,17 @@ async function syncUnitMemoriesToProfile(client: any, studentId: string) {
 }
 
 // ============================================================================
-// rebuildStudentMemoryProfile — Aggregate per-unit data into central profile
+// Memory summaries — shared by the global profile and section memory
 // ============================================================================
 
-export async function engineRebuildStudentMemoryProfile(
-  client: any,
-  args: { studentId: string },
-) {
-  const { studentId } = args;
-
-  const { data: allEntries } = await client.models.StudentMemory.list({
-    filter: { studentId: { eq: studentId } },
-  });
-  const unitMemories = (allEntries || []).filter(
-    (item: any) => item != null && item.unitID != null,
-  );
-
-  if (unitMemories.length === 0) {
-    return { skipped: true, message: "No unit memories to aggregate" };
-  }
-
+/**
+ * Aggregate unit memories into a structured profile and a short markdown
+ * summary (top weak/strong concepts, accuracy by source).
+ */
+export function buildMemorySummary(
+  unitMemories: any[],
+  heading: string,
+): { structuredProfile: Record<string, unknown>; summaryMarkdown: string } {
   const weakMap = new Map<
     string,
     { concept: string; frequency: number; units: number }
@@ -1930,7 +1957,7 @@ export async function engineRebuildStudentMemoryProfile(
     .map(([s, a]) => `${s}: ${a}%`)
     .join(", ");
 
-  let summaryMarkdown = `## Cross-Unit Summary (auto-generated)\n`;
+  let summaryMarkdown = `## ${heading} (auto-generated)\n`;
   summaryMarkdown += `Units studied: ${unitMemories.length} | Dominant weakness: ${dominantSourceWeakness || "none"}\n\n`;
   if (weakBullets) summaryMarkdown += `### Needs Review\n${weakBullets}\n\n`;
   if (strongBullets) summaryMarkdown += `### Strengths\n${strongBullets}\n\n`;
@@ -1940,11 +1967,37 @@ export async function engineRebuildStudentMemoryProfile(
     summaryMarkdown = summaryMarkdown.slice(0, 1997) + "...";
   }
 
-  // Upsert StudentMemory (global, no unitID)
-  const globalMemories = (allEntries || []).filter(
-    (e: any) => e != null && !e.unitID,
+  return { structuredProfile, summaryMarkdown };
+}
+
+// ============================================================================
+// rebuildStudentMemoryProfile — Aggregate per-unit data into central profile
+// ============================================================================
+
+export async function engineRebuildStudentMemoryProfile(
+  client: any,
+  args: { studentId: string },
+) {
+  const { studentId } = args;
+
+  const { data: allEntries } = await client.models.StudentMemory.list({
+    filter: { studentId: { eq: studentId } },
+  });
+  const unitMemories = (allEntries || []).filter(
+    (item: any) => item != null && item.unitID != null,
   );
-  const existingMem = globalMemories[0];
+
+  if (unitMemories.length === 0) {
+    return { skipped: true, message: "No unit memories to aggregate" };
+  }
+
+  const { structuredProfile, summaryMarkdown } = buildMemorySummary(
+    unitMemories,
+    "Cross-Unit Summary",
+  );
+
+  // Upsert the global StudentMemory (no unitID, no sectionID)
+  const existingMem = (allEntries || []).find((e: any) => isGlobalMemory(e));
 
   if (existingMem) {
     await client.models.StudentMemory.update({
@@ -1957,6 +2010,7 @@ export async function engineRebuildStudentMemoryProfile(
     });
   } else {
     await client.models.StudentMemory.create({
+      owner: studentOwner(studentId),
       studentId,
       memoryMarkdown: summaryMarkdown,
       structuredProfile: JSON.stringify(structuredProfile),
@@ -1966,6 +2020,127 @@ export async function engineRebuildStudentMemoryProfile(
   }
 
   return { updated: true, profile: structuredProfile };
+}
+
+// ============================================================================
+// rebuildSectionMemory — Section-scoped summary for the section's instructors
+// ============================================================================
+
+function parseJsonObject(raw: unknown): Record<string, any> {
+  if (raw && typeof raw === "object") return raw as Record<string, any>;
+  if (typeof raw !== "string" || !raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Upsert the student's memory record for one section: a summary of the unit
+ * memories for the units they worked on in that section. The record carries
+ * instructorGroup so the section's instructors can read it (StudentMemory
+ * auth: owner, Admins, groupDefinedIn("instructorGroup")). Run as the student
+ * so the record is owned by them.
+ */
+export async function engineRebuildSectionMemory(
+  client: any,
+  args: { studentId: string; sectionID: string; unitID?: string },
+) {
+  const { studentId, sectionID, unitID } = args;
+
+  const { data: allEntries } = await client.models.StudentMemory.list({
+    filter: { studentId: { eq: studentId } },
+  });
+  const entries = (allEntries || []).filter((e: any) => e != null);
+  const existing = entries.find((e: any) => isSectionMemory(e, sectionID));
+
+  // Units this student has worked on in this section, kept on the record.
+  const previous = parseJsonObject(existing?.structuredProfile);
+  const unitIds = new Set<string>(
+    Array.isArray(previous.unitIds)
+      ? previous.unitIds.filter((u: unknown) => typeof u === "string")
+      : [],
+  );
+  if (unitID) unitIds.add(unitID);
+
+  const unitMemories = entries.filter(
+    (e: any) => e.unitID != null && unitIds.has(e.unitID),
+  );
+  if (unitMemories.length === 0) {
+    return { skipped: true, message: "No unit memories for this section" };
+  }
+
+  const { structuredProfile, summaryMarkdown } = buildMemorySummary(
+    unitMemories,
+    "Section Summary",
+  );
+
+  // Per-unit lines, with unit names where the student can read the unit.
+  const unitNames = new Map<string, string>();
+  await Promise.all(
+    unitMemories.map(async (um: any) => {
+      try {
+        const { data: unit } = await client.models.Unit.get(
+          { id: um.unitID },
+          { selectionSet: ["id", "name"] },
+        );
+        if (unit?.name) unitNames.set(um.unitID, unit.name);
+      } catch {
+        // Fall back to the unit ID below.
+      }
+    }),
+  );
+  const unitLines = unitMemories
+    .slice()
+    .sort((a: any, b: any) =>
+      String(b.lastPracticedAt || "").localeCompare(String(a.lastPracticedAt || "")),
+    )
+    .map((um: any) => {
+      const name = unitNames.get(um.unitID) || um.unitID;
+      const acc = Math.round(um.averageAccuracy || 0);
+      const attempts = um.totalAttempts || 0;
+      return `- ${name}: ${acc}% average over ${attempts} attempt${attempts === 1 ? "" : "s"}`;
+    })
+    .join("\n");
+
+  let memoryMarkdown = summaryMarkdown;
+  if (unitLines) memoryMarkdown += `\n### By Unit\n${unitLines}\n`;
+  if (memoryMarkdown.length > 4000) {
+    memoryMarkdown = memoryMarkdown.slice(0, 3997) + "...";
+  }
+
+  const sectionProfile = JSON.stringify({
+    ...structuredProfile,
+    unitIds: Array.from(unitIds),
+  });
+  const instructorGroup = sectionInstructorGroup(sectionID);
+
+  if (existing) {
+    await client.models.StudentMemory.update({
+      id: existing.id,
+      memoryMarkdown,
+      structuredProfile: sectionProfile,
+      instructorGroup,
+      lastUpdatedBy: "section-rebuild",
+      version: (existing.version || 0) + 1,
+      _version: existing._version ?? 1,
+    });
+  } else {
+    await client.models.StudentMemory.create({
+      owner: studentOwner(studentId),
+      studentId,
+      sectionID,
+      instructorGroup,
+      memoryMarkdown,
+      structuredProfile: sectionProfile,
+      lastUpdatedBy: "section-rebuild",
+      version: 1,
+    });
+  }
+
+  return { updated: true, sectionID, units: unitIds.size };
 }
 
 // ============================================================================
@@ -2201,7 +2376,7 @@ Return JSON: { "skills": [{ "title": "string", "description": "string", "prerequ
     messages: [
       {
         role: "system",
-        content: `You are an instructional design expert. Analyze lesson content and produce a structured skill tree. Return ONLY valid JSON, no markdown fences.`,
+        content: `Instructional design expert: analyze lesson content and produce a structured skill tree. Return ONLY valid JSON, no markdown fences.`,
       },
       { role: "user", content: promptParts.join("\n") },
     ],
@@ -2538,10 +2713,8 @@ export async function engineUpdateStudentMemory(
   const { data: allEntries } = await client.models.StudentMemory.list({
     filter: { studentId: { eq: studentId } },
   });
-  const validEntries = (allEntries || []).filter(
-    (e: any) => e != null && !e.unitID,
-  );
-  const existing = validEntries[0] || null;
+  // Global memory only (not unit or section records).
+  const existing = (allEntries || []).find((e: any) => isGlobalMemory(e)) || null;
 
   const timestamp = new Date().toISOString();
   const newSection = `\n\n---\n### ${source} (${timestamp})\n${feedbackMarkdown}`;
@@ -2558,6 +2731,7 @@ export async function engineUpdateStudentMemory(
     return updated;
   } else {
     const { data: created } = await client.models.StudentMemory.create({
+      owner: studentOwner(studentId),
       studentId,
       memoryMarkdown: `# Student Memory\n\nAutomatically maintained by AI feedback system.${newSection}`,
       lastUpdatedBy: source,
@@ -2590,9 +2764,7 @@ export async function engineBootstrapStudentMemory(
   const { data: allEntries } = await client.models.StudentMemory.list({
     filter: { studentId: { eq: studentId } },
   });
-  const existing = (allEntries || [])
-    .filter((e: any) => e != null && !e.unitID)
-    .find(Boolean);
+  const existing = (allEntries || []).find((e: any) => isGlobalMemory(e));
   if (existing) {
     return { skipped: true, message: "Memory already exists for this student" };
   }
@@ -2650,6 +2822,7 @@ ${nailedIts > 0 ? `- ${nailedIts} blocks flagged as excellent by AI` : "- None y
 `;
 
   const { data: created } = await client.models.StudentMemory.create({
+    owner: studentOwner(studentId),
     studentId,
     memoryMarkdown,
     lastUpdatedBy: "bootstrap",
@@ -3033,6 +3206,7 @@ export async function engineApplyBattleStakes(
 
   const { data: profilesData } = await client.models.StudentProfile.list({
     filter: { sectionID: { eq: sectionID } },
+    selectionSet: STUDENT_PROFILE_PUBLIC_FIELDS,
   });
   const profiles = (profilesData || []).filter(
     (p: any) => p != null && !p._deleted,

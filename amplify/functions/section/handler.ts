@@ -4,7 +4,12 @@
  * Handles class section management:
  * - createSectionGroup: Creates section record + Cognito groups
  * - addSelfToSection: Adds user to section + creates assignments
- * - listSectionStudents: Lists users in section's learner group
+ * - listSectionStudents: Lists users in section's learner group (section instructors and admins only)
+ * - grantCollaboratorAccess / revokeCollaboratorAccess: the only way to write
+ *   unit collaborator grants (see collaboratorGrants.ts)
+ * - squadAction (start, join, leave, post, delete post, edit, disband,
+ *   avatar sync, team XP) and listSectionSquads: the only way students change
+ *   or browse squads (see squadMembership.ts)
  */
 
 import type { Handler } from "aws-lambda";
@@ -12,6 +17,21 @@ import { type Schema } from "../../data/resource";
 import { Amplify } from "aws-amplify";
 import { generateClient } from "aws-amplify/data";
 import { GroupManager } from "./groupManager";
+import {
+  grantCollaboratorAccess,
+  revokeCollaboratorAccess,
+  type GrantRecord,
+  type GrantStore,
+} from "./collaboratorGrants";
+import {
+  listSectionSquads,
+  removeFromSectionSquads,
+  runSquadAction,
+  SquadConflictError,
+  type SquadRecord,
+  type SquadStore,
+} from "./squadMembership";
+import { SQUAD_FIELDS } from "../shared/squadSelection";
 import { InvokeCommand, LambdaClient } from "@aws-sdk/client-lambda";
 import {
   gradeOwnerIdentifiers,
@@ -35,6 +55,7 @@ import {
   sleep,
   backoffMs,
   isConditionalCheckFailure,
+  versionGuard,
 } from "../shared/concurrency";
 import {
   resolveGradeAggregationMethod,
@@ -315,8 +336,8 @@ const UPDATE_SECTION = /* GraphQL */ `
 `;
 
 const LIST_SECTIONS_BY_CODE = /* GraphQL */ `
-  query ListSections($filter: ModelSectionFilterInput) {
-    listSections(filter: $filter) {
+  query ListSections($filter: ModelSectionFilterInput, $nextToken: String) {
+    listSections(filter: $filter, nextToken: $nextToken) {
       items {
         id
         _version
@@ -325,6 +346,7 @@ const LIST_SECTIONS_BY_CODE = /* GraphQL */ `
         name
         code
       }
+      nextToken
     }
   }
 `;
@@ -603,6 +625,191 @@ async function revokeCollabAccessForSubs(subs: string[]): Promise<void> {
   }
 }
 
+// ============================================================================
+// Collaborator grants (see collaboratorGrants.ts)
+// ============================================================================
+
+const GRANT_FIELDS = "id unitID collaboratorId permission owner grantedBy grantedAt";
+
+const GET_UNIT_OWNER = /* GraphQL */ `
+  query GetUnitOwner($id: ID!) {
+    getUnit(id: $id) { id owner }
+  }
+`;
+const LIST_GRANTS_BY_UNIT = /* GraphQL */ `
+  query ListGrantsByUnit($unitID: ID!, $nextToken: String) {
+    listCollaboratorAccessByUnitID(unitID: $unitID, nextToken: $nextToken) {
+      items { ${GRANT_FIELDS} }
+      nextToken
+    }
+  }
+`;
+const GET_GRANT = /* GraphQL */ `
+  query GetGrant($id: ID!) {
+    getCollaboratorAccess(id: $id) { ${GRANT_FIELDS} }
+  }
+`;
+const CREATE_GRANT = /* GraphQL */ `
+  mutation CreateGrant($input: CreateCollaboratorAccessInput!) {
+    createCollaboratorAccess(input: $input) { ${GRANT_FIELDS} }
+  }
+`;
+const UPDATE_GRANT = /* GraphQL */ `
+  mutation UpdateGrant($input: UpdateCollaboratorAccessInput!) {
+    updateCollaboratorAccess(input: $input) { ${GRANT_FIELDS} }
+  }
+`;
+const DELETE_GRANT = /* GraphQL */ `
+  mutation DeleteGrant($input: DeleteCollaboratorAccessInput!) {
+    deleteCollaboratorAccess(input: $input) { id }
+  }
+`;
+
+async function grantQuery(query: string, variables: Record<string, unknown>) {
+  const { data, errors }: any = await getClient().graphql({ query, variables });
+  if (errors?.length) {
+    throw new Error(errors[0]?.message || "Collaborator access request failed");
+  }
+  return data;
+}
+
+function createGrantStore(groupManager: GroupManager): GrantStore {
+  return {
+    async getUnitOwner(unitId) {
+      const data = await grantQuery(GET_UNIT_OWNER, { id: unitId });
+      return data?.getUnit?.owner ?? null;
+    },
+    async listGrantsForUnit(unitId) {
+      const grants: GrantRecord[] = [];
+      let nextToken: string | null | undefined;
+      do {
+        const data = await grantQuery(LIST_GRANTS_BY_UNIT, { unitID: unitId, nextToken });
+        const page = data?.listCollaboratorAccessByUnitID;
+        grants.push(...(page?.items || []).filter(Boolean));
+        nextToken = page?.nextToken;
+      } while (nextToken);
+      return grants;
+    },
+    async getGrant(id) {
+      const data = await grantQuery(GET_GRANT, { id });
+      return data?.getCollaboratorAccess ?? null;
+    },
+    async createGrant(input) {
+      const data = await grantQuery(CREATE_GRANT, { input });
+      return data.createCollaboratorAccess;
+    },
+    async updateGrant(input) {
+      const data = await grantQuery(UPDATE_GRANT, { input });
+      return data.updateCollaboratorAccess;
+    },
+    async deleteGrant(id) {
+      await grantQuery(DELETE_GRANT, { input: { id } });
+    },
+    getUserGroups: (username) => groupManager.listGroupsForUser(username),
+  };
+}
+
+function grantCaller(
+  userId: string,
+  username: string | undefined,
+  claims: Record<string, any>,
+) {
+  const rawGroups = claims["cognito:groups"];
+  const groups: string[] = Array.isArray(rawGroups)
+    ? rawGroups
+    : typeof rawGroups === "string"
+      ? rawGroups.split(/[,\s]+/).filter(Boolean)
+      : [];
+  return { sub: userId, username, groups };
+}
+
+// ============================================================================
+// Squads (see squadMembership.ts)
+// ============================================================================
+
+const GET_SQUAD = /* GraphQL */ `
+  query GetSquad($id: ID!) {
+    getSquad(id: $id) { ${SQUAD_FIELDS} }
+  }
+`;
+const LIST_SQUADS_BY_SECTION = /* GraphQL */ `
+  query ListSquadsBySection($sectionID: String!, $nextToken: String) {
+    listSquadBySectionID(sectionID: $sectionID, nextToken: $nextToken) {
+      items { ${SQUAD_FIELDS} }
+      nextToken
+    }
+  }
+`;
+const CREATE_SQUAD = /* GraphQL */ `
+  mutation CreateSquad($input: CreateSquadInput!) {
+    createSquad(input: $input) { ${SQUAD_FIELDS} }
+  }
+`;
+const UPDATE_SQUAD = /* GraphQL */ `
+  mutation UpdateSquad($input: UpdateSquadInput!, $condition: ModelSquadConditionInput) {
+    updateSquad(input: $input, condition: $condition) { ${SQUAD_FIELDS} }
+  }
+`;
+const DELETE_SQUAD = /* GraphQL */ `
+  mutation DeleteSquad($input: DeleteSquadInput!, $condition: ModelSquadConditionInput) {
+    deleteSquad(input: $input, condition: $condition) { ${SQUAD_FIELDS} }
+  }
+`;
+
+async function squadQuery(query: string, variables: Record<string, unknown>) {
+  let result: any;
+  try {
+    result = await getClient().graphql({ query, variables });
+  } catch (err) {
+    if (isConditionalCheckFailure(err)) throw new SquadConflictError();
+    throw err;
+  }
+  if (result?.errors?.length) {
+    if (isConditionalCheckFailure(result)) throw new SquadConflictError();
+    throw new Error(result.errors[0]?.message || "Squad request failed");
+  }
+  return result?.data;
+}
+
+function createSquadStore(): SquadStore {
+  return {
+    async getSquad(id) {
+      const data = await squadQuery(GET_SQUAD, { id });
+      return (data?.getSquad as SquadRecord) ?? null;
+    },
+    async listSquadsBySection(sectionId) {
+      const squads: SquadRecord[] = [];
+      let nextToken: string | null | undefined;
+      do {
+        const data = await squadQuery(LIST_SQUADS_BY_SECTION, { sectionID: sectionId, nextToken });
+        const page = data?.listSquadBySectionID;
+        squads.push(...(page?.items || []).filter(Boolean));
+        nextToken = page?.nextToken;
+      } while (nextToken);
+      return squads;
+    },
+    async createSquad(input) {
+      const data = await squadQuery(CREATE_SQUAD, { input });
+      return data.createSquad;
+    },
+    async updateSquad(id, expectedVersion, patch) {
+      const guard = versionGuard(expectedVersion);
+      const data = await squadQuery(UPDATE_SQUAD, {
+        input: { ...patch, id, _version: guard.nextVersion },
+        condition: guard.condition,
+      });
+      return data.updateSquad;
+    },
+    async deleteSquad(id, expectedVersion) {
+      await squadQuery(DELETE_SQUAD, {
+        input: { id },
+        condition: versionGuard(expectedVersion).condition,
+      });
+    },
+    now: () => new Date().toISOString(),
+  };
+}
+
 export const handler: Handler = async (event: any, context: any) => {
   // Extract operation name from AppSync event
   const operationName = event.info?.fieldName || event.fieldName;
@@ -652,6 +859,11 @@ export const handler: Handler = async (event: any, context: any) => {
       revokeCollabAccessForSubs,
     );
 
+    const squadCaller = {
+      ...grantCaller(userId, username, claims),
+      username: username || userId,
+    };
+
     switch (operationName) {
       case "createSectionGroup":
         return await handleCreateSectionGroup(
@@ -684,7 +896,12 @@ export const handler: Handler = async (event: any, context: any) => {
       case "recomputeGradeAggregation":
         return await handleRecomputeGradeAggregation(args, userId, claims);
       case "listSectionStudents":
-        return await handleListSectionStudents(args, userId, groupManager);
+        return await handleListSectionStudents(
+          args,
+          userId,
+          claims,
+          groupManager,
+        );
       case "createPeerReviewRoom":
         return await handleCreatePeerReviewRoom(
           args,
@@ -707,6 +924,22 @@ export const handler: Handler = async (event: any, context: any) => {
         return await handleSaveStudentResponse(args, userId, username, claims);
       case "getUnitsCdnCookie":
         return await handleGetUnitsCdnCookie();
+      case "grantCollaboratorAccess":
+        return await grantCollaboratorAccess(
+          createGrantStore(groupManager),
+          grantCaller(userId, username, claims),
+          args,
+        );
+      case "revokeCollaboratorAccess":
+        return await revokeCollaboratorAccess(
+          createGrantStore(groupManager),
+          grantCaller(userId, username, claims),
+          args,
+        );
+      case "squadAction":
+        return await runSquadAction(createSquadStore(), squadCaller, args);
+      case "listSectionSquads":
+        return await listSectionSquads(createSquadStore(), squadCaller, args);
       default:
         throw new Error(`Unknown operation: ${operationName}`);
     }
@@ -849,6 +1082,30 @@ async function handleCreateSectionGroup(
 /**
  * Adds user to section and creates assignments for all units
  */
+/**
+ * Finds the section with a join code. listSections applies the filter to one
+ * page of the table at a time, so the match can be on any page: keep reading
+ * until it turns up or the pages run out.
+ */
+async function findSectionByCode(code: string): Promise<any | null> {
+  const client = getClient();
+  let nextToken: string | null | undefined;
+  do {
+    const { data, errors }: any = await client.graphql({
+      query: LIST_SECTIONS_BY_CODE,
+      variables: { filter: { code: { eq: code } }, nextToken },
+    });
+    if (errors?.length) {
+      console.error("[Section] Section lookup by code failed:", errors);
+      throw new Error("Section lookup failed");
+    }
+    const match = data?.listSections?.items?.find(Boolean);
+    if (match) return match;
+    nextToken = data?.listSections?.nextToken;
+  } while (nextToken);
+  return null;
+}
+
 async function handleAddSelfToSection(
   args: any,
   userId: string,
@@ -858,26 +1115,14 @@ async function handleAddSelfToSection(
   const { code } = args;
 
   try {
-    // Look up Section by code using GraphQL
-    const client = getClient();
-    const { data: listData, errors: lookupErrors } = await client.graphql({
-      query: LIST_SECTIONS_BY_CODE,
-      variables: {
-        filter: { code: { eq: code } },
-      },
-    });
-
-    if (
-      lookupErrors ||
-      !listData?.listSections?.items ||
-      listData.listSections.items.length === 0
-    ) {
+    const section = await findSectionByCode(code);
+    if (!section) {
       console.error("[Section] Section not found with code:", code);
       throw new Error(`No section found with code ${code}`);
     }
 
-    const section = listData.listSections.items[0];
     const sectionId = section.id;
+    const client = getClient();
 
     // Add user to section learner group
     await groupManager.addLearner(username, sectionId);
@@ -1084,6 +1329,14 @@ async function handleRemoveStudentFromSection(
 
   await groupManager.removeLearner(username, sectionId);
 
+  // Squads are readable through their member list, not the learner group,
+  // so a removed student has to come off their squad too.
+  try {
+    await removeFromSectionSquads(createSquadStore(), sectionId, { username });
+  } catch (err) {
+    console.warn(`[removeStudentFromSection] squad cleanup failed for ${username}:`, err);
+  }
+
   return JSON.stringify({
     success: true,
     sectionId,
@@ -1265,24 +1518,20 @@ async function handleRecomputeGradeAggregation(
 }
 
 /**
- * Lists students in a section's learner group
+ * Lists students in a section's learner group, with their names and emails.
+ * Only the section's instructors and admins may see a roster: join codes are
+ * shared with students, so knowing the code proves nothing.
  */
 async function handleListSectionStudents(
   args: any,
   userId: string,
+  claims: Record<string, any>,
   groupManager: GroupManager,
 ): Promise<any[]> {
   const { sectionCode } = args;
 
   try {
-    // Look up section by code to get the actual UUID
-    const client = getClient();
-    const { data } = await client.graphql({
-      query: LIST_SECTIONS_BY_CODE,
-      variables: { filter: { code: { eq: sectionCode } } },
-    });
-
-    const section = data?.listSections?.items?.[0];
+    const section = await findSectionByCode(sectionCode);
     if (!section) {
       console.warn(
         `[listSectionStudents] No section found with code: ${sectionCode}`,
@@ -1291,6 +1540,7 @@ async function handleListSectionStudents(
     }
 
     const sectionId = section.id;
+    await authorizeSectionInstructor(sectionId, userId, claims);
 
     // Get learners from Cognito group
     const learners = await groupManager.listLearnersInSection(sectionId);

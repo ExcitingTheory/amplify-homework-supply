@@ -34,7 +34,6 @@ import {
   CONTRIBUTIONS_SELECTION,
   COSMETIC_REWARDS_SELECTION,
   DISCOVERIES_SELECTION,
-  MEMBERS_SELECTION,
   MODULE_PROGRESS_SELECTION,
   PERSONAL_BESTS_SELECTION,
   SKILL_PROGRESS_SELECTION,
@@ -57,6 +56,9 @@ import {
   toObject,
 } from "./selections";
 import { parseBattleStakes, type BattleStakes } from "./battleStakes";
+import { SQUAD_FIELDS } from "../shared/squadSelection";
+import { authorizeGamificationCall } from "./callerAccess";
+import { runGamificationAction } from "./engineActions";
 
 /**
  * Read published unit content from S3.
@@ -114,17 +116,20 @@ const LIST_ACTIVE_EASTER_EGGS = `query ListActiveEasterEggs {
 
 // Squad queries/mutations (SquadMembership model removed - members embedded in Squad.members)
 
+// Every field (SQUAD_FIELDS): squad live updates only reach members and
+// instructors when the mutation returns memberIds and instructorGroup, and the
+// app replaces the whole squad with what the mutation returned.
 const GET_SQUAD = `query GetSquad($id: ID!) {
-  getSquad(id: $id) { id name sectionID totalXP ${MEMBERS_SELECTION} _version _lastChangedAt _deleted }
+  getSquad(id: $id) { ${SQUAD_FIELDS} }
 }`;
 
 const UPDATE_SQUAD = `mutation UpdateSquad($input: UpdateSquadInput!, $condition: ModelSquadConditionInput) {
-  updateSquad(input: $input, condition: $condition) { id name totalXP ${MEMBERS_SELECTION} _version _lastChangedAt _deleted }
+  updateSquad(input: $input, condition: $condition) { ${SQUAD_FIELDS} }
 }`;
 
 const LIST_SQUADS_BY_SECTION = `query ListSquadsBySection($sectionID: String!) {
   listSquadBySectionID(sectionID: $sectionID) {
-    items { id name sectionID totalXP ${MEMBERS_SELECTION} _version _lastChangedAt _deleted }
+    items { ${SQUAD_FIELDS} }
   }
 }`;
 
@@ -143,9 +148,18 @@ const UPDATE_CHALLENGE = `mutation UpdateChallenge($input: UpdateGroupChallengeI
 
 const GET_STUDENT_MEMORY = `query GetStudentMemory($studentId: String!) {
   listStudentMemoryByStudentId(studentId: $studentId) {
-    items { id studentId memoryMarkdown structuredProfile lastUpdatedBy version _version _lastChangedAt _deleted }
+    items { id studentId unitID sectionID memoryMarkdown structuredProfile lastUpdatedBy version _version _lastChangedAt _deleted }
   }
 }`;
+
+/**
+ * The student's global memory record. Unit records (unitID) and section
+ * records (sectionID, read by the section's instructors) are separate.
+ */
+function pickGlobalMemory(memResult: any): any {
+  const items = memResult?.listStudentMemoryByStudentId?.items || [];
+  return items.find((m: any) => m != null && !m.unitID && !m.sectionID);
+}
 
 const CREATE_STUDENT_MEMORY = `mutation CreateStudentMemory($input: CreateStudentMemoryInput!) {
   createStudentMemory(input: $input) { id studentId memoryMarkdown structuredProfile _version _lastChangedAt _deleted }
@@ -1079,6 +1093,9 @@ export const handler: Handler = async (event) => {
   const gqlClient = getClient();
 
   try {
+    // Signed-in callers may act only on their own records (see callerAccess.ts).
+    authorizeGamificationCall(fieldName, args, identity);
+
     switch (fieldName) {
       case "awardXP":
         return await handleAwardXP(gqlClient, args, identity);
@@ -1137,6 +1154,8 @@ export const handler: Handler = async (event) => {
         return await handleClaimStorybookBadges(gqlClient, args, identity);
       case "applyBattleStakes":
         return await handleApplyBattleStakes(gqlClient, args);
+      case "gamificationAction":
+        return await runGamificationAction(identity, args);
       default:
         throw new Error(`Unknown operation: ${fieldName}`);
     }
@@ -2323,8 +2342,7 @@ async function handleUpdateStudentMemory(
     query: GET_STUDENT_MEMORY,
     variables: { studentId },
   });
-  const entries = memResult?.listStudentMemoryByStudentId?.items || [];
-  const existing = entries[0];
+  const existing = pickGlobalMemory(memResult);
 
   const timestamp = new Date().toISOString();
   const newSection = `\n\n---\n### ${source} (${timestamp})\n${feedbackMarkdown}`;
@@ -2382,7 +2400,7 @@ async function handleBootstrapStudentMemory(
     query: GET_STUDENT_MEMORY,
     variables: { studentId },
   });
-  const existing = memResult?.listStudentMemoryByStudentId?.items?.[0];
+  const existing = pickGlobalMemory(memResult);
   if (existing) {
     return { skipped: true, message: "Memory already exists for this student" };
   }
@@ -2896,7 +2914,7 @@ async function handleRebuildStudentMemoryProfile(
     query: GET_STUDENT_MEMORY,
     variables: { studentId },
   });
-  const existingMem = memResult?.listStudentMemoryByStudentId?.items?.[0];
+  const existingMem = pickGlobalMemory(memResult);
 
   if (existingMem) {
     const { data: updated } = await gqlClient.graphql({

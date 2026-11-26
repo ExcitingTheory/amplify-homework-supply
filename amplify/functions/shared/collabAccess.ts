@@ -2,6 +2,7 @@ import type {
   CollabAccessMode,
   CollabDocumentRef,
 } from "./collabTicket";
+import { isGrantFromUnitOwner } from "../../../src/utils/collaboratorGrants.js";
 
 interface AccessRecord {
   [key: string]: unknown;
@@ -24,6 +25,7 @@ export interface CollabUnitRecord extends AccessRecord {
 export interface CollabCollaboratorRecord extends Record<string, unknown> {
   collaboratorId?: unknown;
   permission?: unknown;
+  owner?: unknown;
   _deleted?: unknown;
   deletedAt?: unknown;
 }
@@ -153,7 +155,9 @@ async function unitAccess(
       (typeof collaborator.deletedAt === "string" &&
         collaborator.deletedAt.length > 0) ||
       typeof collaborator.collaboratorId !== "string" ||
-      !identifiers.has(collaborator.collaboratorId)
+      !identifiers.has(collaborator.collaboratorId) ||
+      // Only grants the unit's owner made; anyone could once write their own.
+      !isGrantFromUnitOwner(collaborator.owner, unit.owner)
     ) {
       continue;
     }

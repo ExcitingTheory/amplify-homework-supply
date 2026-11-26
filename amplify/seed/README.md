@@ -154,7 +154,8 @@ open the recordings through `getStudentSubmissionUrls`.
 | student4 | Japanese Greetings | Typed ありがと (misspelled) and a silent recording (empty transcript, flagged for review) |
 
 The Japanese unit has a word-recall block (`answer`, text, audio and writing)
-for these answers. Seeded block keys (`vocab-recall-1`, `custom-ai-1`) are
-labels: in the app, block keys are Lexical node keys assigned at load time.
+for these answers. The seeded blocks persist their response IDs
+(`vocab-recall-1`, `custom-ai-1`), matching the keys in the seeded grades and
+responses.
 Assets and how to regenerate them:
 [`test/mocks/student-responses`](../../test/mocks/student-responses/README.md).

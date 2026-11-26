@@ -162,134 +162,6 @@ export async function generateSectionStudentSummary({
   };
 }
 
-export async function saveSectionStudentSummary({
-  sectionId,
-  studentId,
-  sectionName,
-  studentLabel,
-  summaryText,
-  summaryVersion,
-  note,
-  aggregate,
-}: {
-  sectionId: string;
-  studentId: string;
-  sectionName: string;
-  studentLabel: string;
-  summaryText: string;
-  summaryVersion: string;
-  note: string;
-  aggregate: { completionRate: number; xp: number; level: number; streak: number };
-}): Promise<{ success: boolean; error?: string; profile?: Record<string, any> }> {
-  if (!sectionId || !studentId || !summaryText.trim()) {
-    return {
-      success: false,
-      error: "Section, student, and summary text are required.",
-    };
-  }
-
-  let username: string | null = null;
-  try {
-    const session = await runWithAmplifyServerContext({
-      nextServerContext: { cookies },
-      operation: (contextSpec) => fetchAuthSession(contextSpec),
-    });
-    username =
-      (session?.tokens?.idToken?.payload?.["cognito:username"] as
-        string | undefined) ||
-      (session?.tokens?.idToken?.payload?.sub as string | undefined) ||
-      null;
-  } catch {
-    return { success: false, error: "You must be signed in to save section summaries." };
-  }
-
-  if (!username) {
-    return { success: false, error: "You must be signed in to save section summaries." };
-  }
-
-  const client = getServerClient();
-
-  try {
-    const { data: existingProfiles, errors: listErrors } = await (client as any).models.StudentProfile.list({
-      filter: {
-        sectionID: { eq: sectionId },
-        studentId: { eq: studentId },
-      },
-      limit: 20,
-    });
-
-    if (listErrors?.length) {
-      return {
-        success: false,
-        error: listErrors[0]?.message || "Unable to load the student profile for summary persistence.",
-      };
-    }
-
-    const currentProfile = (existingProfiles || [])[0];
-    const nextProfile = currentProfile || {
-      studentId,
-      sectionID: sectionId,
-      studentName: studentLabel,
-      owner: username,
-      totalXP: 0,
-      level: 1,
-      currentStreak: 0,
-      totalSubmissions: 0,
-      completedAssignments: 0,
-    };
-
-    const { data: savedProfile, errors } = currentProfile
-      ? await (client as any).models.StudentProfile.update({
-          id: currentProfile.id,
-          _version: currentProfile._version,
-          summaryText: summaryText.trim(),
-          summaryVersion: summaryVersion,
-          summaryGeneratedAt: new Date().toISOString(),
-          summaryContext: {
-            sectionName,
-            studentLabel,
-            note,
-            aggregate,
-          },
-        })
-      : await (client as any).models.StudentProfile.create({
-          studentId,
-          sectionID: sectionId,
-          studentName: studentLabel,
-          owner: username,
-          totalXP: aggregate.xp,
-          level: aggregate.level,
-          currentStreak: aggregate.streak,
-          totalSubmissions: 0,
-          completedAssignments: 0,
-          summaryText: summaryText.trim(),
-          summaryVersion: summaryVersion,
-          summaryGeneratedAt: new Date().toISOString(),
-          summaryContext: {
-            sectionName,
-            studentLabel,
-            note,
-            aggregate,
-          },
-        });
-
-    if (errors?.length) {
-      return {
-        success: false,
-        error: errors[0]?.message || "Unable to save the section summary.",
-      };
-    }
-
-    return { success: true, profile: savedProfile || nextProfile };
-  } catch (error: any) {
-    console.error("[studentProfile action] saveSectionStudentSummary", error);
-    return {
-      success: false,
-      error: error?.message || "Unable to save the section summary.",
-    };
-  }
-}
-
 export async function getSectionStudentProfile(
   sectionId: string,
   studentId: string,
@@ -321,20 +193,18 @@ export async function getSectionStudentProfile(
 
   const [sectionRes, profileRes, memoryRes, actionRes] = await Promise.all([
     (client as any).models.Section.get({ id: sectionId }),
-    (client as any).models.StudentProfile.list({
-      filter: {
-        sectionID: { eq: sectionId },
-        studentId: { eq: studentId },
-      },
-      limit: 20,
-    }),
-    (client as any).models.StudentMemory.list({
-      filter: {
-        sectionID: { eq: sectionId },
-        studentId: { eq: studentId },
-      },
-      limit: 20,
-    }),
+    // This section's numbers: student profiles are private to the student,
+    // and SectionProgress is what the section's instructors can read.
+    (client as any).models.SectionProgress.listSectionProgressByStudentId(
+      { studentId },
+      { filter: { sectionId: { eq: sectionId } }, limit: 100 },
+    ),
+    // Index query on the student, so the limit doesn't cut off the section
+    // record (a filtered list scans only `limit` items).
+    (client as any).models.StudentMemory.listStudentMemoryByStudentId(
+      { studentId },
+      { filter: { sectionID: { eq: sectionId } }, limit: 100 },
+    ),
     (client as any).models.StudentActionRecord.list({
       filter: {
         sectionID: { eq: sectionId },

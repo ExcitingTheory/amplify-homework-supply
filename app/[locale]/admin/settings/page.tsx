@@ -15,6 +15,7 @@ import SectionContext from "@/context/sectionContext";
 import { SectionProvider } from "@/context/sectionContext";
 import { getAmplifyClient } from "@/utils/amplifyClient";
 import { serializeBattleStakes } from "@/utils/battleStakes";
+import { squadAccessGroups } from "@/utils/squadGroups";
 import { generateCampaignNarrative } from "../../../actions/gamification";
 import { useRouter, useParams, usePathname } from "next/navigation";
 import SectionLocationDefaults from "./SectionLocationDefaults";
@@ -458,7 +459,12 @@ function GamificationAdmin() {
         await client.models.Squad.create({
           name,
           sectionID,
+          // The section's instructors can read it; students join it through
+          // the squad functions (see Squad auth rules).
+          ...squadAccessGroups(sectionID),
           totalXP: 0,
+          members: [],
+          memberIds: [],
         });
       } catch (err) {
         console.error("[GamificationAdmin] Failed to create Squad:", err);

@@ -13,6 +13,7 @@ import {
   CognitoIdentityProviderClient,
   AdminAddUserToGroupCommand,
   AdminGetUserCommand,
+  AdminListGroupsForUserCommand,
   AdminRemoveUserFromGroupCommand,
   CreateGroupCommand,
   DeleteGroupCommand,
@@ -238,6 +239,31 @@ export class GroupManager {
     if (revocationFailed) throw revocationError;
   }
 
+  /** A user's Cognito group names; empty when the user doesn't exist. */
+  async listGroupsForUser(username: string): Promise<string[]> {
+    const groups: string[] = [];
+    let nextToken: string | undefined;
+    try {
+      do {
+        const response = await this.cognitoClient.send(
+          new AdminListGroupsForUserCommand({
+            UserPoolId: this.userPoolId,
+            Username: username,
+            NextToken: nextToken,
+          }),
+        );
+        for (const group of response.Groups || []) {
+          if (group.GroupName) groups.push(group.GroupName);
+        }
+        nextToken = response.NextToken;
+      } while (nextToken);
+    } catch (error: any) {
+      if (error?.name === "UserNotFoundException") return [];
+      throw error;
+    }
+    return groups;
+  }
+
   private async getUserSub(username: string): Promise<string> {
     const user = await this.cognitoClient.send(
       new AdminGetUserCommand({
@@ -310,14 +336,23 @@ export class GroupManager {
     const groupName = this.getLearnerGroupName(sectionId);
 
     try {
-      const response = await this.cognitoClient.send(
-        new ListUsersInGroupCommand({
-          GroupName: groupName,
-          UserPoolId: this.userPoolId,
-        }),
-      );
+      // Cognito returns at most 60 users per call; page through the rest.
+      const users: any[] = [];
+      let nextToken: string | undefined;
+      do {
+        const response = await this.cognitoClient.send(
+          new ListUsersInGroupCommand({
+            GroupName: groupName,
+            UserPoolId: this.userPoolId,
+            Limit: 60,
+            NextToken: nextToken,
+          }),
+        );
+        users.push(...(response.Users || []));
+        nextToken = response.NextToken;
+      } while (nextToken);
 
-      return response.Users || [];
+      return users;
     } catch (error: any) {
       if (
         error.name === "ResourceNotFoundException" ||

@@ -19,6 +19,7 @@ import {
   type PrefetchStatus,
 } from "./OfflineDataStore";
 import { loadContent } from "../utils/unitContentStorage";
+import { pickGlobalMemory } from "../utils/studentMemory";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -228,7 +229,7 @@ export async function prefetchAssignment(
       const memoryResult = await client.models.StudentMemory.list({
         filter: { studentId: { eq: username } },
       });
-      const memory = memoryResult.data?.[0];
+      const memory = pickGlobalMemory(memoryResult.data);
       if (memory) {
         await cacheStudentMemory({
           id: memory.id,

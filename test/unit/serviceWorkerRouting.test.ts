@@ -1,9 +1,17 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const { strategies } = vi.hoisted(() => ({ strategies: [] as any[] }));
+
 vi.mock("@serwist/next/worker", () => ({ defaultCache: [] }));
 vi.mock("serwist", () => {
   class Strategy {
+    options: any;
+    handle = vi.fn();
+    constructor(options?: any) {
+      this.options = options;
+      strategies.push(this);
+    }
     addEventListeners() {}
   }
   return {
@@ -16,26 +24,36 @@ vi.mock("serwist", () => {
   };
 });
 
+type FetchEventLike = { request: Request; respondWith: ReturnType<typeof vi.fn> };
+
 describe("service worker request routing", () => {
-  let fetchHandler: (event: { request: Request; respondWith: ReturnType<typeof vi.fn> }) => void;
+  let fetchHandler: (event: FetchEventLike) => void;
   let activateHandler: (event: { waitUntil: ReturnType<typeof vi.fn> }) => void;
   const cachedResponse = new Response("cached media");
-  const cacheMatch = vi.fn();
+  const networkResponse = new Response("from the network");
   const cacheDelete = vi.fn();
+  const networkFetch = vi.fn();
+
+  const mediaStrategy = () =>
+    strategies.find((s) => s.options?.cacheName === "s3-media-v4");
 
   beforeEach(async () => {
     vi.resetModules();
     vi.clearAllMocks();
-    cacheMatch.mockResolvedValue(cachedResponse);
+    strategies.length = 0;
     cacheDelete.mockResolvedValue(true);
+    networkFetch.mockResolvedValue(networkResponse);
     vi.stubGlobal("self", {
+      __CDN_DOMAIN__: "cdn.example.com",
       addEventListener(type: string, handler: typeof fetchHandler & typeof activateHandler) {
         if (type === "fetch") fetchHandler = handler;
         if (type === "activate") activateHandler = handler;
       },
     });
-    vi.stubGlobal("caches", { match: cacheMatch, delete: cacheDelete });
+    vi.stubGlobal("caches", { delete: cacheDelete });
+    vi.stubGlobal("fetch", networkFetch);
     await import("../../src/sw");
+    mediaStrategy().handle.mockResolvedValue(cachedResponse);
   });
 
   afterEach(() => vi.unstubAllGlobals());
@@ -51,27 +69,66 @@ describe("service worker request routing", () => {
     const respondWith = vi.fn();
     fetchHandler({ request: new Request(url, { method }), respondWith });
     expect(respondWith).not.toHaveBeenCalled();
-    expect(cacheMatch).not.toHaveBeenCalled();
+    expect(mediaStrategy().handle).not.toHaveBeenCalled();
   });
 
   it.each([
-    "https://bucket.s3.us-east-1.amazonaws.com/audio.mp3?signature=first",
-    "https://s3.amazonaws.com/bucket/audio.mp3?signature=second",
+    "https://bucket.s3.us-east-1.amazonaws.com/protected/us-east-1%3Aabc/audio.mp3?signature=first",
+    "https://s3.amazonaws.com/bucket/public/audio.mp3?signature=second",
     "https://bucket.s3-us-west-2.amazonaws.com/audio.mp3",
     "https://bucket.s3.cn-north-1.amazonaws.com.cn/audio.mp3",
-  ])("retains path-keyed media caching for %s", async (url) => {
+    "https://cdn.example.com/protected/abc/lesson.pdf?Signature=x",
+  ])("caches shared media through the expiring strategy: %s", async (url) => {
     const respondWith = vi.fn();
-    fetchHandler({ request: new Request(url), respondWith });
+    const event = { request: new Request(url), respondWith };
+    fetchHandler(event);
     expect(respondWith).toHaveBeenCalledOnce();
     expect(await respondWith.mock.calls[0][0]).toBe(cachedResponse);
-    const parsed = new URL(url);
-    expect(cacheMatch).toHaveBeenCalledWith(`${parsed.origin}${parsed.pathname}`);
+    expect(mediaStrategy().handle).toHaveBeenCalledWith(event);
+    expect(networkFetch).not.toHaveBeenCalled();
   });
 
-  it("removes the legacy cache containing unsafe responses on activation", async () => {
+  it("keys media by path so a fresh signature reuses the cached file", async () => {
+    const keyPlugin = mediaStrategy().options.plugins.find(
+      (plugin: any) => typeof plugin.cacheKeyWillBeUsed === "function",
+    );
+    const url = "https://bucket.s3.us-east-1.amazonaws.com/public/audio.mp3?X-Amz-Signature=abc";
+    await expect(
+      keyPlugin.cacheKeyWillBeUsed({ request: new Request(url), mode: "read" }),
+    ).resolves.toBe("https://bucket.s3.us-east-1.amazonaws.com/public/audio.mp3");
+  });
+
+  it.each([
+    "https://bucket.s3.us-east-1.amazonaws.com/private/us-east-1%3Aabc/call-response/take.webm?X-Amz-Signature=a",
+    "https://s3.amazonaws.com/bucket/private/us-east-1:abc/submission.png?X-Amz-Signature=b",
+    "https://bucket.s3.us-east-1.amazonaws.com/private%2Fus-east-1%3Aabc%2Fdebug%2Fsnapshot.json",
+    "https://cdn.example.com/private/us-east-1:abc/submission.jpg?Signature=c",
+  ])("never caches owner-only files: %s", async (url) => {
+    const respondWith = vi.fn();
+    const request = new Request(url);
+    fetchHandler({ request, respondWith });
+    expect(respondWith).toHaveBeenCalledOnce();
+    expect(await respondWith.mock.calls[0][0]).toBe(networkResponse);
+    expect(networkFetch).toHaveBeenCalledWith(request);
+    expect(mediaStrategy().handle).not.toHaveBeenCalled();
+  });
+
+  it("answers offline when neither the cache nor the network has the file", async () => {
+    mediaStrategy().handle.mockRejectedValue(new Error("no-response"));
+    const respondWith = vi.fn();
+    fetchHandler({
+      request: new Request("https://bucket.s3.us-east-1.amazonaws.com/public/a.mp3"),
+      respondWith,
+    });
+    const response = await respondWith.mock.calls[0][0];
+    expect(response.status).toBe(503);
+  });
+
+  it("removes earlier media caches on activation", async () => {
     const waitUntil = vi.fn();
     activateHandler({ waitUntil });
     await waitUntil.mock.calls[0][0];
     expect(cacheDelete).toHaveBeenCalledWith("s3-media-v2");
+    expect(cacheDelete).toHaveBeenCalledWith("s3-media-v3");
   });
 });

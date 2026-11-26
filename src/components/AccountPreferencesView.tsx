@@ -50,36 +50,14 @@ export function AccountPreferencesView({
   const t = useTranslations("components");
   const tPagesDefault = useTranslations("pages");
   const tPages: (key: string) => string = tPagesProp ?? tPagesDefault;
-  const privacyHeading = tPages("settings.privacy.heading");
-  const leaderboardOptInLabel = tPages("settings.privacy.leaderboardOptIn");
-  const leaderboardOptInHint = tPages("settings.privacy.leaderboardOptInHint");
   const isBare = variant === "bare";
   const Group: React.ElementType = isBare ? Box : Card;
   const groupSx = isBare ? undefined : CARD_SX;
 
   const content = (
     <>
-      {/* Privacy */}
-      <Group sx={groupSx}>
-        <Typography variant="h5" gutterBottom>
-          {privacyHeading}
-        </Typography>
-        <FormControlLabel
-          data-testid="setting-leaderboard-opt-in"
-          control={
-            <Switch
-              checked={s.leaderboardOptIn !== false}
-              onChange={(e) => onToggle("leaderboardOptIn", e.target.checked)}
-            />
-          }
-          label={leaderboardOptInLabel}
-        />
-        <Typography variant="body2" color="text.secondary" sx={{ ml: 4 }}>
-          {leaderboardOptInHint}
-        </Typography>
-      </Group>
-
-      {isBare && <Divider sx={{ my: 2 }} />}
+      {/* No leaderboard opt-in: leaderboards are only for the section's
+          instructors, so there is no student-facing ranking to opt into. */}
 
       {/* Accessibility */}
       <Group sx={groupSx}>

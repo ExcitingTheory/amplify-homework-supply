@@ -40,10 +40,10 @@ export default async function SectionStudentsPage({
   let students: Array<{ id: string; name?: string; email?: string }> = [];
 
   try {
-    const [sectionRes, roster] = await Promise.all([
-      (client as any).models.Section.get({ id }),
-      listSectionStudents(id),
-    ]);
+    const sectionRes = await (client as any).models.Section.get({ id });
+    // The roster query looks sections up by join code, not by id.
+    const sectionCode: string | undefined = sectionRes?.data?.code;
+    const roster = sectionCode ? await listSectionStudents(sectionCode) : null;
 
     sectionName = sectionRes?.data?.name || sectionName;
     students = (roster?.success ? roster.students || [] : []).filter(

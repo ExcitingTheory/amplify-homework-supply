@@ -14,6 +14,7 @@ import {
 } from "../../app/actions/gamification";
 import { summarizeFeedback as summarizeFeedbackAction } from "../../app/actions/feedback";
 import AuthContext from "../context/authContext";
+import { pickLearnerAssignment } from "../utils/learnerSection";
 import { useWorkbookCollaboration } from "../yjs/workbookHooks";
 import { trackWorkbookStarted, trackGradeSubmitted } from "../utils/analytics";
 import {
@@ -298,10 +299,16 @@ const UnitProvider = ({ children, id }) => {
           filter: { unitID: { eq: id } },
         });
         if (cancelled) return;
-        // First assignment matching this unit for the current user; prefer one
-        // carrying a sectionID for section-scoped features.
+        // Assignments are per section and learners can read every one, so
+        // prefer the assignment for a section this learner is in (their
+        // section-{id}-learners group). Fall back to any assignment with a
+        // sectionID (instructor preview), then any assignment.
         const valid = (assignments || []).filter((a) => a != null);
-        const matched = valid.find((a) => a.sectionID) || valid[0] || null;
+        const matched =
+          pickLearnerAssignment(valid, authSession?.groups) ||
+          valid.find((a) => a.sectionID) ||
+          valid[0] ||
+          null;
         setAssignmentRecord(matched);
         if (matched?.sectionID) {
           setSectionId(matched.sectionID);
@@ -323,7 +330,9 @@ const UnitProvider = ({ children, id }) => {
     return () => {
       cancelled = true;
     };
-  }, [id, user, authLoading]);
+    // Groups key, not the array, so a re-render doesn't refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, user, authLoading, (authSession?.groups || []).join(",")]);
 
   // Fetch the Section's late-work policy (section-wide default + per-unit
   // overrides) once sectionId is known — needed to resolve late-submission
@@ -811,7 +820,9 @@ const UnitProvider = ({ children, id }) => {
               unitAccuracy,
               weakAreas,
               strongAreas,
-              { sourceType: "workbook" },
+              // sectionID also updates the student's section memory, which
+              // the section's instructors see on the student page.
+              { sourceType: "workbook", sectionID: sectionId || undefined },
             ).catch((err) =>
               console.error("[unitContext] updateLearningMemory error:", err),
             );
@@ -1161,13 +1172,15 @@ const UnitProvider = ({ children, id }) => {
       const { data: record, errors } =
         await client.models.PracticeSession.create({
           unitID: id,
+          // The learner's section for this unit, when known.
+          ...(sectionId ? { sectionID: sectionId } : {}),
           ...data,
         });
       if (errors?.length)
         console.error("[UnitContext] createPracticeSession errors:", errors);
       return record;
     },
-    [id],
+    [id, sectionId],
   );
 
   const updatePracticeSession = React.useCallback(

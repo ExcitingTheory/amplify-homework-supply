@@ -9,6 +9,7 @@
 
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText } from "ai";
+import { sanitizePromptData } from "@/utils/promptSecurity";
 
 function getOpenAI() {
   const apiKey = process.env.OPENAI_API_KEY;
@@ -32,10 +33,11 @@ export async function chatCompletion(params: {
 }): Promise<string> {
   const openai = getOpenAI();
   const model = params.model || "gpt-4o";
+  const messages = sanitizePromptData(params.messages);
 
   const { text } = await generateText({
     model: openai(model),
-    messages: params.messages,
+    messages,
     temperature: 0.7,
     maxOutputTokens: 4000,
     ...(params.responseFormat

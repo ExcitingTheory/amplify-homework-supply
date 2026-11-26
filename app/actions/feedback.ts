@@ -9,6 +9,7 @@
 
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText } from "ai";
+import { sanitizeInput } from "@/utils/promptSecurity";
 
 function getOpenAI() {
   const apiKey = process.env.OPENAI_API_KEY;
@@ -25,6 +26,8 @@ export async function summarizeFeedback(params: {
   gradeData: string;
 }): Promise<string> {
   const openai = getOpenAI();
+  const assignmentData = sanitizeInput(params.assignmentData);
+  const gradeData = sanitizeInput(params.gradeData);
 
   const { text } = await generateText({
     model: openai("gpt-4o-mini"),
@@ -36,11 +39,11 @@ Respond with JSON: { "overall": string, "strengths": string[], "improvements": s
 
 ---
 # Assignment
-${params.assignmentData}
+${assignmentData}
 
 ---
 # Student Grade
-${params.gradeData}
+${gradeData}
 ---
 
 Summarize the student's performance. Identify what they did well and where they can improve.`,

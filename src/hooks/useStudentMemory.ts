@@ -4,6 +4,9 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { getAmplifyClient } from '../utils/amplifyClient';
+import { pickGlobalMemory, type MemoryKindFields } from '../utils/studentMemory';
+
+type MemoryRecord = MemoryKindFields & { memoryMarkdown?: string | null };
 
 export function useStudentMemory(studentId?: string): string | undefined {
   const [memory, setMemory] = useState<string | undefined>(undefined);
@@ -19,9 +22,9 @@ export function useStudentMemory(studentId?: string): string | undefined {
     client.models.StudentMemory.list({
       filter: { studentId: { eq: studentId } },
     }).then(({ data }: any) => {
-      const items = data || [];
-      if (items.length > 0 && items[0]?.memoryMarkdown) {
-        setMemory(items[0].memoryMarkdown);
+      const memory = pickGlobalMemory<MemoryRecord>(data);
+      if (memory?.memoryMarkdown) {
+        setMemory(memory.memoryMarkdown);
       }
     }).catch((err: any) => {
       console.warn('[useStudentMemory] Failed to fetch memory:', err);

@@ -253,7 +253,9 @@ export default function CallResponsePlayer({
           const attempt =
             (attemptsRef.current[response.id] ?? 0) + 1;
           attemptsRef.current[response.id] = attempt;
-          const audioPath = `protected/${identityId}/call-response/${unitId}/${blockId}/${response.id}-${attempt}.${extension}`;
+          // Student recordings are private: protected/ is readable by every
+          // signed-in user (see amplify/storage/resource.ts).
+          const audioPath = `private/${identityId}/call-response/${unitId}/${blockId}/${response.id}-${attempt}.${extension}`;
           await uploadData({
             path: audioPath,
             data: blob,

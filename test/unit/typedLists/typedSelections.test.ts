@@ -121,6 +121,14 @@ describe("typed selections match amplify/data/resource.ts", () => {
     expect(schemaSource).toMatch(/moderation: ModerationInfo/);
   });
 
+  it("supports typed moderation on File records", () => {
+    const fileModel = schemaSource.slice(
+      schemaSource.indexOf("File: a\n    .model({"),
+      schemaSource.indexOf("\n  Word: a"),
+    );
+    expect(fileModel).toMatch(/moderation: ModerationInfo/);
+  });
+
   it("keeps the input allow-lists in step with the custom types", () => {
     expect([...LEVEL_THRESHOLD_FIELDS].sort()).toEqual(declaredFields("LevelThreshold").sort());
     expect([...COSMETIC_REWARD_FIELDS].sort()).toEqual(declaredFields("CosmeticRewardEntry").sort());

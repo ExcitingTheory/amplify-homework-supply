@@ -56,7 +56,7 @@ import {
 } from "@aws-sdk/client-appsync";
 import { S3Client } from "@aws-sdk/client-s3";
 import { readFile, writeFile } from "node:fs/promises";
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Schema } from "../data/resource";
@@ -111,13 +111,16 @@ import {
 import { buildCallResponseScript } from "../../scripts/thoth/buildCallResponseScript";
 import {
   biologyAIScenario,
+  biologyAIBlock,
   japaneseVocabScenario,
+  japaneseVocabBlock,
   seedGradeResponses,
   VOCAB_BLOCK_KEY,
   AI_BLOCK_KEY,
   type SeedResponsesContext,
 } from "./studentResponses";
 import { seedCollabUnitHistory } from "./collabHistorySeed";
+import { embeddingKey } from "../../src/utils/embeddingKey";
 
 const seedDir = dirname(fileURLToPath(import.meta.url));
 const mocksDir = resolve(seedDir, "../../test/mocks");
@@ -887,14 +890,7 @@ const japaneseUnitContent = {
       },
       // Word recall: the definition is shown and the student types, says or
       // writes the word. Seeded answers for it are GradeResponse items.
-      {
-        type: "answer",
-        version: 1,
-        wordIDs: [words[0].id, words[1].id, words[2].id],
-        requestDefinition: false,
-        allowedInput: ["text", "audio", "writing"],
-        promptMethod: ["text"],
-      },
+      japaneseVocabBlock([words[0].id, words[1].id, words[2].id]),
     ],
   },
 };
@@ -1001,16 +997,7 @@ const biologyAIExerciseContent = {
           },
         ],
       },
-      {
-        type: "custom-ai",
-        version: 1,
-        ids: [] as string[], // Will be populated with actual question IDs after creation
-        inputMode: "text",
-        criteria:
-          "Grade based on scientific accuracy and completeness. Award full marks for correctly identifying the reactants, products, and location of photosynthesis. Partial credit for incomplete but correct answers.",
-        allowedInput: ["text", "audio"],
-        format: "",
-      },
+      biologyAIBlock([questions[1].id, questions[2].id]),
     ],
   },
 };
@@ -1063,19 +1050,10 @@ console.log(JSON.stringify(unitsResponse, null, 2));
 console.log(`✅ Created ${units.length} units`);
 
 // Upload unit content to S3 for published units
-// Populate the custom-ai block's question IDs with actual created question IDs
-const aiExerciseContent = structuredClone(biologyAIExerciseContent);
-const customAIBlock = aiExerciseContent.root.children.find(
-  (c: any) => c.type === "custom-ai",
-);
-if (customAIBlock) {
-  customAIBlock.ids = [questions[1].id, questions[2].id]; // photosynthesis questions
-}
-
 const unitContentMap: Record<number, string> = {
   0: JSON.stringify(japaneseUnitContent),
   1: JSON.stringify(biologyUnitContent),
-  3: JSON.stringify(aiExerciseContent),
+  3: JSON.stringify(biologyAIExerciseContent),
 };
 
 for (const [idx, content] of Object.entries(unitContentMap)) {
@@ -1120,7 +1098,7 @@ for (const result of collabHistoryResults) {
 }
 
 // Upload seed embeddings to S3 for units, words, and questions
-// Path: protected/{identityId}/embeddings/{modelName}/{modelId}.json
+// Path: private/{identityId}/embeddings/{modelName}/{modelId}.json
 console.log("\n🧮 Uploading seed embeddings to S3...");
 
 function makeFakeEmbedding(wordCount: number): object {
@@ -1143,7 +1121,7 @@ const embeddingUploads: Promise<any>[] = [];
 
 // Unit embeddings
 for (const unit of units) {
-  const path = `protected/${instructor1IdentityId}/embeddings/unit/${unit.id}.json`;
+  const path = embeddingKey(instructor1IdentityId, "unit", unit.id);
   embeddingUploads.push(
     uploadData({
       path,
@@ -1155,7 +1133,7 @@ for (const unit of units) {
 
 // Word embeddings
 for (const word of words) {
-  const path = `protected/${instructor1IdentityId}/embeddings/word/${word.id}.json`;
+  const path = embeddingKey(instructor1IdentityId, "word", word.id);
   embeddingUploads.push(
     uploadData({
       path,
@@ -1167,7 +1145,7 @@ for (const word of words) {
 
 // Question embeddings
 for (const question of questions) {
-  const path = `protected/${instructor1IdentityId}/embeddings/question/${question.id}.json`;
+  const path = embeddingKey(instructor1IdentityId, "question", question.id);
   embeddingUploads.push(
     uploadData({
       path,
@@ -1296,8 +1274,21 @@ const defaultSectionLocation = {
   buildingName: "Learning Center",
 };
 
+// Section IDs are chosen up front so the section Cognito groups follow the
+// app's naming, section-{sectionId}-instructors / -learners (groupManager,
+// unitContext, leaderboardStream, section memory and squads all build group
+// names from the section ID). Grade, SectionProgress, StudentMemory and Squad
+// auth rules compare against these names.
+const jpn101SectionId = randomUUID();
+const bio101SectionId = randomUUID();
+const JPN101_INSTRUCTORS = `section-${jpn101SectionId}-instructors`;
+const JPN101_LEARNERS = `section-${jpn101SectionId}-learners`;
+const BIO101_INSTRUCTORS = `section-${bio101SectionId}-instructors`;
+const BIO101_LEARNERS = `section-${bio101SectionId}-learners`;
+
 const sectionsResponse = await Promise.all([
   client.models.Section.create({
+    id: jpn101SectionId,
     name: "Japanese 101 - Period 1",
     description: "Beginner Japanese for 9th grade",
     status: "PUBLISHED",
@@ -1322,9 +1313,9 @@ const sectionsResponse = await Promise.all([
     gradeAggregationMethod: "MEDIAN",
     featuredImage: `protected/${instructor1IdentityId}/files/pattern-texture.png`,
     thumbnail: `protected/${instructor1IdentityId}/files/pattern-texture.png`,
-    learner: "section-jpn101-learners",
-    readableGroups: ["section-jpn101-instructors", "section-jpn101-learners"],
-    writableGroups: ["section-jpn101-instructors"],
+    learner: JPN101_LEARNERS,
+    readableGroups: [JPN101_INSTRUCTORS, JPN101_LEARNERS],
+    writableGroups: [JPN101_INSTRUCTORS],
     gamificationConfig: {
       easterEggsEnabled: true,
       groupChallengesEnabled: true,
@@ -1359,6 +1350,7 @@ const sectionsResponse = await Promise.all([
     },
   }),
   client.models.Section.create({
+    id: bio101SectionId,
     name: "Biology 101 - Period 3",
     description: "Introduction to Biology",
     status: "PUBLISHED",
@@ -1383,9 +1375,9 @@ const sectionsResponse = await Promise.all([
     acceptWorkOutsideSectionDates: false,
     featuredImage: `protected/${instructor1IdentityId}/files/chloroplast-diagram.jpg`,
     thumbnail: `protected/${instructor1IdentityId}/files/animals-photo.jpg`,
-    learner: "section-bio101-learners",
-    readableGroups: ["section-bio101-instructors", "section-bio101-learners"],
-    writableGroups: ["section-bio101-instructors"],
+    learner: BIO101_LEARNERS,
+    readableGroups: [BIO101_INSTRUCTORS, BIO101_LEARNERS],
+    writableGroups: [BIO101_INSTRUCTORS],
     gamificationConfig: {
       easterEggsEnabled: true,
       groupChallengesEnabled: false,
@@ -1411,10 +1403,10 @@ console.log(`✅ Created ${sections.length} sections`);
 console.log("\n👥 Creating section Cognito groups and enrolling students...");
 
 const sectionGroups = [
-  "section-jpn101-instructors",
-  "section-jpn101-learners",
-  "section-bio101-instructors",
-  "section-bio101-learners",
+  JPN101_INSTRUCTORS,
+  JPN101_LEARNERS,
+  BIO101_INSTRUCTORS,
+  BIO101_LEARNERS,
 ];
 
 for (const groupName of sectionGroups) {
@@ -1437,8 +1429,8 @@ for (const groupName of sectionGroups) {
 
 // Enroll instructor1 in instructor groups
 for (const grp of [
-  "section-jpn101-instructors",
-  "section-bio101-instructors",
+  JPN101_INSTRUCTORS,
+  BIO101_INSTRUCTORS,
 ]) {
   try {
     await addToSectionGroup(TEST_USERS.instructor1.username, grp);
@@ -1450,12 +1442,12 @@ for (const grp of [
 
 // Enroll students in learner groups
 const learnerEnrollments: [string, string][] = [
-  [TEST_USERS.student1.username, "section-jpn101-learners"],
-  [TEST_USERS.student1.username, "section-bio101-learners"],
-  [TEST_USERS.student2.username, "section-jpn101-learners"],
-  [TEST_USERS.student3.username, "section-jpn101-learners"],
-  [TEST_USERS.student3.username, "section-bio101-learners"],
-  [TEST_USERS.student4.username, "section-jpn101-learners"],
+  [TEST_USERS.student1.username, JPN101_LEARNERS],
+  [TEST_USERS.student1.username, BIO101_LEARNERS],
+  [TEST_USERS.student2.username, JPN101_LEARNERS],
+  [TEST_USERS.student3.username, JPN101_LEARNERS],
+  [TEST_USERS.student3.username, BIO101_LEARNERS],
+  [TEST_USERS.student4.username, JPN101_LEARNERS],
 ];
 
 for (const [username, groupName] of learnerEnrollments) {
@@ -1484,8 +1476,8 @@ const assignmentsResponse = await Promise.all([
     unitID: units[0].id,
     dueDate: tomorrow.toISOString(),
     status: "PUBLISHED",
-    readableGroups: ["section-jpn101-instructors", "section-jpn101-learners"],
-    writableGroups: ["section-jpn101-instructors"],
+    readableGroups: [JPN101_INSTRUCTORS, JPN101_LEARNERS],
+    writableGroups: [JPN101_INSTRUCTORS],
   }),
   // Japanese section - assignment 2: unit 2 (a different unit for variety)
   client.models.Assignment.create({
@@ -1493,8 +1485,8 @@ const assignmentsResponse = await Promise.all([
     unitID: units[2].id,
     dueDate: new Date(Date.now() + 14 * 86400000).toISOString(),
     status: "PUBLISHED",
-    readableGroups: ["section-jpn101-instructors", "section-jpn101-learners"],
-    writableGroups: ["section-jpn101-instructors"],
+    readableGroups: [JPN101_INSTRUCTORS, JPN101_LEARNERS],
+    writableGroups: [JPN101_INSTRUCTORS],
   }),
   // Biology section - assignment 1: unit 1 (Cell Biology)
   client.models.Assignment.create({
@@ -1502,8 +1494,8 @@ const assignmentsResponse = await Promise.all([
     unitID: units[1].id,
     dueDate: tomorrow.toISOString(),
     status: "PUBLISHED",
-    readableGroups: ["section-bio101-instructors", "section-bio101-learners"],
-    writableGroups: ["section-bio101-instructors"],
+    readableGroups: [BIO101_INSTRUCTORS, BIO101_LEARNERS],
+    writableGroups: [BIO101_INSTRUCTORS],
   }),
   // Biology section - assignment 2: unit 3 (a different unit for variety)
   client.models.Assignment.create({
@@ -1511,8 +1503,8 @@ const assignmentsResponse = await Promise.all([
     unitID: units[3].id,
     dueDate: new Date(Date.now() + 14 * 86400000).toISOString(),
     status: "PUBLISHED",
-    readableGroups: ["section-bio101-instructors", "section-bio101-learners"],
-    writableGroups: ["section-bio101-instructors"],
+    readableGroups: [BIO101_INSTRUCTORS, BIO101_LEARNERS],
+    writableGroups: [BIO101_INSTRUCTORS],
   }),
 ]);
 
@@ -1620,7 +1612,7 @@ const student1Grades = await Promise.all([
       ...sampleGradeData,
       [VOCAB_BLOCK_KEY]: student1Vocab.blockData,
     }),
-    instructorGroup: "section-jpn101-instructors",
+    instructorGroup: JPN101_INSTRUCTORS,
     instructor: "instructor1@example.com",
     identityId: student1Context.identityId,
   }),
@@ -1640,7 +1632,7 @@ const student1Grades = await Promise.all([
         feedback: "Mostly correct, review the light reaction.",
       },
     }),
-    instructorGroup: "section-bio101-instructors",
+    instructorGroup: BIO101_INSTRUCTORS,
     instructor: "instructor1@example.com",
     identityId: student1Context.identityId,
   }),
@@ -1653,7 +1645,7 @@ const student1Grades = await Promise.all([
     complete: true,
     engagedTimeMs: 420_000, // 7 min, including a recording that had to be redone
     data: JSON.stringify({ [AI_BLOCK_KEY]: student1Biology.blockData }),
-    instructorGroup: "section-bio101-instructors",
+    instructorGroup: BIO101_INSTRUCTORS,
     instructor: "instructor1@example.com",
     identityId: student1Context.identityId,
   }),
@@ -1707,7 +1699,7 @@ const student2Grades = await Promise.all([
       },
       [VOCAB_BLOCK_KEY]: student2Vocab.blockData,
     }),
-    instructorGroup: "section-jpn101-instructors",
+    instructorGroup: JPN101_INSTRUCTORS,
     instructor: "instructor1@example.com",
     identityId: student2Context.identityId,
   }),
@@ -1727,7 +1719,7 @@ const student2Grades = await Promise.all([
         feedback: "Good, but work on pronunciation.",
       },
     }),
-    instructorGroup: "section-jpn101-instructors",
+    instructorGroup: JPN101_INSTRUCTORS,
     instructor: "instructor1@example.com",
     identityId: student2Context.identityId,
   }),
@@ -1747,7 +1739,7 @@ const student2Grades = await Promise.all([
         feedback: "Third attempt — excellent improvement!",
       },
     }),
-    instructorGroup: "section-jpn101-instructors",
+    instructorGroup: JPN101_INSTRUCTORS,
     instructor: "instructor1@example.com",
     identityId: student2Context.identityId,
   }),
@@ -1789,7 +1781,7 @@ const student3Grades = await Promise.all([
         feedback: "Excellent use of formal greeting!",
       },
     }),
-    instructorGroup: "section-jpn101-instructors",
+    instructorGroup: JPN101_INSTRUCTORS,
     instructor: "instructor1@example.com",
     identityId: student3IdentityId,
   }),
@@ -1809,7 +1801,7 @@ const student3Grades = await Promise.all([
         feedback: "Very good understanding of cellular respiration.",
       },
     }),
-    instructorGroup: "section-bio101-instructors",
+    instructorGroup: BIO101_INSTRUCTORS,
     instructor: "instructor1@example.com",
     identityId: student3IdentityId,
   }),
@@ -1845,7 +1837,7 @@ const student4Grades = await Promise.all([
       },
       [VOCAB_BLOCK_KEY]: student4Vocab.blockData,
     }),
-    instructorGroup: "section-jpn101-instructors",
+    instructorGroup: JPN101_INSTRUCTORS,
     instructor: "instructor1@example.com",
     identityId: student4Context.identityId,
   }),
@@ -2482,8 +2474,8 @@ const documentsResponse = await Promise.all([
     sourceFormat: "pdf",
     uploadedAt: new Date().toISOString(),
     owner: instructor1OwnerSub,
-    readableGroups: ["section-bio101-instructors", "section-bio101-learners"],
-    writableGroups: ["section-bio101-instructors"],
+    readableGroups: [BIO101_INSTRUCTORS, BIO101_LEARNERS],
+    writableGroups: [BIO101_INSTRUCTORS],
   }).catch((err) => {
     console.error(
       "  ✗ Failed to create photosynthesis-notes.pdf:",
@@ -2502,8 +2494,8 @@ const documentsResponse = await Promise.all([
     sourceFormat: "pdf",
     uploadedAt: new Date().toISOString(),
     owner: instructor1OwnerSub,
-    readableGroups: ["section-jpn101-instructors", "section-jpn101-learners"],
-    writableGroups: ["section-jpn101-instructors"],
+    readableGroups: [JPN101_INSTRUCTORS, JPN101_LEARNERS],
+    writableGroups: [JPN101_INSTRUCTORS],
   }).catch((err) => {
     console.error(
       "  ✗ Failed to create japanese-grammar-guide.pdf:",
@@ -2523,8 +2515,8 @@ const documentsResponse = await Promise.all([
     sourceFormat: "docx",
     uploadedAt: new Date().toISOString(),
     owner: instructor1OwnerSub,
-    readableGroups: ["section-bio101-instructors", "section-bio101-learners"],
-    writableGroups: ["section-bio101-instructors"],
+    readableGroups: [BIO101_INSTRUCTORS, BIO101_LEARNERS],
+    writableGroups: [BIO101_INSTRUCTORS],
   }).catch((err) => {
     console.error(
       "  ✗ Failed to create biology-cell-structure.docx:",
@@ -2543,8 +2535,8 @@ const documentsResponse = await Promise.all([
     sourceFormat: "txt",
     uploadedAt: new Date().toISOString(),
     owner: instructor1OwnerSub,
-    readableGroups: ["section-jpn101-instructors", "section-jpn101-learners"],
-    writableGroups: ["section-jpn101-instructors"],
+    readableGroups: [JPN101_INSTRUCTORS, JPN101_LEARNERS],
+    writableGroups: [JPN101_INSTRUCTORS],
   }).catch((err) => {
     console.error(
       "  ✗ Failed to create french-seasons-vocabulary.txt:",
@@ -2563,8 +2555,8 @@ const documentsResponse = await Promise.all([
     sourceFormat: "gift",
     uploadedAt: new Date().toISOString(),
     owner: instructor1OwnerSub,
-    readableGroups: ["section-jpn101-instructors", "section-jpn101-learners"],
-    writableGroups: ["section-jpn101-instructors"],
+    readableGroups: [JPN101_INSTRUCTORS, JPN101_LEARNERS],
+    writableGroups: [JPN101_INSTRUCTORS],
   }).catch((err) => {
     console.error(
       "  ✗ Failed to create spanish-quiz.gift:",
@@ -2583,8 +2575,8 @@ const documentsResponse = await Promise.all([
     sourceFormat: "qti-2.1",
     uploadedAt: new Date().toISOString(),
     owner: instructor1OwnerSub,
-    readableGroups: ["section-bio101-instructors", "section-bio101-learners"],
-    writableGroups: ["section-bio101-instructors"],
+    readableGroups: [BIO101_INSTRUCTORS, BIO101_LEARNERS],
+    writableGroups: [BIO101_INSTRUCTORS],
   }).catch((err) => {
     console.error(
       "  ✗ Failed to create biology-cell-quiz.qti:",
@@ -2603,8 +2595,8 @@ const documentsResponse = await Promise.all([
     sourceFormat: "imscc-1.3",
     uploadedAt: new Date().toISOString(),
     owner: instructor1OwnerSub,
-    readableGroups: ["section-jpn101-instructors", "section-jpn101-learners"],
-    writableGroups: ["section-jpn101-instructors"],
+    readableGroups: [JPN101_INSTRUCTORS, JPN101_LEARNERS],
+    writableGroups: [JPN101_INSTRUCTORS],
   }).catch((err) => {
     console.error(
       "  ✗ Failed to create japanese-grammar-course.imscc:",
@@ -2623,8 +2615,8 @@ const documentsResponse = await Promise.all([
     sourceFormat: "scorm-1.2",
     uploadedAt: new Date().toISOString(),
     owner: instructor1OwnerSub,
-    readableGroups: ["section-bio101-instructors", "section-bio101-learners"],
-    writableGroups: ["section-bio101-instructors"],
+    readableGroups: [BIO101_INSTRUCTORS, BIO101_LEARNERS],
+    writableGroups: [BIO101_INSTRUCTORS],
   }).catch((err) => {
     console.error(
       "  ✗ Failed to create biology-photosynthesis-scorm.zip:",
@@ -3643,6 +3635,7 @@ console.log("\n🔐 Signing in as student1 for gamification data...");
 await signOut();
 
 let student1OwnerSub: string;
+let student1Username: string;
 let student1IdentityId: string;
 
 try {
@@ -3654,12 +3647,27 @@ try {
 
   const session = await fetchAuthSession();
   student1OwnerSub = session.userSub!;
+  student1Username =
+    (session.tokens?.accessToken?.payload?.username as string | undefined) ||
+    student1OwnerSub;
   student1IdentityId = session.identityId!;
   console.log(`✅ Authenticated as student1 (sub: ${student1OwnerSub})`);
 } catch (error: any) {
   console.error("❌ Failed to sign in as student1:", error.message);
   throw error;
 }
+
+// XP logs, profiles, section progress and AI memory are read-only for
+// students (only the backend writes them), so an admin creates student1's
+// gamification records with the owner set to student1. Squads (SECTION 20)
+// are admin-created too. Student1 signs back in after SECTION 21c.
+const student1Owner = `${student1OwnerSub}::${student1Username}`;
+await signOut();
+await signInUser({
+  username: TEST_USERS.admin.username,
+  password: passwordFor(TEST_USERS.admin.username),
+  signInFlow: "Password",
+});
 
 // Use section IDs as cohort IDs for consistency
 const sectionID = sections[0].id;
@@ -3679,6 +3687,7 @@ const daysAgo = (days: number) => {
 const xpLogsResponse = await Promise.all([
   // Student 1 XP history (spread over 2 weeks)
   client.models.StudentXPLog.create({
+    owner: student1Owner,
     studentId: student1OwnerSub,
     xpAmount: 50,
     reason: "HOMEWORK_SUBMITTED",
@@ -3687,6 +3696,7 @@ const xpLogsResponse = await Promise.all([
     unitID: units[0].id,
   }),
   client.models.StudentXPLog.create({
+    owner: student1Owner,
     studentId: student1OwnerSub,
     xpAmount: 100,
     reason: "ALL_BLOCKS_COMPLETED",
@@ -3695,6 +3705,7 @@ const xpLogsResponse = await Promise.all([
     unitID: units[0].id,
   }),
   client.models.StudentXPLog.create({
+    owner: student1Owner,
     studentId: student1OwnerSub,
     xpAmount: 25,
     reason: "ON_TIME_SUBMISSION",
@@ -3703,12 +3714,14 @@ const xpLogsResponse = await Promise.all([
     unitID: units[0].id,
   }),
   client.models.StudentXPLog.create({
+    owner: student1Owner,
     studentId: student1OwnerSub,
     xpAmount: 75,
     reason: "STREAK_3DAY",
     sectionID,
   }),
   client.models.StudentXPLog.create({
+    owner: student1Owner,
     studentId: student1OwnerSub,
     xpAmount: 150,
     reason: "PERFECT_SCORE",
@@ -3717,6 +3730,7 @@ const xpLogsResponse = await Promise.all([
     unitID: units[0].id,
   }),
   client.models.StudentXPLog.create({
+    owner: student1Owner,
     studentId: student1OwnerSub,
     xpAmount: 30,
     reason: "NAILED_IT",
@@ -3724,6 +3738,7 @@ const xpLogsResponse = await Promise.all([
     unitID: units[0].id,
   }),
   client.models.StudentXPLog.create({
+    owner: student1Owner,
     studentId: student1OwnerSub,
     xpAmount: 40,
     reason: "PEER_REVIEW_GIVEN",
@@ -3742,6 +3757,7 @@ console.log(
 );
 
 const student1ProfileResponse = await client.models.StudentProfile.create({
+  owner: student1Owner,
   studentId: student1OwnerSub,
   sectionID,
   studentName: "Johnson, Emma",
@@ -3831,21 +3847,6 @@ const student1ProfileResponse = await client.models.StudentProfile.create({
       label: "ring: fire",
     },
   ],
-  summaryText:
-    "Emma is at level 5 with 520 XP, a 5-day streak, and 3 tracked submissions in this section. Completion is strong relative to the class benchmark, and the next step is a brief pronunciation refresh before the next submission.",
-  summaryVersion: "section-rollup-seed-v1",
-  summaryGeneratedAt: now.toISOString(),
-  summaryContext: JSON.stringify({
-    sectionName: "Japanese 101 - Period 1",
-    studentLabel: "Johnson, Emma",
-    note: "Seeded for the dashboard student-view check-in.",
-    aggregate: {
-      completionRate: 67,
-      xp: 520,
-      level: 5,
-      streak: 5,
-    },
-  }),
 });
 
 const student1Profile = unwrap(
@@ -3854,57 +3855,22 @@ const student1Profile = unwrap(
 )[0];
 console.log("✅ Created student1 profile");
 
-// Additional leaderboard-like profiles for other students (display data)
-await Promise.all([
-  client.models.StudentProfile.create({
-    studentId: "seed-student-3",
-    sectionID,
-    studentName: "Martinez, Alex",
-    totalXP: 350,
-    level: 4,
-    currentStreak: 3,
-    longestStreak: 5,
-    completedAssignments: 2,
-    nailedItCount: 1,
-    lastUpdated: daysAgo(1),
-  }),
-  client.models.StudentProfile.create({
-    studentId: "seed-student-4",
-    sectionID,
-    studentName: "Lee, Jordan",
-    totalXP: 440,
-    level: 4,
-    currentStreak: 7,
-    longestStreak: 7,
-    completedAssignments: 3,
-    nailedItCount: 3,
-    lastUpdated: daysAgo(0),
-  }),
-  client.models.StudentProfile.create({
-    studentId: "seed-student-5",
-    sectionID,
-    studentName: "Rivera, Sam",
-    totalXP: 95,
-    level: 1,
-    currentStreak: 1,
-    longestStreak: 1,
-    completedAssignments: 1,
-    nailedItCount: 0,
-    lastUpdated: daysAgo(5),
-  }),
-]);
-
-console.log("✅ Created additional student profiles for leaderboard");
-
 // ========================================================================
 // SECTION 20: Squads & Memberships
 // ========================================================================
 console.log("\n⚔️  Creating squads...");
 
+// Students can't write squads directly (they go through the squad functions
+// on sectionHandler), so an admin creates the seeded squads with their
+// members, posts and recaps. memberIds lists who can read each squad; the
+// placeholder "seed-student-*" members have no account, so only student1 is
+// listed. (Still signed in as the admin from SECTION 13.)
 const squadsResponse = await Promise.all([
   client.models.Squad.create({
     name: "Dragon Scholars",
     sectionID,
+    learnerGroup: JPN101_LEARNERS,
+    instructorGroup: JPN101_INSTRUCTORS,
     totalXP: 870,
     description: "Knowledge is our treasure hoard",
     crestSvg:
@@ -3915,6 +3881,7 @@ const squadsResponse = await Promise.all([
       { studentId: student1OwnerSub, role: "LEADER", joinedAt: daysAgo(10) },
       { studentId: "seed-student-3", role: "MEMBER", joinedAt: daysAgo(8) },
     ] as any,
+    memberIds: [`${student1OwnerSub}::${student1Username}`],
     // Embedded posts (was SquadPost)
     posts: [
       {
@@ -3947,6 +3914,8 @@ const squadsResponse = await Promise.all([
   client.models.Squad.create({
     name: "Phoenix Writers",
     sectionID,
+    learnerGroup: JPN101_LEARNERS,
+    instructorGroup: JPN101_INSTRUCTORS,
     totalXP: 620,
     description: "From ashes we create masterpieces",
     crestSvg:
@@ -3955,6 +3924,7 @@ const squadsResponse = await Promise.all([
     members: [
       { studentId: "seed-student-4", role: "LEADER", joinedAt: daysAgo(10) },
     ] as any,
+    memberIds: [],
     // Challenge recaps (from completed Chapter 1)
     recaps: [
       {
@@ -3975,29 +3945,6 @@ const squads = unwrap(squadsResponse, "Squad");
 console.log(
   `✅ Created ${squads.length} squads with members, posts, and recaps`,
 );
-
-// Create a sample SquadMessage (instructor broadcast)
-await client.models.SquadMessage.create({
-  sectionID,
-  recipientSquadIds: [squads[0]?.id, squads[1]?.id].filter(Boolean),
-  template:
-    "⚔️ {{SQUAD_NAME}}, your rival {{SQUAD_RIVAL}} is gaining on you! Chapter 2 is heating up — every XP counts.",
-  resolvedMessages: JSON.stringify([
-    {
-      squadId: squads[0]?.id,
-      squadName: "Dragon Scholars",
-      body: "⚔️ Dragon Scholars, your rival Phoenix Writers is gaining on you! Chapter 2 is heating up — every XP counts.",
-    },
-    {
-      squadId: squads[1]?.id,
-      squadName: "Phoenix Writers",
-      body: "⚔️ Phoenix Writers, your rival Dragon Scholars is gaining on you! Chapter 2 is heating up — every XP counts.",
-    },
-  ]),
-  sentAt: daysAgo(2),
-  owner: instructor1OwnerSub,
-} as any);
-console.log("✅ Created sample squad message");
 
 // ========================================================================
 // SECTION 21: Skills & Skill Tree
@@ -4138,8 +4085,11 @@ console.log("\n📊 Creating section progress records...");
 await Promise.all([
   // Student1 in Japanese 101
   client.models.SectionProgress.create({
+    owner: student1Owner,
     studentId: student1OwnerSub,
     sectionId: sections[0].id,
+    // Read access for the section's instructors (SectionProgress auth).
+    instructorGroup: JPN101_INSTRUCTORS,
     studentName: "Johnson, Emma",
     totalXP: 350,
     level: 4,
@@ -4177,8 +4127,10 @@ await Promise.all([
   }),
   // Student1 in Biology 101
   client.models.SectionProgress.create({
+    owner: student1Owner,
     studentId: student1OwnerSub,
     sectionId: sections[1].id,
+    instructorGroup: BIO101_INSTRUCTORS,
     studentName: "Johnson, Emma",
     totalXP: 170,
     level: 2,
@@ -4211,6 +4163,131 @@ await Promise.all([
 ]);
 
 console.log("✅ Created 2 section progress records");
+
+// ========================================================================
+// SECTION 21c: Student Memory (AI personalization), owned by student1
+// ========================================================================
+// Three kinds of StudentMemory record (src/utils/studentMemory.ts):
+// - global (no unitID/sectionID): the AI tutor's profile of the student
+// - unit (unitID): concept tracking for one unit
+// - section (sectionID): summary for that section's instructors, readable by
+//   them through instructorGroup
+console.log("\n🧠 Creating student memory records...");
+
+await client.models.StudentMemory.create({
+  owner: student1Owner,
+  studentId: student1OwnerSub,
+  memoryMarkdown: `# Student Profile: Student One
+
+## Learning Style
+- Visual learner, benefits from diagrams
+- Responds well to analogies
+- Prefers step-by-step explanations
+
+## Strengths
+- Strong vocabulary recall
+- Good at pattern recognition
+- Consistent study habits
+
+## Areas for Growth
+- Pronunciation needs more practice
+- Sometimes rushes through reading comprehension
+- Could improve written explanations
+
+## Notes
+- Enrolled in Japanese 101 and Biology 101
+- Active in Dragon Scholars squad
+- 5-day streak as of last session`,
+  structuredProfile: JSON.stringify({
+    preferredLanguage: "en",
+    learningStyle: "visual",
+    strengths: ["vocabulary", "pattern-recognition", "consistency"],
+    weaknesses: ["pronunciation", "reading-speed", "written-explanations"],
+    interests: ["japanese-culture", "biology", "gaming"],
+  }),
+  lastUpdatedBy: "gpt-4",
+  version: 1,
+});
+
+await client.models.StudentMemory.create({
+  owner: student1Owner,
+  studentId: student1OwnerSub,
+  unitID: units[0].id,
+  weakConcepts: [
+    { concept: "verb-conjugation", strength: 0.3 },
+    { concept: "honorific-forms", strength: 0.4 },
+  ] as any,
+  strongConcepts: [
+    { concept: "basic-greetings", strength: 0.95 },
+    { concept: "counting", strength: 0.9 },
+    { concept: "self-introduction", strength: 0.85 },
+  ] as any,
+  confusionPairs: [
+    { conceptA: "は (wa)", conceptB: "が (ga)", frequency: 5 },
+  ] as any,
+  accuracyBySource: JSON.stringify({
+    vocabulary: 95,
+    questions: 80,
+    audio: 70,
+  }),
+  totalAttempts: 12,
+  averageAccuracy: 85,
+  reviewPriority: 0.6,
+  lastPracticedAt: daysAgo(1),
+});
+
+await client.models.StudentMemory.create({
+  owner: student1Owner,
+  studentId: student1OwnerSub,
+  sectionID: sections[0].id,
+  instructorGroup: JPN101_INSTRUCTORS,
+  memoryMarkdown: `## Section Summary (auto-generated)
+Units studied: 1 | Dominant weakness: audio
+
+### Needs Review
+- verb-conjugation (×3)
+- honorific-forms (×2)
+
+### Strengths
+- basic-greetings (×4)
+- counting (×3)
+- self-introduction (×2)
+
+### By Source
+vocabulary: 95%, questions: 80%, audio: 70%
+
+### By Unit
+- ${units[0].name}: 85% average over 12 attempts
+`,
+  structuredProfile: JSON.stringify({
+    topWeakConcepts: [
+      { concept: "verb-conjugation", frequency: 3, units: 1 },
+      { concept: "honorific-forms", frequency: 2, units: 1 },
+    ],
+    topStrongConcepts: [
+      { concept: "basic-greetings", frequency: 4, units: 1 },
+      { concept: "counting", frequency: 3, units: 1 },
+      { concept: "self-introduction", frequency: 2, units: 1 },
+    ],
+    dominantSourceWeakness: "audio",
+    sourceAverages: { vocabulary: 95, questions: 80, audio: 70 },
+    unitsStudied: 1,
+    lastUpdated: daysAgo(1),
+    unitIds: [units[0].id],
+  }),
+  lastUpdatedBy: "section-rebuild",
+  version: 1,
+});
+
+console.log("✅ Created global, unit and section memory for student1");
+
+// Back to student1 for the student's own work (practice sessions, chats).
+await signOut();
+await signInUser({
+  username: TEST_USERS.student1.username,
+  password: passwordFor(TEST_USERS.student1.username),
+  signInFlow: "Password",
+});
 
 // ========================================================================
 // SECTION 22: Content Locks (now fields on Unit model)
@@ -4454,6 +4531,7 @@ const practiceSessionsResponse = await Promise.all([
   // Completed vocabulary drill
   client.models.PracticeSession.create({
     unitID: units[0].id,
+    sectionID: sections[0].id, // units[0] is assigned in Japanese 101
     drillType: "VOCABULARY",
     data: JSON.stringify({
       "drill-block-1": {
@@ -4483,6 +4561,7 @@ const practiceSessionsResponse = await Promise.all([
   // In-progress mixed drill
   client.models.PracticeSession.create({
     unitID: units[1].id,
+    sectionID: sections[1].id, // units[1] is assigned in Biology 101
     drillType: "MIXED",
     data: JSON.stringify({
       "drill-block-1": {
@@ -4522,6 +4601,29 @@ await signInUser({
   signInFlow: "Password",
 });
 console.log("✅ Signed back in as instructor1");
+
+// A sample SquadMessage (instructor broadcast). Only its author and Admins can
+// read it, so instructor1 creates it.
+await client.models.SquadMessage.create({
+  sectionID,
+  recipientSquadIds: [squads[0]?.id, squads[1]?.id].filter(Boolean),
+  template:
+    "⚔️ {{SQUAD_NAME}}, your rival {{SQUAD_RIVAL}} is gaining on you! Chapter 2 is heating up — every XP counts.",
+  resolvedMessages: JSON.stringify([
+    {
+      squadId: squads[0]?.id,
+      squadName: "Dragon Scholars",
+      body: "⚔️ Dragon Scholars, your rival Phoenix Writers is gaining on you! Chapter 2 is heating up — every XP counts.",
+    },
+    {
+      squadId: squads[1]?.id,
+      squadName: "Phoenix Writers",
+      body: "⚔️ Phoenix Writers, your rival Dragon Scholars is gaining on you! Chapter 2 is heating up — every XP counts.",
+    },
+  ]),
+  sentAt: daysAgo(2),
+} as any);
+console.log("✅ Created sample squad message");
 
 if (practiceSessions[0]?.id) {
   await client.models.PracticeSession.update({
@@ -5032,71 +5134,11 @@ if (joinTablePromises.length > 0) {
 console.log(`✅ Created ${joinTablePromises.length} join table relationships`);
 
 // ========================================================================
-// SECTION 29: Student Memory (AI Personalization)
+// SECTION 29: Student follow-up actions (instructor)
 // ========================================================================
-console.log("\n🧠 Creating student memory records...");
-
-await client.models.StudentMemory.create({
-  studentId: student1OwnerSub,
-  sectionID: sections[0].id,
-  memoryMarkdown: `# Student Profile: Student One
-
-## Learning Style
-- Visual learner, benefits from diagrams
-- Responds well to analogies
-- Prefers step-by-step explanations
-
-## Strengths
-- Strong vocabulary recall
-- Good at pattern recognition
-- Consistent study habits
-
-## Areas for Growth
-- Pronunciation needs more practice
-- Sometimes rushes through reading comprehension
-- Could improve written explanations
-
-## Notes
-- Enrolled in Japanese 101 and Biology 101
-- Active in Dragon Scholars squad
-- 5-day streak as of last session`,
-  structuredProfile: JSON.stringify({
-    preferredLanguage: "en",
-    learningStyle: "visual",
-    strengths: ["vocabulary", "pattern-recognition", "consistency"],
-    weaknesses: ["pronunciation", "reading-speed", "written-explanations"],
-    interests: ["japanese-culture", "biology", "gaming"],
-  }),
-  lastUpdatedBy: "gpt-4",
-  version: 1,
-});
-
-await client.models.StudentMemory.create({
-  studentId: student1OwnerSub,
-  sectionID: sections[0].id,
-  unitID: units[0].id,
-  weakConcepts: [
-    { concept: "verb-conjugation", strength: 0.3 },
-    { concept: "honorific-forms", strength: 0.4 },
-  ] as any,
-  strongConcepts: [
-    { concept: "basic-greetings", strength: 0.95 },
-    { concept: "counting", strength: 0.9 },
-    { concept: "self-introduction", strength: 0.85 },
-  ] as any,
-  confusionPairs: [
-    { conceptA: "は (wa)", conceptB: "が (ga)", frequency: 5 },
-  ] as any,
-  accuracyBySource: JSON.stringify({
-    vocabulary: 95,
-    questions: 80,
-    audio: 70,
-  }),
-  totalAttempts: 12,
-  averageAccuracy: 85,
-  reviewPriority: 0.6,
-  lastPracticedAt: daysAgo(1),
-});
+// Student memory is created in the student1 section (21c): StudentMemory is
+// owned by the student, and only the student or an Admin can set that owner.
+console.log("\n📝 Creating student follow-up action records...");
 
 const initialActionResponse = await client.models.StudentActionRecord.create({
   studentId: student1OwnerSub,
@@ -5132,7 +5174,7 @@ const revisedActionResponse = await client.models.StudentActionRecord.create({
 });
 
 console.log(
-  `✅ Created student memory and action records for ${
+  `✅ Created action records for ${
     [initialActionResponse.data, revisedActionResponse.data].filter(Boolean).length
   } follow-ups`,
 );
@@ -5144,6 +5186,7 @@ console.log("\n👤 Creating student2 data (sparse for empty-state testing)...")
 await signOut();
 
 let student2OwnerSub: string;
+let student2Username: string;
 
 try {
   await signInUser({
@@ -5154,15 +5197,27 @@ try {
 
   const session = await fetchAuthSession();
   student2OwnerSub = session.userSub!;
+  student2Username =
+    (session.tokens?.accessToken?.payload?.username as string | undefined) ||
+    student2OwnerSub;
   console.log(`✅ Authenticated as student2 (sub: ${student2OwnerSub})`);
 } catch (error: any) {
   console.error("❌ Failed to sign in as student2:", error.message);
   throw error;
 }
 
-// Student2 has minimal data - one XP log + StudentProfile with badge/streak/progress
+// Student2 has minimal data - one XP log + StudentProfile with badge/streak/progress.
+// Created by an admin with student2 as owner (students can't write these).
+const student2Owner = `${student2OwnerSub}::${student2Username}`;
+await signOut();
+await signInUser({
+  username: TEST_USERS.admin.username,
+  password: passwordFor(TEST_USERS.admin.username),
+  signInFlow: "Password",
+});
 await Promise.all([
   client.models.StudentXPLog.create({
+    owner: student2Owner,
     studentId: student2OwnerSub,
     xpAmount: 50,
     reason: "HOMEWORK_SUBMITTED",
@@ -5171,6 +5226,7 @@ await Promise.all([
   }),
   // Create StudentProfile with aggregated data (badges, streak, progress, skillProgress)
   client.models.StudentProfile.create({
+    owner: student2Owner,
     studentId: student2OwnerSub,
     sectionID,
     studentName: "Chen, Liam",
@@ -5197,19 +5253,44 @@ await Promise.all([
     ] as any,
     skillProgress: [{ skillId: skills[0].id, status: "AVAILABLE" }] as any,
   }),
+  // Section progress feeds the instructor-only section leaderboard; profiles
+  // are private to each student.
+  client.models.SectionProgress.create({
+    owner: student2Owner,
+    studentId: student2OwnerSub,
+    sectionId: sections[0].id,
+    instructorGroup: JPN101_INSTRUCTORS,
+    studentName: "Chen, Liam",
+    totalXP: 50,
+    level: 1,
+    currentStreak: 0,
+    longestStreak: 3,
+    lastActivityDate: daysAgo(5).split("T")[0],
+    freezesRemaining: 0,
+    freezesUsed: 0,
+    badges: [
+      { badgeType: "FIRST_SUBMISSION", awardedAt: daysAgo(8), sectionID },
+    ] as any,
+    completedAssignments: 0,
+    nailedItCount: 0,
+    lastUpdated: daysAgo(5),
+  }),
 ]);
 
-// Student2 joins Phoenix Writers squad — update Squad.members
-const { data: squad2 } = await client.models.Squad.get({ id: squads[1].id });
-if (squad2) {
-  await client.models.Squad.update({
-    id: squads[1].id,
-    _version: squad2._version,
-    members: [
-      ...((squad2.members as any[]) || []),
-      { studentId: student2OwnerSub, role: "MEMBER", joinedAt: daysAgo(6) },
-    ] as any,
-  });
+// Student2 joins Phoenix Writers through the squad function, the same way
+// the app does it (students can't write squads directly).
+await signOut();
+await signInUser({
+  username: TEST_USERS.student2.username,
+  password: passwordFor(TEST_USERS.student2.username),
+  signInFlow: "Password",
+});
+const { errors: joinErrors } = await client.mutations.squadAction({
+  action: "joinSquad",
+  args: JSON.stringify({ squadId: squads[1].id }),
+});
+if (joinErrors?.length) {
+  console.warn("  ⚠ student2 could not join Phoenix Writers:", joinErrors[0]?.message);
 }
 
 console.log("✅ Created minimal student2 gamification data");
@@ -5382,8 +5463,7 @@ console.log(
 console.log("   • 1 user settings record");
 console.log(`   • ${xpLogs.length + 1} XP logs (student1 + student2)`);
 console.log("   • 2 student profiles (aggregated badges, streak, progress)");
-console.log("   • 4 additional leaderboard profiles");
-console.log("   • 2 section progress records");
+console.log("   • 3 section progress records");
 console.log(
   `   • ${squads.length} squads with crest SVG, images, members & posts`,
 );

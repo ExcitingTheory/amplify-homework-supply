@@ -58,6 +58,18 @@ toolbar, a table, and bulk delete with a confirm dialog.
   server-side by cross-referencing `UnitFile`/`WordFile`/`QuestionFile`/
   `AssistantChatFile` join tables plus `File.documentID`), missing thumbnail,
   large (>10MB), flagged, AI-generated.
+  File moderation uses the same typed `moderation` metadata as Units, Grades,
+  Words, and Questions. The existing `moderateContent`, `moderateImage`, and
+  `moderateAudio` mutations accept `modelName: "File"` and `recordId` to save
+  results with the record's current version. File owners, Instructors, and
+  Admins can persist those results; service and persistence errors are reported
+  rather than saved as approvals. The moderation queue includes flagged files.
+  This does not automatically moderate every upload.
+
+  **Deployment required:** deploy the schema and moderation Lambda, regenerate
+  `amplify_outputs.json` for that backend, and rebuild/restart Next.js together.
+  Older generated outputs do not define `File.moderation` and will still reject
+  the file-list selection locally. Do not hand-edit generated outputs.
 - **[`/admin/questions`](../app/%5Blocale%5D/admin/questions/page.tsx)** +
   [`QuestionListClient.tsx`](../app/%5Blocale%5D/admin/questions/QuestionListClient.tsx) —
   stats: missing audio, missing answer/choices, missing embedding, flagged,
@@ -75,8 +87,8 @@ up from just Gamification + Recycle Bin.
 
 ### Proposed, not built: Manage Chats page
 
-`/admin/moderation`'s `ModerationClient` only queries `Grade`, `Unit`, `Word`,
-`Question` for flagged items — **`AssistantChat` is missing entirely**, even
+`/admin/moderation` queries `Grade`, `Unit`, `Word`, `Question`, and `File`
+for flagged items — **`AssistantChat` is missing entirely**, even
 though it already has `moderationFlag`, soft-delete fields, and full
 recycle-bin/archive support. Flagged chats currently only surface ad hoc
 inside `InstructorDashboard`'s own subscription.

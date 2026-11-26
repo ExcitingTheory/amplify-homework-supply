@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocale, useTranslations } from "next-intl";
 import { getAmplifyClient } from "@/utils/amplifyClient";
+import { observeQueryWithPolling } from "@/utils/observeQueryWithPolling";
 import { fetchUserAttributes, getCurrentUser } from "aws-amplify/auth";
 import { uploadData } from "aws-amplify/storage";
 import { listSectionStudents } from "../../../actions/section";
@@ -92,6 +93,7 @@ import AccountTreeIcon from "@mui/icons-material/AccountTree";
 import getCachedUrl from "@/utils/getCachedUrl";
 import { getResponsiveImageUrls } from "@/utils/getResponsiveImageUrls";
 import { AssignmentFeedCard } from "./components/AssignmentFeedCard";
+import SectionDrillsPanel from "./components/SectionDrillsPanel";
 import {
   SectionTitleBar,
   TITLE_BAR_SETTLE_MS,
@@ -1392,72 +1394,77 @@ function SectionDetail({
     }
   }, [section?.code, rosterRefreshKey]);
 
+  // Leaderboards are for the section's instructors only. Entries come from
+  // SectionProgress (this section's XP), which only the student and the
+  // section's instructors can read.
+  const canSeeLeaderboard = (isOwner || isTeacher) && !viewAsStudent;
+
   // Fetch leaderboard entries for this section
   useEffect(() => {
-    if (!id) return;
+    if (!id || !canSeeLeaderboard) {
+      setLeaderboardEntries([]);
+      return;
+    }
     const client = getAmplifyClient();
 
-    const subscription = client.models.StudentProfile.observeQuery({
-      filter: { sectionID: { eq: id } },
-    }).subscribe({
-      next: ({ items }) => {
-        const valid = items.filter((item) => item != null && item.id != null);
-        setLeaderboardEntries(
-          valid.map((e) => ({
-            studentId: e.studentId,
-            studentName: e.studentName || e.studentId,
-            avatarColor: "#6366f1",
-            totalXP: e.totalXP || 0,
-            level: e.level || 1,
-            currentStreak: e.currentStreak || 0,
-          })),
-        );
-      },
-      error: (error) => {
-        if (error?.message?.includes("exceeds maximum value limit")) {
-          console.warn(
-            "[SectionDetail] Leaderboard filter limit — using client filtering",
+    // SectionProgress is read through instructorGroup, so live updates are
+    // filtered by the user's groups; the helper polls instead for an
+    // instructor in too many groups for that filter.
+    const subscription = observeQueryWithPolling(
+      client.models.SectionProgress,
+      { filter: { sectionId: { eq: id } } },
+      {
+        next: (items) => {
+          const valid = items.filter((item) => item != null && item.id != null);
+          setLeaderboardEntries(
+            valid.map((e) => ({
+              studentId: e.studentId,
+              studentName: e.studentName || e.studentId,
+              avatarColor: "#6366f1",
+              totalXP: e.totalXP || 0,
+              level: e.level || 1,
+              currentStreak: e.currentStreak || 0,
+            })),
           );
-          return;
-        }
-        if (error?.message?.includes("DuplicatedOperationError")) return;
-        console.error("[SectionDetail] Leaderboard subscription error:", error);
+        },
+        error: (error) => {
+          if (error?.message?.includes("DuplicatedOperationError")) return;
+          console.error("[SectionDetail] Leaderboard subscription error:", error);
+        },
       },
-    });
+    );
     return () => subscription.unsubscribe();
-  }, [id]);
+  }, [id, canSeeLeaderboard]);
 
   // Fetch squads for this section (by sectionID)
   useEffect(() => {
     if (!id) return;
     const client = getAmplifyClient();
-    const subscription = client.models.Squad.observeQuery({
-      filter: { sectionID: { eq: id } },
-    }).subscribe({
-      next: ({ items }) => {
-        const valid = items.filter((item) => item != null && item.id != null);
-        setSectionSquads(
-          valid
-            .map((g) => ({
-              id: g.id,
-              name: g.name,
-              totalXP: g.totalXP || 0,
-              memberCount: Array.isArray(g.members) ? g.members.length : 0,
-            }))
-            .sort((a, b) => b.totalXP - a.totalXP),
-        );
-      },
-      error: (error) => {
-        if (error?.message?.includes("exceeds maximum value limit")) {
-          console.warn(
-            "[SectionDetail] Squad filter limit — using client filtering",
+    // Squads are read through learnerGroup / instructorGroup; see the
+    // leaderboard effect above for why this polls for some users.
+    const subscription = observeQueryWithPolling(
+      client.models.Squad,
+      { filter: { sectionID: { eq: id } } },
+      {
+        next: (items) => {
+          const valid = items.filter((item) => item != null && item.id != null);
+          setSectionSquads(
+            valid
+              .map((g) => ({
+                id: g.id,
+                name: g.name,
+                totalXP: g.totalXP || 0,
+                memberCount: Array.isArray(g.members) ? g.members.length : 0,
+              }))
+              .sort((a, b) => b.totalXP - a.totalXP),
           );
-          return;
-        }
-        if (error?.message?.includes("DuplicatedOperationError")) return;
-        console.error("[SectionDetail] Squad subscription error:", error);
+        },
+        error: (error) => {
+          if (error?.message?.includes("DuplicatedOperationError")) return;
+          console.error("[SectionDetail] Squad subscription error:", error);
+        },
       },
-    });
+    );
     return () => subscription.unsubscribe();
   }, [id]);
 
@@ -3155,7 +3162,10 @@ function SectionDetail({
                 value="campaign"
               />
             )}
-            {leaderboardEnabledLocal && (
+            {(isOwner || isTeacher) && !viewAsStudent && (
+              <Tab label={t("sectionDetail.drills")} value="drills" />
+            )}
+            {leaderboardEnabledLocal && canSeeLeaderboard && (
               <Tab
                 label={t("sectionDetail.leaderboard", "Leaderboard")}
                 value="leaderboard"
@@ -4768,7 +4778,7 @@ function SectionDetail({
 
       {/* Leaderboard — XP-based ranking per section (shows when enabled).
           Compact sidebar card; paired with Squads as the main column for instructors. */}
-      {activeTab === "leaderboard" && leaderboardEnabledLocal && (
+      {activeTab === "leaderboard" && leaderboardEnabledLocal && canSeeLeaderboard && (
         <Box
           id="nav-section-leaderboard"
           sx={{
@@ -4811,6 +4821,20 @@ function SectionDetail({
           </Box>
         </Box>
       )}
+
+      {/* Practice drills done in this section — instructors only */}
+      {section &&
+        (isOwner || isTeacher) &&
+        !viewAsStudent &&
+        activeTab === "drills" && (
+          <Box sx={{ width: "90%", maxWidth: "80rem", mx: "auto", mt: 2, mb: 6 }}>
+            <SectionDrillsPanel
+              sectionId={section.id}
+              sectionStudents={sectionStudents || {}}
+              units={units || {}}
+            />
+          </Box>
+        )}
 
       {/* Open Collaboration Rooms */}
       {activeTab === "collaboration" && (

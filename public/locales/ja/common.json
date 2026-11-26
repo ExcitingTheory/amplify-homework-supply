@@ -73,7 +73,10 @@
       "questions": "質問",
       "recycleBin": "ごみ箱",
       "showNavigation": "ナビゲーションを表示",
-      "words": "単語"
+      "words": "単語",
+      "adminAssignments": "課題",
+      "adminDrills": "練習ドリル",
+      "adminReviewRooms": "レビュールーム"
     }
   },
   "navigation": {
@@ -178,12 +181,12 @@
     "contactPlaceholder": "こちらからご連絡できるようにするためです",
     "describeIssueLabel": "問題の内容をご記入ください(任意)",
     "describeIssuePlaceholder": "問題が発生したとき、何をしていましたか?",
-    "diagnosticSent": "✅ 診断情報をサポートチームに送信しました!(S3リンクの有効期限は30日間です)",
+    "diagnosticSent": "✅ 診断情報をサポートチームに送信しました!",
     "performanceComingSoon": "パフォーマンス指標は近日公開予定です...",
-    "sendDialogDescription": "この操作により、診断スナップショットがDiscord経由でサポートチームに送信されます。機密情報を削除するため、データはサニタイズ処理されます。",
+    "sendDialogDescription": "この操作により、診断スナップショットがSlack経由でサポートチームに送信されます。機密情報を削除するため、データはサニタイズ処理されます。",
     "sendDialogTitle": "診断情報をサポートに送信",
     "sendFailed": "送信に失敗しました: {error}",
-    "sendingToDiscord": "Discordに送信しています...",
+    "sendingToSlack": "Slackに送信しています...",
     "sendToSupport": "サポートに送信",
     "snapshotDownloaded": "診断スナップショットをダウンロードしました",
     "tabs": {
@@ -196,7 +199,7 @@
     "unknownError": "不明なエラー",
     "uploadFailed": "アップロードに失敗しました: {error}",
     "uploadingArtifact": "診断用アーティファクトをS3にアップロードしています...",
-    "webhookNotConfigured": "Discordのウェブフックが設定されていません"
+    "webhookNotConfigured": "Slackのウェブフックが設定されていません"
   },
   "meaningAssociationExercise": {
     "accuracyDescription": "有効な練習モードでの、複数回の挑戦を通した正答率です。",

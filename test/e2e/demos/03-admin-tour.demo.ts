@@ -39,34 +39,20 @@ test("Demo 3: Admin tours the platform", async ({ browser }) => {
       await demo.beat(2500);
 
       for (const stop of STOPS) {
-        // Return to the hub before each stop so browser history cannot land on a
-        // stale pre-auth page.
-        if (!/\/admin\/?$/.test(new URL(page.url()).pathname)) {
-          await page.goto("/admin", { waitUntil: "domcontentloaded" });
-          await page.waitForURL(/\/admin\/?$/, { timeout: 30_000 });
-          await expect(page.locator('a[href$="/admin/analytics"]').first()).toBeVisible({
-            timeout: 30_000,
-          });
-        }
-        const link = page.locator(`a[href$="${stop.href}"]`).first();
-        await expect(link).toBeVisible({ timeout: 15_000 });
-        await link.scrollIntoViewIfNeeded();
-        await demo.beat(900);
-        // Dev-server route compilation can exceed the default action timeout
-        await link.click({ noWaitAfter: true });
-        await page.waitForURL(new RegExp(`${stop.href}/?$`), { timeout: 60_000 });
+        await demo.chapter(stop.title, stop.note, 1800);
+        await page.goto(stop.href, { waitUntil: "domcontentloaded", timeout: 60_000 });
+        await expect(page, `Admin tool ${stop.title} redirected away from ${stop.href}`)
+          .toHaveURL(new RegExp(`${stop.href}/?(?:\\?.*)?$`));
         await expect(page.getByRole("heading", { name: stop.ready }).first()).toBeVisible({
           timeout: 60_000,
         });
         await expect(page.getByText("Access denied", { exact: true })).toHaveCount(0);
 
-        await demo.chapter(stop.title, stop.note, 1800);
         await demo.beat(2500);
         for (const dy of stop.scroll) {
           await demo.scroll(dy);
           await demo.beat(1800);
         }
-        await demo.scroll(-2000);
       }
     },
   );

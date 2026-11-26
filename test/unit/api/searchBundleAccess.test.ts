@@ -95,7 +95,7 @@ describe("canReadUnitBundle", () => {
   it("lets a collaborator read", async () => {
     const data = fakeData({ isCollaborator: vi.fn(async () => true) });
     expect(await canReadUnitBundle(user({ groups: ["Instructors"] }), "u1", data)).toBe(true);
-    expect(data.isCollaborator).toHaveBeenCalledWith("u1", "sub-1");
+    expect(data.isCollaborator).toHaveBeenCalledWith("u1", "sub-1", "owner-sub::owner");
   });
 
   it("does not let an unrelated instructor read", async () => {
@@ -116,6 +116,30 @@ describe("canReadSectionBundle", () => {
     expect(await canReadSectionBundle(user({ groups: ["section-s2-learners", "Learners"] }), "s1", fakeData())).toBe(false);
     const missing = fakeData({ getSection: vi.fn(async () => null) });
     expect(await canReadSectionBundle(user(), "s1", missing)).toBe(false);
+  });
+});
+
+describe("createBundleAccessData.isCollaborator", () => {
+  const clientWith = (grants: any[]) => ({
+    models: {
+      CollaboratorAccess: {
+        list: vi.fn(async () => ({ data: grants, nextToken: null })),
+      },
+    },
+  });
+
+  it("counts a grant the unit's owner made", async () => {
+    const client = clientWith([{ id: "g1", owner: "owner-sub::owner" }]);
+    expect(
+      await createBundleAccessData(client).isCollaborator("u1", "sub-1", "owner-sub::owner"),
+    ).toBe(true);
+  });
+
+  it("ignores a grant anyone else made, such as the collaborator themselves", async () => {
+    const client = clientWith([{ id: "g1", owner: "sub-1::alice" }, { id: "g2" }]);
+    expect(
+      await createBundleAccessData(client).isCollaborator("u1", "sub-1", "owner-sub::owner"),
+    ).toBe(false);
   });
 });
 

@@ -29,6 +29,15 @@ async function getDatabase(): Promise<IDBPDatabase> {
         const store = database.createObjectStore(STORE_NAME, { keyPath: "id" });
         store.createIndex("scopeKey", "scopeKey", { unique: false });
       },
+      // Let go when sign-out (or another tab) deletes the database.
+      blocking() {
+        const pending = databasePromise;
+        databasePromise = null;
+        pending?.then((database) => database.close()).catch(() => {});
+      },
+      terminated() {
+        databasePromise = null;
+      },
     });
   }
 

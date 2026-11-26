@@ -44,7 +44,13 @@ export function runWithAmplifyServerContext<Result>(args: {
 export function getServerClient() {
   const chunkedCookies = createChunkedCookiesWrapper(cookies);
   return generateServerClientUsingCookies<Schema>({
-    config: outputs,
+    // GraphQL uses JWTs, not Identity Pool credentials. Fetching credentials in
+    // each isolated server context can exhaust Cognito's rate limit.
+    config: {
+      ...outputs,
+      auth: { ...outputs.auth, identity_pool_id: undefined },
+    },
+    authMode: "userPool",
     cookies: chunkedCookies as typeof cookies,
   });
 }

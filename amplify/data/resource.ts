@@ -1345,6 +1345,7 @@ const rawSchemaDefinition = {
       parsedContent: a.hasMany("ParsedContent", ["fileID"]),
       // Metadata for semantic search
       embedding: EmbeddingInfo,
+      moderation: ModerationInfo,
       // HLS transcoding — populated by MediaConvert pipeline
       hlsUrl: a.string(), // S3 path to .m3u8 manifest (e.g. protected/{identityId}/{fileId}/{fileId}.m3u8)
       transcodeStatus: a.string(), // PENDING | PROCESSING | COMPLETE | ERROR
@@ -1819,50 +1820,27 @@ const rawSchemaDefinition = {
       _lastChangedAt: a.timestamp(),
       _deleted: a.boolean(),
       // The unit being shared
-      unitID: a
-        .id()
-        .required()
-        .authorization((allow) => [
-          allow.owner().to(["create", "read", "delete"]),
-          allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
-        ]),
+      unitID: a.id().required(),
       unit: a.belongsTo("Unit", ["unitID"]),
       // The instructor being granted access
-      collaboratorId: a
-        .string()
-        .required()
-        .authorization((allow) => [
-          allow.owner().to(["create", "read", "delete"]),
-          allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
-        ]),
+      collaboratorId: a.string().required(),
       // Who granted the access
-      grantedBy: a
-        .string()
-        .required()
-        .authorization((allow) => [
-          allow.owner().to(["create", "read", "delete"]),
-          allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
-        ]),
+      grantedBy: a.string().required(),
       // Permission level
       permission: CollaboratorPermission,
       // Metadata
       grantedAt: a.datetime(),
-      // Owner = the unit owner (for auth purposes)
-      owner: a
-        .string()
-        .authorization((allow) => [
-          allow.owner().to(["create", "read", "delete"]),
-          allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
-        ]),
+      // The unit's owner, set by the grant mutation. Access checks honor a
+      // grant only when this matches the unit's owner (collaboratorGrants).
+      owner: a.string(),
     })
     .secondaryIndexes((index) => [index("unitID").name("byUnitId")])
+    // Read-only through the API. Grants are written only by the
+    // grantCollaboratorAccess / revokeCollaboratorAccess mutations (section
+    // Lambda), which check who may share the unit. Before, anyone signed in
+    // could create a grant naming themselves and get edit access.
     .authorization((allow) => [
-      allow.owner(),
-      allow.group("Admins").to(["create", "read", "update", "delete"]),
+      allow.group("Admins").to(["read", "delete"]),
       allow.authenticated().to(["read"]),
     ]),
 
@@ -2041,7 +2019,6 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
         ]),
       // Job tracking
       type: a
@@ -2050,7 +2027,6 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
         ]), // pdf_analysis, exercise_generation, vocabulary_extraction
       status: a
         .string()
@@ -2058,7 +2034,6 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
         ]), // queued, processing, completed, failed, cancelled
       // Foreign keys
       documentID: a.id(),
@@ -2079,11 +2054,11 @@ const rawSchemaDefinition = {
       metadata: a.json(),
       identityId: a.string(),
     })
+    // Jobs belong to the user whose document is being processed. The
+    // documentAnalysisWorkflow Lambda sets owner from the Document on create.
     .authorization((allow) => [
       allow.owner(),
-      allow.group("Learners").to(["read"]),
       allow.group("Admins").to(["create", "read", "update", "delete"]),
-      allow.authenticated(),
     ]),
 
   // ========================================================================
@@ -2204,10 +2179,13 @@ const rawSchemaDefinition = {
       pageHintsSeen: a.string().array(), // Hint ids already shown or dismissed
       metadata: a.json(),
     })
+    // Signed-in users can read other users' settings (display name, profile
+    // theme, badge visibility on public profiles and squads) but only the
+    // owner can change them.
     .authorization((allow) => [
       allow.owner(),
       allow.group("Admins").to(["create", "read", "update", "delete"]),
-      allow.authenticated(),
+      allow.authenticated().to(["read"]),
     ]),
 
   Notification: a
@@ -2264,7 +2242,6 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
         ]),
       identityId: a.string(),
       // Content type
@@ -2284,10 +2261,11 @@ const rawSchemaDefinition = {
       sessionId: a.string(),
       metadata: a.json(),
     })
+    // Holds prompts and generated content (which can include student work):
+    // owner and Admins only.
     .authorization((allow) => [
       allow.owner(),
       allow.group("Admins").to(["create", "read", "update", "delete"]),
-      allow.authenticated(),
     ]),
 
   // ========================================================================
@@ -2432,7 +2410,6 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
         ]),
       studentId: a
         .string()
@@ -2440,7 +2417,6 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
         ]),
       xpAmount: a
         .integer()
@@ -2448,7 +2424,6 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
         ]),
       accuracy: a.float(),
       reason: a.enum([
@@ -2479,10 +2454,14 @@ const rawSchemaDefinition = {
       index("studentId").name("byStudent"),
       index("sectionID").name("bySection"),
     ])
+    // XP history is the student's own (and admins'): it no longer feeds a
+    // public leaderboard or profile page.
+    // Students read their own log; only the backend writes it (the
+    // gamification Lambda's gamificationAction and the XP stream), so a
+    // student can't give themselves XP.
     .authorization((allow) => [
-      allow.owner(),
+      allow.owner().to(["read"]),
       allow.group("Admins").to(["create", "read", "update", "delete"]),
-      allow.authenticated().to(["read"]),
     ]),
 
   // Aggregate student gamification profile (absorbs 7 models)
@@ -2496,7 +2475,6 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
         ]),
       studentId: a
         .string()
@@ -2504,7 +2482,6 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
         ]),
       sectionID: a.string(),
       studentName: a.string(),
@@ -2525,8 +2502,15 @@ const rawSchemaDefinition = {
       personalBests: a.ref("PersonalBestEntry").array(),
       // Skill progress (was StudentSkillProgress)
       skillProgress: a.ref("SkillProgressEntry").array(),
-      // Unit memory summaries (was StudentUnitMemory)
-      unitMemories: a.ref("UnitMemoryEntry").array(),
+      // Unit memory summaries (was StudentUnitMemory): weak and strong
+      // concepts and accuracy per unit. Only the student and admins, like the
+      // rest of the profile; kept explicit in case the profile is ever opened
+      // up again. Section instructors get the section summary from
+      // StudentMemory.
+      unitMemories: a
+        .ref("UnitMemoryEntry")
+        .array()
+        .authorization((allow) => [allow.owner(), allow.group("Admins")]),
       // Leaderboard fields (was LeaderboardEntry)
       completedAssignments: a.integer(),
       onTimeSubmissions: a.integer().default(0),
@@ -2551,10 +2535,21 @@ const rawSchemaDefinition = {
       easterEggs: a.ref("EasterEggProfileEntry").array(),
       // Report card — rollup of grade accuracy and engaged time stats
       reportCard: a.ref("ReportCard"),
-      summaryText: a.string(),
-      summaryVersion: a.string(),
-      summaryGeneratedAt: a.datetime(),
-      summaryContext: a.json(),
+      // Legacy: the instructor's student page used to save a generated summary
+      // here on every visit. Nothing writes or reads these any more; what is
+      // stored stays with the profile's owner and admins.
+      summaryText: a
+        .string()
+        .authorization((allow) => [allow.owner(), allow.group("Admins")]),
+      summaryVersion: a
+        .string()
+        .authorization((allow) => [allow.owner(), allow.group("Admins")]),
+      summaryGeneratedAt: a
+        .datetime()
+        .authorization((allow) => [allow.owner(), allow.group("Admins")]),
+      summaryContext: a
+        .json()
+        .authorization((allow) => [allow.owner(), allow.group("Admins")]),
       // Denormalized avatar config — synced from Settings.metadata on save & rebuild
       avatarStyle: a.string(),
       avatarOverrides: a.json(),
@@ -2564,10 +2559,15 @@ const rawSchemaDefinition = {
       index("studentId").name("byStudent"),
       index("sectionID").name("bySection"),
     ])
+    // The student's own (and admins'). It no longer feeds a public
+    // leaderboard or profile page; section instructors see this section's
+    // numbers through SectionProgress.
+    // Students read their own profile; XP, level, badges, streaks and
+    // avatar are written only by the backend (gamificationAction and the XP
+    // stream).
     .authorization((allow) => [
-      allow.owner(),
+      allow.owner().to(["read"]),
       allow.group("Admins").to(["create", "read", "update", "delete"]),
-      allow.authenticated().to(["read"]),
     ]),
 
   // Global platform settings — admin-only singleton for all platform-wide configuration
@@ -2679,7 +2679,7 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
+          allow.groupDefinedIn("instructorGroup").to(["read"]),
         ]),
       sectionId: a
         .string()
@@ -2687,7 +2687,7 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
+          allow.groupDefinedIn("instructorGroup").to(["read"]),
         ]),
       studentName: a.string(),
       // XP & Level (scoped to this section, computed using section's leveling curve)
@@ -2725,8 +2725,11 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
+          allow.groupDefinedIn("instructorGroup").to(["read"]),
         ]),
+      // section-{sectionId}-instructors, set by the leaderboardStream Lambda.
+      // Lets the section's instructors read this record (groupDefinedIn).
+      instructorGroup: a.string(),
       // Denormalized avatar config — synced from Settings.metadata on save & rebuild
       avatarStyle: a.string(),
       avatarOverrides: a.json(),
@@ -2736,10 +2739,17 @@ const rawSchemaDefinition = {
       index("studentId").name("byStudent"),
       index("sectionId").name("bySection"),
     ])
+    // Student, Admins, and the section's instructors. Not readable by other
+    // students: it holds per-student rollups (failed attempts, submission
+    // times). Field-level rules above must not grant authenticated read: any
+    // field rule a role has opens the list/get queries to that role.
+    // Students read their own row; only the backend writes it (the XP
+    // stream and gamificationAction), so the leaderboard total can't be
+    // edited by the student.
     .authorization((allow) => [
-      allow.owner(),
+      allow.owner().to(["read"]),
       allow.group("Admins").to(["create", "read", "update", "delete"]),
-      allow.authenticated().to(["read"]),
+      allow.groupDefinedIn("instructorGroup").to(["read"]),
     ]),
 
   StudentMemory: a
@@ -2752,7 +2762,7 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
+          allow.groupDefinedIn("instructorGroup").to(["read"]),
         ]),
       studentId: a
         .string()
@@ -2760,9 +2770,12 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
+          allow.groupDefinedIn("instructorGroup").to(["read"]),
         ]),
       sectionID: a.string(), // Section-scoped memory, otherwise global when null
+      // section-{sectionID}-instructors for section-scoped memory, so only
+      // that section's instructors can read it. Unset for global memory.
+      instructorGroup: a.string(),
       unitID: a.string(), // null = global memory, set = per-unit memory
       memoryMarkdown: a.string(),
       structuredProfile: a.json(),
@@ -2783,10 +2796,15 @@ const rawSchemaDefinition = {
       index("sectionID").name("bySection"),
       index("unitID").name("byUnit"),
     ])
+    // Was readable by every Instructor. Now only the student, Admins, and
+    // the instructors of the memory's section. Field-level rules above mirror
+    // this: an authenticated read on any field opens list/get to everyone.
+    // Students and their instructors read it; only the backend writes it
+    // (gamificationAction), so a student can't rewrite what instructors read.
     .authorization((allow) => [
-      allow.owner(),
+      allow.owner().to(["read"]),
       allow.group("Admins").to(["create", "read", "update", "delete"]),
-      allow.group("Instructors").to(["read"]),
+      allow.groupDefinedIn("instructorGroup").to(["read"]),
     ]),
 
   StudentActionRecord: a
@@ -2925,29 +2943,19 @@ const rawSchemaDefinition = {
       _version: a.integer(),
       _lastChangedAt: a.timestamp(),
       _deleted: a.boolean(),
-      owner: a
-        .string()
-        .authorization((allow) => [
-          allow.owner().to(["create", "read", "delete"]),
-          allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
-        ]),
-      name: a
-        .string()
-        .required()
-        .authorization((allow) => [
-          allow.owner().to(["create", "read", "delete"]),
-          allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
-        ]),
-      sectionID: a
-        .string()
-        .required()
-        .authorization((allow) => [
-          allow.owner().to(["create", "read", "delete"]),
-          allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
-        ]),
+      // Who started the squad, "sub::username". Informational only: the
+      // leader is the member with role LEADER in members.
+      owner: a.string(),
+      name: a.string().required(),
+      sectionID: a.string().required(),
+      // section-{sectionID}-learners / -instructors, set on create. The squad
+      // functions check learnerGroup before letting a student join; members
+      // of instructorGroup can read the squad.
+      learnerGroup: a.string(),
+      instructorGroup: a.string(),
+      // "sub::username" of every member, kept in step with members by the
+      // squad functions (amplify/functions/section/squadMembership.ts).
+      memberIds: a.string().array(),
       totalXP: a.integer().default(0),
       description: a.string(),
       // Embedded members (absorbed from SquadMembership)
@@ -2961,10 +2969,22 @@ const rawSchemaDefinition = {
       recaps: a.ref("SquadRecapEntry").array(),
     })
     .secondaryIndexes((index) => [index("sectionID").name("bySection")])
+    // Readable only by the squad's members, its section's instructors and
+    // Admins. Students cannot write squads at all: creating, joining,
+    // leaving, posting, editing and team XP go through the squad functions
+    // on sectionHandler, which check membership. The squads in a section are
+    // listed for joining by listSectionSquads (names, crests, avatars; no
+    // posts or team XP). Squads used to be readable by every signed-in user
+    // and writable by anyone in the section.
+    //
+    // Squads made before memberIds existed are visible only to instructors
+    // and Admins. Live updates for a user in more than 5 groups exceed
+    // AppSync's filter limit on instructorGroup; observeQueryWithPolling
+    // (src/utils) falls back to polling for them.
     .authorization((allow) => [
-      allow.owner(),
+      allow.ownersDefinedIn("memberIds").to(["read"]),
+      allow.groupDefinedIn("instructorGroup").to(["read"]),
       allow.group("Admins").to(["create", "read", "update", "delete"]),
-      allow.authenticated().to(["read", "create", "update"]),
     ]),
 
   GroupChallenge: a
@@ -3094,7 +3114,6 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
         ]),
       // Target squads (one or many)
       recipientSquadIds: a
@@ -3104,7 +3123,6 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
         ]),
       // Template with {{SQUAD_NAME}}, {{SQUAD_RIVAL}}, {{SQUAD_XP}} vars
       template: a
@@ -3113,7 +3131,6 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
         ]),
       // Hydrated per-squad messages [{squadId, squadName, body}]
       resolvedMessages: a.json(),
@@ -3123,15 +3140,15 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
-          allow.authenticated().to(["read"]),
         ]),
     })
     .secondaryIndexes((index) => [index("sectionID").name("bySection")])
+    // An instructor's broadcast: only its author and Admins. It used to be
+    // readable by every signed-in user and editable by any instructor. The app
+    // does not read these yet.
     .authorization((allow) => [
       allow.owner(),
       allow.group("Admins").to(["create", "read", "update", "delete"]),
-      allow.group("Instructors"),
-      allow.authenticated().to(["read"]),
     ]),
 
   // ========================================================================
@@ -3158,6 +3175,10 @@ const rawSchemaDefinition = {
           allow.group("Admins").to(["create", "read", "delete"]),
           allow.authenticated().to(["read"]),
         ]),
+      // Section the drill was practiced in, from the learner's section groups
+      // (src/utils/learnerSection.ts). Unset for self-study or an instructor
+      // preview. Section memory and per-section drill lists use it.
+      sectionID: a.string(),
       drillType: PracticeDrillType,
       data: a.json(), // Same format as Grade.data — keyed by generated block IDs
       accuracy: a.float(), // Overall accuracy 0-100
@@ -3184,6 +3205,7 @@ const rawSchemaDefinition = {
     .secondaryIndexes((index) => [
       index("unitID").name("byUnit"),
       index("roomCode").name("byRoomCode"),
+      index("sectionID").name("bySection"),
     ])
     .authorization((allow) => [
       allow.owner(),
@@ -3641,6 +3663,58 @@ const rawSchemaDefinition = {
     ])
     .handler(a.handler.function(sectionHandler)),
 
+  // Unit collaborator grants: the only way to write CollaboratorAccess. The
+  // Lambda checks the caller owns the unit, is an admin or holds an edit
+  // grant from the owner (grant), or owns the unit, is an admin or is the
+  // collaborator leaving (revoke).
+  grantCollaboratorAccess: a
+    .mutation()
+    .arguments({
+      unitId: a.id().required(),
+      collaboratorId: a.string().required(),
+      permission: a.string().required(),
+    })
+    .returns(a.json())
+    .authorization((allow) => [allow.authenticated()])
+    .handler(a.handler.function(sectionHandler)),
+
+  revokeCollaboratorAccess: a
+    .mutation()
+    .arguments({
+      collaboratorAccessId: a.id().required(),
+    })
+    .returns(a.json())
+    .authorization((allow) => [allow.authenticated()])
+    .handler(a.handler.function(sectionHandler)),
+
+  // Squad functions (amplify/functions/section/squadMembership.ts): the only
+  // way students change squads. The Lambda checks section and squad
+  // membership on every call. `action` is one of startSquad, joinSquad,
+  // leaveSquad, postToSquad, deleteSquadPost, updateSquadProfile,
+  // disbandSquad or syncSquadAvatar, and `args` holds that
+  // action's arguments (SQUAD_ACTIONS lists them). One operation for all of
+  // them because each Lambda-backed operation adds 6 resources to the data
+  // stack's FunctionDirectiveStack, which is near CloudFormation's limit of
+  // 500 resources per stack.
+  squadAction: a
+    .mutation()
+    .arguments({
+      action: a.string().required(),
+      args: a.json(),
+    })
+    .returns(a.json())
+    .authorization((allow) => [allow.authenticated()])
+    .handler(a.handler.function(sectionHandler)),
+
+  // Squads in the caller's sections (or one of them), for choosing a squad
+  // to join: names, crests and members' avatars, no posts or team XP.
+  listSectionSquads: a
+    .query()
+    .arguments({ sectionId: a.string() })
+    .returns(a.json())
+    .authorization((allow) => [allow.authenticated()])
+    .handler(a.handler.function(sectionHandler)),
+
   // Peer Review Mutations
   createPeerReviewRoom: a
     .mutation()
@@ -3900,6 +3974,8 @@ const rawSchemaDefinition = {
     .authorization((allow) => [allow.authenticated()])
     .handler(a.handler.function(gamificationHandler)),
 
+  // Admins only: it takes any studentId and amount. Team XP is added by the
+  // gamification engine (gamificationAction) with backend credentials.
   updateSquadXP: a
     .mutation()
     .arguments({
@@ -3907,9 +3983,28 @@ const rawSchemaDefinition = {
       xpAmount: a.integer().required(),
     })
     .returns(a.json())
+    .authorization((allow) => [allow.group("Admins")])
+    .handler(a.handler.function(gamificationHandler)),
+
+  // The app's gamification flows (awardXP, recordGradeCompletion,
+  // updateLearningMemory, advanceSkill, generateSkillTree, discoverEasterEgg,
+  // rebuildLeaderboard, syncAvatar), run with backend credentials after the
+  // Lambda checks the caller (amplify/functions/gamification/engineActions.ts).
+  // XP logs, profiles, section progress and AI memory are read-only for
+  // students, so this is how they get written.
+  gamificationAction: a
+    .mutation()
+    .arguments({
+      action: a.string().required(),
+      args: a.json(),
+    })
+    .returns(a.json())
     .authorization((allow) => [allow.authenticated()])
     .handler(a.handler.function(gamificationHandler)),
 
+  // Admins only: it takes any student, section and amount, which let any
+  // signed-in user complete a section's group challenge. Challenge XP comes
+  // from the leaderboardStream Lambda, which credits each XP log once.
   contributeToChallenge: a
     .mutation()
     .arguments({
@@ -3918,7 +4013,7 @@ const rawSchemaDefinition = {
       xpContributed: a.integer().required(),
     })
     .returns(a.json())
-    .authorization((allow) => [allow.authenticated()])
+    .authorization((allow) => [allow.group("Admins")])
     .handler(a.handler.function(gamificationHandler)),
 
   generateSkillTree: a

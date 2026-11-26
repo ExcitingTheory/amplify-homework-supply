@@ -120,8 +120,12 @@ describe("/api/search-bundle", () => {
     expect((await GET(request("kind=unit&id=unit-9"))).status).toBe(200);
 
     mockValidateAuth.mockResolvedValue(learner(["Instructors"]));
-    mockCollabList.mockResolvedValue({ data: [{ id: "c1" }], nextToken: null });
+    mockCollabList.mockResolvedValue({ data: [{ id: "c1", owner: "owner::x" }], nextToken: null });
     expect((await GET(request("kind=unit&id=unit-9"))).status).toBe(200);
+
+    // A grant the instructor wrote for themselves does not count.
+    mockCollabList.mockResolvedValue({ data: [{ id: "c2", owner: "sub-1::alice" }], nextToken: null });
+    expect((await GET(request("kind=unit&id=unit-9"))).status).toBe(403);
 
     mockValidateAuth.mockResolvedValue(learner(["Admins"]));
     expect((await GET(request("kind=unit&id=unit-9"))).status).toBe(200);

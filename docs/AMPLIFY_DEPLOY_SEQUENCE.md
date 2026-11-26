@@ -67,6 +67,50 @@ If the deploy still hits AppSync throttling:
 - [amplify/custom/dataStackWaveOrder/resource.ts](../amplify/custom/dataStackWaveOrder/resource.ts)
 - [amplify/data/resource.ts](../amplify/data/resource.ts)
 
+## Removing legacy collaboration connection indexes
+
+Older deployments of `CollabConnections` have the `bySub` and `byDocKey` GSIs.
+The current collaboration code uses the separate `CollabConnectionLookup` table
+instead. DynamoDB permits only one GSI creation or deletion per table update,
+so removing both legacy indexes in a single deployment fails with
+`Cannot perform more than one GSI creation or deletion in a single update`.
+Resolver wave settings and retries of the same template do not fix this.
+
+For an existing stack with **both indexes still present**, stop any sandbox
+watcher and perform two separate deployments:
+
+1. Retain `byDocKey` while removing only `bySub`:
+
+   ```bash
+   COLLAB_CONNECTIONS_INDEX_MIGRATION_STAGE=retain-byDocKey npx ampx sandbox --once
+   ```
+
+2. Verify that the deployment has completed successfully, the table is `ACTIVE`,
+   `bySub` is absent, and `byDocKey` remains `ACTIVE` using
+   `aws dynamodb describe-table` against the physical table in the target region.
+   Do not begin the second deployment while the first is running or failed.
+
+3. Remove the remaining `byDocKey` index with the migration setting unset:
+
+   ```bash
+   env -u COLLAB_CONNECTIONS_INDEX_MIGRATION_STAGE npx ampx sandbox --once
+   ```
+
+4. Verify that the deployment succeeded and the table is `ACTIVE` with no GSIs.
+   Keep the migration setting unset for subsequent deployments.
+
+Use the same sandbox identifier and AWS profile/region as the failed deployment.
+For pipeline deployments, apply the same setting to the first
+`ampx pipeline-deploy` invocation only. Fresh stacks and stacks already migrated
+do not need the intermediate setting. If the deployed index set differs, inspect
+it before choosing a step; do not recreate an index merely to follow this sequence.
+
+The migration preserves the `CollabConnections` construct ID, primary keys, and
+retain policies. Do not delete/recreate the table or remove indexes directly
+through DynamoDB. A failed Express-mode deployment needs a corrected forward
+deployment, not a destructive stack reset. The setting controls only legacy
+indexes; it does not revert the new strongly consistent lookup-table design.
+
 ## Notes
 
 This sequence is a deploy mitigation, not a schema fix. It reduces pressure on the AppSync control plane while preserving correct dependency ordering.

@@ -73,7 +73,10 @@
       "questions": "Preguntas",
       "recycleBin": "Papelera de reciclaje",
       "showNavigation": "Mostrar navegación",
-      "words": "Palabras"
+      "words": "Palabras",
+      "adminAssignments": "Tareas",
+      "adminDrills": "Ejercicios de práctica",
+      "adminReviewRooms": "Salas de revisión"
     }
   },
   "navigation": {
@@ -178,12 +181,12 @@
     "contactPlaceholder": "Para que podamos ponernos en contacto con usted",
     "describeIssueLabel": "Describa el problema (opcional)",
     "describeIssuePlaceholder": "¿Qué estaba haciendo cuando ocurrió el problema?",
-    "diagnosticSent": "✅ ¡Diagnóstico enviado al equipo de soporte! (El enlace de S3 caduca en 30 días)",
+    "diagnosticSent": "✅ ¡Diagnóstico enviado al equipo de soporte!",
     "performanceComingSoon": "Próximamente: métricas de rendimiento...",
-    "sendDialogDescription": "Esto enviará una instantánea de diagnóstico a nuestro equipo de soporte a través de Discord. Sus datos se depurarán para eliminar la información confidencial.",
+    "sendDialogDescription": "Esto enviará una instantánea de diagnóstico a nuestro equipo de soporte a través de Slack. Sus datos se depurarán para eliminar la información confidencial.",
     "sendDialogTitle": "Enviar diagnóstico a Soporte",
     "sendFailed": "Error al enviar: {error}",
-    "sendingToDiscord": "Enviando a Discord...",
+    "sendingToSlack": "Enviando a Slack...",
     "sendToSupport": "Enviar a Soporte",
     "snapshotDownloaded": "Se ha descargado la instantánea de diagnóstico",
     "tabs": {
@@ -196,7 +199,7 @@
     "unknownError": "Error desconocido",
     "uploadFailed": "Error al cargar: {error}",
     "uploadingArtifact": "Cargando el artefacto de diagnóstico a S3...",
-    "webhookNotConfigured": "Webhook de Discord no configurado"
+    "webhookNotConfigured": "Webhook de Slack no configurado"
   },
   "meaningAssociationExercise": {
     "accuracyDescription": "Precisión en todos los intentos en los modos de práctica habilitados.",

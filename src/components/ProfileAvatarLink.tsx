@@ -4,6 +4,7 @@ import React from "react";
 import MuiLink, { type LinkProps } from "@mui/material/Link";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
+import AuthContext from "@/context/authContext";
 
 export interface ProfileAvatarLinkProps
   extends Omit<LinkProps, "href" | "component"> {
@@ -20,16 +21,27 @@ export const ProfileAvatarLink = React.forwardRef<
   ref,
 ) {
   const t = useTranslations("common");
+  const { user, session } = React.useContext(AuthContext) as {
+    user?: { attributes?: { sub?: string } };
+    session?: { idToken?: { payload?: Record<string, unknown> } };
+  };
+  // Profile pages are private to their student, so only your own avatar
+  // links to a profile; anyone else's is shown without a link.
+  const ownIds = [
+    user?.attributes?.sub,
+    session?.idToken?.payload?.["cognito:username"],
+  ].filter(Boolean);
+  const linkTo = username && ownIds.includes(username) ? username : null;
   return (
     <MuiLink
       {...props}
       ref={ref}
-      component={username ? Link : "a"}
-      href={username ? `/profile/${encodeURIComponent(username)}` : undefined}
-      {...(username ? { prefetch: false } : {})}
+      component={linkTo ? Link : "a"}
+      href={linkTo ? `/profile/${encodeURIComponent(linkTo)}` : undefined}
+      {...(linkTo ? { prefetch: false } : {})}
       aria-label={
-        username
-          ? t("navigation.userProfile", { name: displayName || username })
+        linkTo
+          ? t("navigation.userProfile", { name: displayName || linkTo })
           : undefined
       }
       color="inherit"

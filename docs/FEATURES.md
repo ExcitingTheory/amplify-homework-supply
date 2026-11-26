@@ -16,7 +16,23 @@ Instructors can build rich, interactive learning experiences without any coding 
 
 As instructors type, the editor suggests how to finish their sentences — like phone autocomplete but smarter. It understands the course context (what the lesson is about, what came before) so the suggestions are relevant and save time drafting content.
 
+Automatic suggestions stop after one short paragraph (at most two sentences) or one complete exercise/block, rather than continuing the lesson. Ghost previews show the actual interactive block, and accepting with Tab inserts that block rather than its source code.
+
 The AI action in a block's gutter also opens a prompt input on that block's first line for an explicitly directed completion.
+
+Explicitly prompted completions can still contain multiple blocks. In addition to `:::quiz[q1]`-style codes, completions support fenced `yaml`/`yml` blocks:
+
+````markdown
+```yaml
+type: custom-answer
+refs: [q1]
+direction: question-to-answer
+prompt: [text, audio]
+input: [text]
+```
+````
+
+YAML uses the same block types and temporary `qN`/`wN`/`fN` references as the short codes (`youtube` uses a video ID). `direction`, `prompt`, and `input` are optional and only supported for `answer`/`custom-answer`. A YAML list of these mappings is supported for explicitly prompted multi-block content. Both formats use the same reference validation and Lexical rendering. Incomplete YAML waits for its closing fence; malformed YAML remains visible as code and logs an error instead of creating a broken exercise.
 
 Writing lessons from scratch is time-consuming — intelligent suggestions speed up the creative process considerably.
 

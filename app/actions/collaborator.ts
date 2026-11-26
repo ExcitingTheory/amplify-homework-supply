@@ -8,7 +8,11 @@
  * Includes Cognito-based instructor search for the collaborator dialog.
  */
 
+import { cookies } from "next/headers";
+import { fetchAuthSession } from "aws-amplify/auth/server";
 import { getServerClient } from "@/utils/amplifyServerClient";
+import { runWithAmplifyServerContext } from "@/utils/amplifyServerUtils";
+import { isGrantFromUnitOwner } from "@/utils/collaboratorGrants";
 import {
   CognitoIdentityProviderClient,
   ListUsersInGroupCommand,
@@ -30,24 +34,31 @@ function getUserPoolId(): string {
 }
 
 /**
- * Check if a user belongs to a specific Cognito group.
+ * The signed-in caller, read from the session cookies. Server actions can be
+ * called by anyone with the page open, so who the caller is must never come
+ * from the arguments.
  */
-async function isUserInGroup(
-  username: string,
-  groupName: string,
-): Promise<boolean> {
-  const userPoolId = getUserPoolId();
-  if (!userPoolId) return false;
-
+async function getSessionCaller(): Promise<{
+  username: string;
+  groups: string[];
+} | null> {
   try {
-    const command = new ListUsersInGroupCommand({
-      UserPoolId: userPoolId,
-      GroupName: groupName,
+    const session = await runWithAmplifyServerContext({
+      nextServerContext: { cookies },
+      operation: (contextSpec) => fetchAuthSession(contextSpec),
     });
-    const response = await cognitoClient.send(command);
-    return (response.Users || []).some((u) => u.Username === username);
+    const idPayload = session?.tokens?.idToken?.payload;
+    const username =
+      (idPayload?.["cognito:username"] as string | undefined) ||
+      (idPayload?.sub as string | undefined);
+    if (!username) return null;
+    const rawGroups =
+      session?.tokens?.accessToken?.payload?.["cognito:groups"] ??
+      idPayload?.["cognito:groups"];
+    const groups = Array.isArray(rawGroups) ? rawGroups.map(String) : [];
+    return { username, groups };
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -57,13 +68,22 @@ interface CollaboratorResult {
   error?: string;
 }
 
+function parseJson(value: unknown): any {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
 /**
  * Grant collaborator access on a unit to another instructor.
  *
- * Validates:
- * - Grantee is not the unit owner
- * - Grantee is not already a collaborator
- * - Grantor is the owner, admin, or edit-level collaborator
+ * The grantCollaboratorAccess mutation does the checks (owner, admin or
+ * edit-level collaborator; grantee is an instructor) against the real unit
+ * owner and the signed-in caller. `unitOwner` and `grantorUsername` are no
+ * longer trusted and are kept only so existing callers compile.
  */
 export async function grantCollaboratorAccess(
   unitId: string,
@@ -72,108 +92,23 @@ export async function grantCollaboratorAccess(
   granteeUsername: string,
   permission: "READ" | "EDIT",
 ): Promise<CollaboratorResult> {
-  if (!unitId || !grantorUsername || !granteeUsername || !permission) {
+  void unitOwner;
+  void grantorUsername;
+  if (!unitId || !granteeUsername || !permission) {
     return { success: false, error: "Missing required parameters" };
   }
 
-  // Prevent self-assignment
-  if (grantorUsername === granteeUsername) {
-    return { success: false, error: "Cannot grant access to yourself" };
-  }
-
-  // Cannot grant to unit owner
-  if (unitOwner === granteeUsername) {
-    return { success: false, error: "Cannot grant access to the unit owner" };
-  }
-
   const client = getServerClient();
-
   try {
-    // Validate grantor is owner, admin, or edit-level collaborator
-    const isOwner = grantorUsername === unitOwner;
-    if (!isOwner) {
-      const isAdmin = await isUserInGroup(grantorUsername, "Admins");
-      if (!isAdmin) {
-        // Check if grantor is an edit-level collaborator
-        const { data: grantorAccess } = await (
-          client as any
-        ).models.CollaboratorAccess.list({
-          filter: {
-            unitID: { eq: unitId },
-            collaboratorId: { eq: grantorUsername },
-          },
-        });
-        const hasEditPermission =
-          grantorAccess &&
-          grantorAccess.some((g: any) => g.permission === "EDIT");
-        if (!hasEditPermission) {
-          return {
-            success: false,
-            error:
-              "Only the owner, admins, or edit-level collaborators can grant access",
-          };
-        }
-      }
-    }
-
-    // Validate grantee is in the Instructors group
-    const isInstructor = await isUserInGroup(granteeUsername, "Instructors");
-    if (!isInstructor) {
-      // Also allow admins to receive grants
-      const isAdmin = await isUserInGroup(granteeUsername, "Admins");
-      if (!isAdmin) {
-        return {
-          success: false,
-          error: "Collaborators must be in the Instructors group",
-        };
-      }
-    }
-
-    // Check if already a collaborator
-    const { data: existing } = await (
-      client as any
-    ).models.CollaboratorAccess.list({
-      filter: {
-        unitID: { eq: unitId },
-        collaboratorId: { eq: granteeUsername },
-      },
-    });
-
-    if (existing && existing.length > 0) {
-      // Update existing permission level
-      const record = existing[0];
-      if (record.permission === permission) {
-        return { success: false, error: "User already has this access level" };
-      }
-      const { data: updated, errors } = await (
-        client as any
-      ).models.CollaboratorAccess.update({
-        id: record.id,
-        permission,
-        _version: record._version,
-      });
-      if (errors?.length > 0) {
-        return { success: false, error: errors[0].message };
-      }
-      return { success: true, data: updated };
-    }
-
-    // Create new collaborator access
-    const { data: created, errors } = await (
-      client as any
-    ).models.CollaboratorAccess.create({
-      unitID: unitId,
+    const { data, errors } = await (client as any).mutations.grantCollaboratorAccess({
+      unitId,
       collaboratorId: granteeUsername,
-      grantedBy: grantorUsername,
       permission,
-      grantedAt: new Date().toISOString(),
     });
-
     if (errors?.length > 0) {
       return { success: false, error: errors[0].message };
     }
-
-    return { success: true, data: created };
+    return { success: true, data: parseJson(data) };
   } catch (error) {
     console.error("[grantCollaboratorAccess] Error:", error);
     return {
@@ -186,27 +121,25 @@ export async function grantCollaboratorAccess(
 /**
  * Revoke collaborator access — removes a collaborator from a unit.
  * Owner/admin can revoke anyone; collaborators can revoke themselves (leave).
+ * The revokeCollaboratorAccess mutation enforces this.
  */
 export async function revokeCollaboratorAccess(
   collaboratorAccessId: string,
   version: number,
 ): Promise<CollaboratorResult> {
+  void version;
   if (!collaboratorAccessId) {
     return { success: false, error: "Missing collaborator access ID" };
   }
 
   const client = getServerClient();
-
   try {
-    const { errors } = await (client as any).models.CollaboratorAccess.delete({
-      id: collaboratorAccessId,
-      _version: version,
+    const { errors } = await (client as any).mutations.revokeCollaboratorAccess({
+      collaboratorAccessId,
     });
-
     if (errors?.length > 0) {
       return { success: false, error: errors[0].message };
     }
-
     return { success: true };
   } catch (error) {
     console.error("[revokeCollaboratorAccess] Error:", error);
@@ -300,7 +233,8 @@ export async function listSharedWithMe(
               ],
             },
           );
-          return unit
+          // Only grants the unit's owner made count (see collaboratorGrants).
+          return unit && isGrantFromUnitOwner(grant.owner, unit.owner)
             ? {
                 ...unit,
                 _collaboratorPermission: grant.permission,
@@ -379,12 +313,23 @@ export async function listCommunityUnits(
  *
  * Queries Cognito's Instructors group and filters by prefix match.
  * Excludes the current user and the unit owner from results.
+ * Returns names and emails, so only signed-in instructors and admins may call
+ * it; `currentUsername` is kept for the caller's convenience but the session
+ * decides who "self" is.
  */
 export async function searchInstructors(
   query: string,
   currentUsername: string,
   unitOwner: string,
 ): Promise<CollaboratorResult> {
+  const caller = await getSessionCaller();
+  if (!caller) {
+    return { success: false, error: "You must be signed in to search instructors." };
+  }
+  if (!caller.groups.includes("Instructors") && !caller.groups.includes("Admins")) {
+    return { success: false, error: "Only instructors can add collaborators." };
+  }
+
   if (!query || query.length < 2) {
     return { success: true, data: [] };
   }
@@ -418,7 +363,9 @@ export async function searchInstructors(
           email.toLowerCase().includes(lowerQuery) ||
           name.toLowerCase().includes(lowerQuery);
         const isExcluded =
-          username === currentUsername || username === unitOwner;
+          username === caller.username ||
+          username === currentUsername ||
+          username === unitOwner;
         return matchesQuery && !isExcluded;
       })
       .slice(0, 10)

@@ -94,7 +94,11 @@ export function EasterEggLayer({ studentId: studentIdProp }: EasterEggLayerProps
       setToast({ open: true, message, xpReward });
 
       try {
-        await (getClient() as any).mutations?.discoverEasterEgg?.({ studentId, eggId });
+        // The backend awards the egg's XP (students can't write XP logs).
+        await (getClient() as any).mutations?.gamificationAction?.({
+          action: 'discoverEasterEgg',
+          args: JSON.stringify({ studentId, eggId }),
+        });
       } catch (err) {
         console.error('[EasterEggLayer] discoverEasterEgg error:', err);
       }

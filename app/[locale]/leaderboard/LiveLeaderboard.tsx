@@ -2,6 +2,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { getAmplifyClient } from "@/utils/amplifyClient";
+import { STUDENT_PROFILE_PUBLIC_FIELDS } from "@/utils/studentProfileFields";
 import { getCurrentUser } from "aws-amplify/auth";
 import {
   Box,
@@ -77,7 +78,9 @@ export function LiveLeaderboard({
     const client = getAmplifyClient();
     if (!client?.models?.StudentProfile) return;
 
-    const subscription = client.models.StudentProfile.observeQuery().subscribe({
+    const subscription = client.models.StudentProfile.observeQuery({
+      selectionSet: [...STUDENT_PROFILE_PUBLIC_FIELDS],
+    }).subscribe({
       next: ({ items }: any) => {
         const valid = items.filter(
           (item: any) => item != null && item.id != null,

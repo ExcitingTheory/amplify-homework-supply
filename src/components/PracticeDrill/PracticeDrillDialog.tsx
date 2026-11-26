@@ -65,6 +65,11 @@ export interface PracticeDrillDialogProps {
   joinSessionId?: string;
   /** Room code when joining an existing session */
   joinRoomCode?: string;
+  /**
+   * Section the drill is practiced in, when known. Otherwise the drill looks
+   * it up from the unit's assignments (see usePracticeDrill).
+   */
+  sectionId?: string;
 }
 
 // ============================================================================
@@ -82,6 +87,7 @@ export default function PracticeDrillDialog({
   displayName = "",
   joinSessionId,
   joinRoomCode,
+  sectionId,
 }: PracticeDrillDialogProps) {
   const t = useTranslations("components");
   const {
@@ -93,7 +99,7 @@ export default function PracticeDrillDialog({
     saveAnswers,
     completeDrill,
     reset,
-  } = usePracticeDrill(unitName);
+  } = usePracticeDrill(unitName, { sectionId });
 
   const [drillStats, setDrillStats] = useState<DrillStats>({
     blocksCompleted: 0,

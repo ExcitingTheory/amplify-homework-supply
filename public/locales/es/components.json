@@ -2947,7 +2947,7 @@
     "performanceMetrics": "Métricas de rendimiento",
     "platformLabel": "Plataforma:",
     "refreshSnapshot": "Actualizar instantánea",
-    "sendToDiscord": "Enviar al canal de soporte de Discord",
+    "sendToSlack": "Enviar al canal de soporte de Slack",
     "sessionStorage": "Almacenamiento de sesión ({count})",
     "urlLabel": "URL:",
     "userAgentLabel": "Agente de usuario:",

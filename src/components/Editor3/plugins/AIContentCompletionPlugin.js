@@ -17,8 +17,12 @@
 
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { 
+  $addUpdateTag,
   $getSelection, 
+  $isElementNode,
   $isRangeSelection,
+  $isRootOrShadowRoot,
+  $isTextNode,
   $getNodeByKey,
   COMMAND_PRIORITY_LOW,
   KEY_ARROW_RIGHT_COMMAND,
@@ -39,6 +43,8 @@ import {
   AI_SUGGESTION_UUID 
 } from '../components/AIContentSuggestionNode';
 import { $replaceWithMarkdown } from '../utils/insertMarkdown';
+import { limitContentCompletion } from './limitContentCompletion';
+import { spaceCompletion } from './completionSpacing';
 import {
   buildSuggestionReferenceCatalog,
   placeMeaningAfterWordBlocks,
@@ -73,6 +79,31 @@ function countWords(text) {
     return count;
   }
   return text.trim().split(/\s+/).filter(Boolean).length;
+}
+
+function $insertInlineSuggestion(selection, node) {
+  const anchor = selection.anchor.getNode();
+  if ($isRootOrShadowRoot(anchor)) {
+    selection.insertNodes([node]);
+  } else if ($isElementNode(anchor)) {
+    anchor.splice(selection.anchor.offset, 0, [node]);
+  } else {
+    anchor.insertAfter(node);
+  }
+}
+
+function $textBeforeNode(node) {
+  const previous = node.getPreviousSibling();
+  return $isTextNode(previous) ? previous.getTextContent() : '';
+}
+
+function $textBeforeSelection(selection) {
+  const { offset } = selection.anchor;
+  const anchor = selection.anchor.getNode();
+  if ($isTextNode(anchor)) return anchor.getTextContent().slice(0, offset);
+  if (!$isElementNode(anchor) || offset === 0) return '';
+  const previous = anchor.getChildAtIndex(offset - 1);
+  return $isTextNode(previous) ? previous.getTextContent() : '';
 }
 
 /**
@@ -180,8 +211,8 @@ function AIContentCompletion({ enabled }) {
   }, [enabled, clearSuggestion]);
 
   // Update or create suggestion node
-  const updateSuggestion = useCallback((text) => {
-    console.log('updateSuggestion called with text:', text);
+  const updateSuggestion = useCallback((rawText) => {
+    console.log('updateSuggestion called with text:', rawText);
     
     editor.update(() => {
       const selection = $getSelection();
@@ -191,8 +222,16 @@ function AIContentCompletion({ enabled }) {
         return;
       }
       
+      const existing = suggestionNodeKey.current === null
+        ? null
+        : $getNodeByKey(suggestionNodeKey.current);
+      const text = spaceCompletion(
+        existing?.isAttached() ? $textBeforeNode(existing) : $textBeforeSelection(selection),
+        rawText,
+      );
+
       if (suggestionNodeKey.current !== null) {
-        const node = $getNodeByKey(suggestionNodeKey.current);
+        const node = existing;
         if (node instanceof AIContentSuggestionNode) {
           // Update existing suggestion in place (no selection change needed)
           console.log('Updating existing suggestion node in place');
@@ -205,12 +244,11 @@ function AIContentCompletion({ enabled }) {
           suggestionNodeKey.current = newNode.getKey();
         }
       } else {
-        // Create new node after the anchor (does not affect selection)
+        // Create the inline suggestion at the anchor.
         console.log('Creating new suggestion node');
-        const anchorNode = selection.anchor.getNode();
         const node = $createAIContentSuggestionNode(AI_SUGGESTION_UUID, text, suggestionPreviewContext.current);
         suggestionNodeKey.current = node.getKey();
-        anchorNode.insertAfter(node);
+        $insertInlineSuggestion(selection, node);
       }
       
       currentSuggestion.current = text;
@@ -218,7 +256,7 @@ function AIContentCompletion({ enabled }) {
   }, [editor]);
 
   // Fetch AI suggestion
-  const fetchSuggestion = useCallback(async (prompt, context) => {
+  const fetchSuggestion = useCallback(async (prompt, context, onError) => {
     console.log('fetchSuggestion called with prompt:', prompt);
     const catalog = buildSuggestionReferenceCatalog(
       dictionary,
@@ -257,10 +295,9 @@ function AIContentCompletion({ enabled }) {
         suggestionNodeKey.current = null;
       }
       
-      const anchorNode = selection.anchor.getNode();
       const loadingNode = $createAILoadingNode(AI_SUGGESTION_UUID);
       suggestionNodeKey.current = loadingNode.getKey();
-      anchorNode.insertAfter(loadingNode);
+      $insertInlineSuggestion(selection, loadingNode);
     }, { tag: 'skip-collab' });
     
     try {
@@ -326,8 +363,15 @@ function AIContentCompletion({ enabled }) {
         
         if (completion) {
           console.log('Streaming chunk, total length:', completion.length);
-          // Update suggestion in real-time as we stream
-          updateSuggestion(completion);
+          const bounded = context?.mode === 'prompted-completion'
+            ? { text: completion, complete: false }
+            : limitContentCompletion(completion);
+          updateSuggestion(placeMeaningAfterWordBlocks(bounded.text));
+          if (bounded.complete) {
+            await reader.cancel();
+            controller.abort();
+            return;
+          }
         }
       }
       completion += decoder.decode();
@@ -338,11 +382,15 @@ function AIContentCompletion({ enabled }) {
       }
       
       console.log('Final completion:', completion);
-      updateSuggestion(placeMeaningAfterWordBlocks(completion.trim()));
+      const finalCompletion = context?.mode === 'prompted-completion'
+        ? completion
+        : limitContentCompletion(completion).text;
+      updateSuggestion(placeMeaningAfterWordBlocks(finalCompletion.trimEnd()));
     } catch (error) {
-      if (error.name !== 'AbortError') {
+      if (!controller.signal.aborted && error.name !== 'AbortError') {
         console.error('Error fetching suggestion:', error);
         clearSuggestion();
+        onError?.();
       }
     }
   }, [
@@ -358,7 +406,8 @@ function AIContentCompletion({ enabled }) {
   
   // Detect when to trigger suggestions
   useEffect(() => {
-    return editor.registerUpdateListener(({ editorState, tags }) => {
+    return editor.registerUpdateListener(({ editorState, tags, dirtyElements, dirtyLeaves }) => {
+      if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
       if (!enabled) {
         return;
       }
@@ -425,7 +474,7 @@ function AIContentCompletion({ enabled }) {
   // Explicit prompts are independent of automatic autocomplete preferences.
   useEffect(() => editor.registerCommand(
     PROMPT_AI_COMPLETION_COMMAND,
-    ({ prompt, nodeKey }) => {
+    ({ prompt, nodeKey, onError }) => {
       const instruction = prompt.trim();
       if (!instruction) return true;
 
@@ -436,6 +485,7 @@ function AIContentCompletion({ enabled }) {
 
       const block = $getNodeByKey(nodeKey);
       if (!block?.isAttached()) return false;
+      $addUpdateTag('skip-collab');
       block.selectEnd();
       const blockContent = block.getTextContent();
 
@@ -443,9 +493,10 @@ function AIContentCompletion({ enabled }) {
         ? `Continue this lesson block according to the instruction below.\n\nInstruction: ${instruction}\n\nCurrent block:\n${blockContent}`
         : `Create the next lesson content according to this instruction:\n\n${instruction}`;
       fetchSuggestion(completionPrompt, {
+        mode: 'prompted-completion',
         subject: 'Japanese language learning',
         level: 'intermediate',
-      });
+      }, onError);
       return true;
     },
     COMMAND_PRIORITY_LOW,
@@ -456,6 +507,7 @@ function AIContentCompletion({ enabled }) {
     if (!currentSuggestion.current || suggestionNodeKey.current === null) {
       return false;
     }
+    abortController.current?.abort();
     
     editor.update(() => {
       const node = $getNodeByKey(suggestionNodeKey.current);
@@ -463,13 +515,8 @@ function AIContentCompletion({ enabled }) {
         return;
       }
       
-      // Suggestions can continue mid-sentence, so only add a separating space when needed
+      // currentSuggestion already includes the separator shown in the ghost text.
       const suggestion = currentSuggestion.current;
-      const previousText = node.getPreviousSibling()?.getTextContent() ?? '';
-      const needsSpace =
-        previousText.length > 0 &&
-        !/[\s\u3000-\u303f\u3040-\u30ff\u4e00-\u9fff]$/.test(previousText) &&
-        !/^[\s.,!?;:)\]。、！？]/.test(suggestion);
 
       // Render the markdown into real nodes; surrounding whitespace is kept
       // outside the parser because markdown parsing would trim it.
@@ -495,7 +542,7 @@ function AIContentCompletion({ enabled }) {
       $replaceWithMarkdown(
         node,
         resolvedMarkdown,
-        leadingWhitespace || (needsSpace ? ' ' : ''),
+        leadingWhitespace,
         {
           fileById: suggestionFiles.current,
           questionById: suggestionQuestions.current,

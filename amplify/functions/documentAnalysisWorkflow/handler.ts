@@ -892,7 +892,8 @@ async function upsertAnalysisJob(
 
   const current = matches[0];
   const currentMetadata = parseJsonObject(current?.metadata);
-  const documentMetadata = parseJsonObject((await getDocument(event.documentId)).metadata);
+  const document = await getDocument(event.documentId);
+  const documentMetadata = parseJsonObject(document.metadata);
   const analysisMetadata = parseJsonObject(documentMetadata.analysis);
   const recordedUsage =
     usageByModel ??
@@ -935,6 +936,11 @@ async function upsertAnalysisJob(
         variables: {
           input: {
             ...fields,
+            // AgentJob is owner + Admins only: the document's owner must own
+            // the job or they cannot see it in the jobs dashboard.
+            ...(typeof document.owner === "string" && document.owner
+              ? { owner: document.owner }
+              : {}),
             ...(typeof analysisMetadata.startedAt === "string"
               ? { startedAt: analysisMetadata.startedAt }
               : {}),

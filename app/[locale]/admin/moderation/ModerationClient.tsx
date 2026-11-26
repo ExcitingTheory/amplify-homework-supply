@@ -40,7 +40,7 @@ export interface FlaggedItem {
   sectionId?: string | null;
 }
 
-type ModelFilter = "all" | "Grade" | "Unit" | "Word" | "Question";
+type ModelFilter = "all" | "Grade" | "Unit" | "Word" | "Question" | "File";
 
 const MODEL_FILTER_OPTIONS: { value: ModelFilter; label: string }[] = [
   { value: "all", label: "All Types" },
@@ -48,6 +48,7 @@ const MODEL_FILTER_OPTIONS: { value: ModelFilter; label: string }[] = [
   { value: "Unit", label: "Units" },
   { value: "Word", label: "Words" },
   { value: "Question", label: "Questions" },
+  { value: "File", label: "Files" },
 ];
 
 function getFlaggedCategories(item: FlaggedItem): string[] {
@@ -76,7 +77,7 @@ export default function ModerationClient({
 
   // Grades have no search-bundle entries; semantic hits only apply to the rest.
   const { hits: semanticHits, searching: semanticSearching } =
-    useAdminSemanticSearch(searchQuery, ["unit", "word", "question"]);
+    useAdminSemanticSearch(searchQuery, ["unit", "word", "question", "file"]);
 
   const filteredItems = React.useMemo(() => {
     const byType =
@@ -101,6 +102,8 @@ export default function ModerationClient({
         return `/instructor/grade/${item.id}`;
       case "Unit":
         return `/units/${item.id}`;
+      case "File":
+        return `/admin/files`;
       default:
         return "#";
     }

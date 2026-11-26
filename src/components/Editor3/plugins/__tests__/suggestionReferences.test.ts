@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildSuggestionReferenceCatalog,
   normalizeSuggestionBlockLines,
@@ -7,6 +7,39 @@ import {
 } from "../suggestionReferences";
 
 describe("AI completion resource references", () => {
+  it("resolves YAML blocks and answer options through the same reference checks", () => {
+    expect(resolveSuggestionReferences(
+      "```yaml\ntype: custom-answer\nrefs: [q1]\ndirection: answer-to-question\nprompt: [audio, text]\ninput: [writing]\n```",
+      { q1: "question-1" },
+    )).toBe(":::custom-answer[question-1]{direction=answer-to-question;prompt=audio,text;input=writing}");
+    expect(() => resolveSuggestionReferences(
+      "~~~yml\ntype: quiz\nrefs: [q2]\n~~~",
+      { q1: "question-1" },
+    )).toThrow("Invalid quiz reference");
+  });
+
+  it.each([
+    "```yaml\ntype: quiz\nrefs: [q1\n```",
+    "```yaml\ntype: answer\nrefs: [w1]\ndirection: sideways\n```",
+    "```yaml\ntype: word\nrefs: [w1]\nextra: ignored\n```",
+    "```yaml\n[]\n```",
+  ])("reports invalid YAML without turning it into a different block", (source) => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(normalizeSuggestionBlockLines(source)).toBe(source);
+      expect(error).toHaveBeenCalledWith("[SuggestionYaml] Invalid YAML lesson block:", expect.any(Error));
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("leaves incomplete YAML and non-YAML fenced examples untouched", () => {
+    const partial = "```yaml\ntype: quiz\nrefs: [q1]";
+    const example = "````markdown\n```yaml\ntype: word\nrefs: [w1]\n```\n````";
+    expect(normalizeSuggestionBlockLines(partial)).toBe(partial);
+    expect(normalizeSuggestionBlockLines(example)).toBe(example);
+  });
+
   it("keeps explicitly named words ahead of incidental definition matches in a bounded catalog", () => {
     const prompt = "Introduce useful vocabulary with word cards for Nucleus and Ribosomes before a meaning association exercise.";
     const dictionary = Object.fromEntries(

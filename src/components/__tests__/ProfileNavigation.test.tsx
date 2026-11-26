@@ -9,6 +9,7 @@ import { AvatarDisplay } from "../Gamification/AvatarDisplay";
 import { LeaderboardTable, type LeaderboardEntry } from "../Leaderboard/LeaderboardTable";
 import { applyLeaderboardPrivacy } from "../../utils/leaderboardPrivacy";
 import { SquadLeaderboard } from "../Gamification/SquadLeaderboard";
+import AuthContext from "../../context/authContext";
 import common from "../../../public/locales/en/common.json";
 import pages from "../../../public/locales/en/pages.json";
 
@@ -21,17 +22,31 @@ vi.mock("@/i18n/navigation", () => ({
   ),
 }));
 
-function renderNavigation(children: React.ReactNode, locale = "en") {
+/** Renders as a signed-in user: avatars link only to that user's own profile. */
+function renderNavigation(children: React.ReactNode, locale = "en", signedInAs?: string) {
+  const auth = signedInAs
+    ? {
+        user: { attributes: { sub: signedInAs } },
+        session: { idToken: { payload: { "cognito:username": signedInAs } } },
+        isLoading: false,
+      }
+    : { user: undefined, session: undefined, isLoading: false };
   return render(
-    <NextIntlClientProvider locale={locale} messages={{ common, pages }}>
-      {children}
-    </NextIntlClientProvider>,
+    <AuthContext.Provider value={auth as any}>
+      <NextIntlClientProvider locale={locale} messages={{ common, pages }}>
+        {children}
+      </NextIntlClientProvider>
+    </AuthContext.Provider>,
   );
 }
 
 describe("ProfileAvatarLink", () => {
   it("uses the explicit user ID instead of a customized avatar seed", () => {
-    renderNavigation(<AvatarDisplay profileUsername="student-alice" seed="custom-seed" label="Alice" />);
+    renderNavigation(
+      <AvatarDisplay profileUsername="student-alice" seed="custom-seed" label="Alice" />,
+      "en",
+      "student-alice",
+    );
     expect(screen.getByRole("link")).toHaveAttribute("href", "/profile/student-alice");
   });
 
@@ -40,6 +55,8 @@ describe("ProfileAvatarLink", () => {
       <ProfileAvatarLink username="student/a+b" displayName="Alice">
         <span>Avatar</span>
       </ProfileAvatarLink>,
+      "en",
+      "student/a+b",
     );
     expect(screen.getByRole("link", { name: "View Alice's public profile" }))
       .toHaveAttribute("href", "/profile/student%2Fa%2Bb");
@@ -56,7 +73,7 @@ describe("ProfileAvatarLink", () => {
         optedOutStudentIds: new Set(["bob"]),
         currentStudentId: "alice",
       });
-      renderNavigation(<LeaderboardTable entries={visible} currentStudentId="alice" />);
+      renderNavigation(<LeaderboardTable entries={visible} currentStudentId="alice" />, "en", "alice");
       expect(screen.getAllByRole("link")).toHaveLength(1);
       expect(screen.getByRole("link")).toHaveAttribute("href", "/profile/alice");
     });
@@ -73,6 +90,8 @@ describe("ProfileAvatarLink", () => {
             members: [{ studentId: "alice", avatarSeed: "custom-seed" }],
           }]}
         />,
+        "en",
+        "alice",
       );
       expect(screen.getByRole("link", { name: "Squad One" })).toHaveAttribute("href", "/squad/squad-1");
       expect(screen.getByRole("link", { name: "View alice's public profile" })).toHaveAttribute("href", "/profile/alice");
@@ -86,11 +105,24 @@ describe("ProfileAvatarLink", () => {
         A
       </Avatar>,
       "fr",
+      "student-alice",
     );
     const link = screen.getByRole("link", { name: "View Alice's public profile" });
     expect(link).toHaveAttribute("href", "/profile/student-alice");
     expect(link).toHaveClass("MuiAvatar-root");
     expect(link).toHaveTextContent("A");
+  });
+
+  it("doesn't link other students' avatars, since profiles are private", () => {
+    renderNavigation(
+      <ProfileAvatarLink username="student-alice" displayName="Alice">
+        <span>Avatar</span>
+      </ProfileAvatarLink>,
+      "en",
+      "student-bob",
+    );
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.getByText("Avatar")).toBeInTheDocument();
   });
 
   it("does not expose a profile link without an identity", () => {
@@ -106,6 +138,8 @@ describe("ProfileAvatarLink", () => {
       <div onClick={onClick} onKeyDown={onKeyDown}>
         <ProfileAvatarLink username="student-alice">A</ProfileAvatarLink>
       </div>,
+      "en",
+      "student-alice",
     );
     const link = screen.getByRole("link");
     fireEvent.click(link, { ctrlKey: true });

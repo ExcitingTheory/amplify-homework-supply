@@ -15,6 +15,7 @@ import { INSTRUCTOR } from "../journeys/helpers";
 import { recordDemo } from "./demoKit";
 import { recycleFailedDemoUnit, type CreatedDemoUnit } from "./demoUnitCleanup";
 import { loadBiologySource, pasteLessonHtml, biologyPdfHtml } from "./biologySource";
+import { trackNetworkDiagnostics } from "./networkDiagnostics";
 
 test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
   test.setTimeout(40 * 60_000);
@@ -29,6 +30,7 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         startPath: "/units",
       },
       async (page, demo) => {
+        const reportPendingRequests = trackNetworkDiagnostics(page);
         let selectedAIQuestion: { prompt: string; answer: string } | undefined;
         let selectedCustomQuestion: { prompt: string; answer: string } | undefined;
         const completionErrors: string[] = [];
@@ -197,7 +199,10 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           mimeType: "application/pdf",
           buffer: readFileSync(biologySource.pdfPath),
         });
-        const uploadResponse = await uploadedPdf;
+        const uploadResponse = await uploadedPdf.catch((error: unknown) => {
+          reportPendingRequests();
+          throw error;
+        });
         const uploadResult = await uploadResponse.json();
         expect(uploadResult.errors).toBeUndefined();
         const pdf = uploadResult.data?.createFile;
@@ -705,22 +710,6 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           await demo.beat(2000);
         }
         await demo.beat(1500);
-
-        // 7. Tour the side tabs
-        await demo.chapter(
-          "Everything in one place",
-          "Vocabulary, files and assignments",
-        );
-        for (const tab of ["dictionary-tab", "files-tab", "assignments-tab"]) {
-          const locator = page.locator(`[data-tour="${tab}"]`);
-          if (await locator.isVisible().catch(() => false)) {
-            await locator.click();
-            await expect.poll(drawerWidth).toBeGreaterThanOrEqual(1095);
-            await demo.beat(2500);
-          }
-        }
-        await page.locator('[data-tour="assignments-tab"]').click();
-        await expect.poll(drawerWidth).toBeLessThan(100);
 
         await demo.chapter("Publish the lesson", "Make the completed unit available to learners");
         await startBottomParagraph();

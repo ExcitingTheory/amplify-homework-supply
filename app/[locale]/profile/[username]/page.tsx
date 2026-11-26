@@ -1,7 +1,9 @@
 import { cookies } from "next/headers";
+import { notFound } from "next/navigation";
 import { fetchAuthSession } from "aws-amplify/auth/server";
 import { runWithAmplifyServerContext } from "@/utils/amplifyServerUtils";
 import { getServerClient } from "@/utils/amplifyServerClient";
+import { STUDENT_PROFILE_PUBLIC_FIELDS } from "@/utils/studentProfileFields";
 import { Box, Card, Typography } from "@mui/material";
 import { getTranslations } from "next-intl/server";
 import { GamificationProviderWrapper } from "@/context/gamificationProviderWrapper";
@@ -45,6 +47,7 @@ async function getCachedProfileData(routeUsername: string) {
     // Fetch the StudentProfile for this user
     const { data: profiles } = await client.models.StudentProfile.list({
       filter: { studentId: { eq: routeUsername } },
+      selectionSet: STUDENT_PROFILE_PUBLIC_FIELDS,
     });
 
     const profile = (profiles || []).filter((p: any) => p != null)?.[0];
@@ -185,6 +188,31 @@ export default async function ProfilePage({ params }: Props) {
   const { username: routeUsername } = await params;
   const t = await getTranslations("pages");
 
+  // Profiles are private: only the student (and admins) can open one. Compare
+  // the session to the route param — the /profile redirect sends users to
+  // /profile/{sub}, so this matches own-profile visits.
+  let isOwnProfile = false;
+  let isAdmin = false;
+  try {
+    const session = await runWithAmplifyServerContext({
+      nextServerContext: { cookies },
+      operation: (contextSpec) => fetchAuthSession(contextSpec),
+    });
+    const payload = session?.tokens?.idToken?.payload;
+    isOwnProfile = Boolean(
+      routeUsername &&
+        (payload?.sub === routeUsername ||
+          payload?.["cognito:username"] === routeUsername),
+    );
+    const groups = session?.tokens?.accessToken?.payload?.["cognito:groups"];
+    isAdmin = Array.isArray(groups) && groups.includes("Admins");
+  } catch {
+    // Unauthenticated or session fetch failed.
+  }
+  if (!isOwnProfile && !isAdmin) {
+    notFound();
+  }
+
   const {
     earnedBadges,
     activeDays,
@@ -199,21 +227,6 @@ export default async function ProfilePage({ params }: Props) {
     customThemePalette,
     nailedItBlocks,
   } = await getCachedProfileData(routeUsername);
-
-  // Compare the authenticated session's sub to the route param — the /profile
-  // redirect sends users to /profile/{sub}, so this matches for own-profile
-  // visits regardless of whether routeUsername is a sub or a friendly slug.
-  let isOwnProfile = false;
-  try {
-    const session = await runWithAmplifyServerContext({
-      nextServerContext: { cookies },
-      operation: (contextSpec) => fetchAuthSession(contextSpec),
-    });
-    const sub = session?.tokens?.idToken?.payload?.sub;
-    isOwnProfile = Boolean(sub && sub === routeUsername);
-  } catch {
-    // Unauthenticated or session fetch failed — treat as viewing another profile.
-  }
 
   // Parse custom palette if it's a JSON string
   const parsedCustomPalette = customThemePalette

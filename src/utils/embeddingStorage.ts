@@ -1,5 +1,6 @@
 import { uploadData } from "aws-amplify/storage";
 import getCachedUrl from "./getCachedUrl";
+import { embeddingKey } from "./embeddingKey";
 
 type ModelName = "unit" | "section" | "question" | "word" | "file";
 
@@ -15,14 +16,6 @@ export interface EmbeddingFile {
   generatedAt: number;
   wordCount: number;
   pages: PageEmbedding[];
-}
-
-function embeddingKey(
-  identityId: string,
-  modelName: ModelName,
-  modelId: string,
-): string {
-  return `private/${identityId}/embeddings/${modelName}/${modelId}.json`;
 }
 
 /**

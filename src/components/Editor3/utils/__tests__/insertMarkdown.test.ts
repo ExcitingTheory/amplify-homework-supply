@@ -85,6 +85,19 @@ function insert(
 }
 
 describe("$replaceWithMarkdown", () => {
+  it("renders YAML blocks as nodes instead of saved code fences", () => {
+    const editor = setup("Review");
+    insert(editor, "```yaml\ntype: answer\nrefs: [word-1]\ndirection: definition-to-word\ninput: [writing]\n```");
+    editor.read(() => {
+      const [paragraph, answer] = $getRoot().getChildren();
+      expect($isParagraphNode(paragraph)).toBe(true);
+      expect(answer.exportJSON()).toMatchObject({
+        type: "answer", requestDefinition: false, allowedInput: ["writing"],
+      });
+      expect(JSON.stringify(answer.exportJSON())).toContain("word-1");
+      expect(JSON.stringify($getRoot().exportJSON())).not.toContain("```");
+    });
+  });
   it("inserts list-wrapped word triggers as real word nodes", () => {
     const editor = setup("Definitions");
     const markdown = resolveSuggestionReferences(

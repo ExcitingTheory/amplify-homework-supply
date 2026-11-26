@@ -33,6 +33,8 @@ import {
 } from "../utils/xpCalculation";
 import type { StudentXPLog, LevelInfo } from "../utils/xpCalculation";
 import { trackBadgeEarned, trackLevelUp } from "../utils/analytics";
+import { observeQueryWithPolling } from "../utils/observeQueryWithPolling";
+import { squadAction } from "../utils/squadActions";
 import {
   gamificationReducer,
   initialState,
@@ -120,6 +122,8 @@ export interface GamificationContextValue {
   squadLeaderboard: SquadInfo[];
   squadMembers: SquadMember[];
   squadLoading: boolean;
+  /** Re-fetch the list of squads to join (after joining, leaving or starting one). */
+  refreshSquadDirectory: () => void;
 
   // SkillTree
   skillNodes: SkillNodeData[];
@@ -188,6 +192,7 @@ const GamificationContext = createContext<GamificationContextValue>({
   squadLeaderboard: [],
   squadMembers: [],
   squadLoading: true,
+  refreshSquadDirectory: () => {},
 
   // SkillTree
   skillNodes: [],
@@ -258,6 +263,7 @@ export function useSquad() {
     squadLeaderboard: ctx.squadLeaderboard,
     squadMembers: ctx.squadMembers,
     isLoading: ctx.squadLoading,
+    refreshSquadDirectory: ctx.refreshSquadDirectory,
   };
 }
 
@@ -715,21 +721,59 @@ export function GamificationProvider({
       });
     };
 
-    const subscription = client.models.Squad.observeQuery(
+    // Students read only their own squad (memberIds); instructors read their
+    // sections' squads (instructorGroup). Live updates are filtered by the
+    // user's groups; the helper polls instead for users in too many groups
+    // for that filter. Other squads to join come from the directory below.
+    const subscription = observeQueryWithPolling(
+      client.models.Squad as any,
       filter ? { filter } : undefined,
-    ).subscribe({
-      next: ({ items }: any) => {
-        processSquads(items);
+      {
+        next: (items: any[]) => {
+          processSquads(items);
+        },
+        error: (err: any) => {
+          const msg = err?.message || err?.errors?.[0]?.message || String(err);
+          if (!msg.includes("DuplicatedOperationError"))
+            console.error("[GamificationContext] Squad error:", err);
+        },
       },
-      error: (err: any) => {
-        const msg = err?.message || err?.errors?.[0]?.message || String(err);
-        if (!msg.includes("DuplicatedOperationError"))
-          console.error("[GamificationContext] Squad error:", err);
-      },
-    });
+    );
 
     return () => subscription.unsubscribe();
   }, [client, sectionID]);
+
+  // ── Squad directory (squads to join) ───────────────────────────
+  // Names, crests and members' avatars of every squad in the user's
+  // sections, from listSectionSquads. No posts or team XP.
+  const [squadDirectory, setSquadDirectory] = useState<any[]>([]);
+  const [squadDirectoryVersion, setSquadDirectoryVersion] = useState(0);
+  const refreshSquadDirectory = useCallback(
+    () => setSquadDirectoryVersion((v) => v + 1),
+    [],
+  );
+  const readableSquadKey = state.rawSquads
+    .map((s: any) => s.id)
+    .sort()
+    .join(",");
+  useEffect(() => {
+    if (typeof client?.queries?.listSectionSquads !== "function") return;
+    let cancelled = false;
+    squadAction<any[]>(
+      client,
+      "listSectionSquads",
+      sectionID ? { sectionId: sectionID } : {},
+    )
+      .then((entries) => {
+        if (!cancelled) setSquadDirectory(Array.isArray(entries) ? entries : []);
+      })
+      .catch((err) => {
+        if (!cancelled) console.warn("[GamificationContext] Squad directory error:", err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, sectionID, squadDirectoryVersion, readableSquadKey]);
 
   // ── Skill definitions subscription ─────────────────────────────
   useEffect(() => {
@@ -1308,8 +1352,44 @@ export function GamificationProvider({
           })),
           posts: g.posts || [],
         }))
+        // Squads the user can't read in full (not theirs) come from the
+        // directory: no posts, no team XP.
+        .concat(
+          squadDirectory
+            .filter(
+              (entry: any) =>
+                entry?.id &&
+                !state.rawSquads.some((g: any) => g.id === entry.id),
+            )
+            .map((entry: any) => ({
+              id: entry.id,
+              name: entry.name,
+              sectionID: entry.sectionID,
+              totalXP: 0,
+              crestSvg: entry.crestSvg || null,
+              description: entry.description ?? undefined,
+              memberCount: entry.memberCount || 0,
+              members: (entry.members || []).map((m: any) => ({
+                studentId: m.studentId,
+                role: m.role ?? undefined,
+                avatarStyle: m.avatarStyle ?? undefined,
+                avatarOverrides: (() => {
+                  if (typeof m.avatarOverrides !== "string") {
+                    return m.avatarOverrides ?? undefined;
+                  }
+                  try {
+                    return JSON.parse(m.avatarOverrides);
+                  } catch {
+                    return undefined;
+                  }
+                })(),
+                avatarSeed: m.avatarSeed || m.studentId,
+              })),
+              posts: [],
+            })),
+        )
         .sort((a: SquadInfo, b: SquadInfo) => b.totalXP - a.totalXP),
-    [state.rawSquads, memberCountMap],
+    [state.rawSquads, memberCountMap, squadDirectory],
   );
 
   const mySquad = useMemo<SquadInfo | null>(() => {
@@ -1576,6 +1656,7 @@ export function GamificationProvider({
       squadLeaderboard,
       squadMembers,
       squadLoading,
+      refreshSquadDirectory,
 
       // SkillTree
       skillNodes,
@@ -1620,6 +1701,7 @@ export function GamificationProvider({
       squadLeaderboard,
       squadMembers,
       squadLoading,
+      refreshSquadDirectory,
       skillNodes,
       skillTreeLoading,
       state.selectedSkillId,

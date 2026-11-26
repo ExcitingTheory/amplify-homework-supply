@@ -4,13 +4,17 @@ import { describe, expect, it, vi } from "vitest";
 import { referenceSummary, samplePath, synthesizeHandwriting } from "../../amplify/seed/handwriting";
 import {
   BIOLOGY_SPOKEN_ANSWER,
+  AI_BLOCK_KEY,
+  biologyAIBlock,
   biologyAIScenario,
+  japaneseVocabBlock,
   japaneseVocabScenario,
   replayAnswerSteps,
   seedGradeResponses,
   submissionPath,
   VOCAB_BLOCK_KEY,
 } from "../../amplify/seed/studentResponses";
+import { resolveResponseBlockId } from "../../src/utils/responseBlockId";
 import {
   compareStrokeOrder,
   decodeStrokes,
@@ -97,6 +101,23 @@ describe("synthesizeHandwriting", () => {
 });
 
 describe("scenarios", () => {
+  it("persists the block IDs used by the seeded grades and responses", () => {
+    const vocab = japaneseVocabBlock(words.map((word) => word.id));
+    const biology = biologyAIBlock(["q-product", "q-organelle"]);
+    const vocabScenario = japaneseVocabScenario("strong", words, glyphs, START);
+    const biologyScenario = biologyAIScenario(
+      [
+        { id: "q-product", prompt: "Product?" },
+        { id: "q-organelle", prompt: "Organelle?" },
+      ],
+      START,
+    );
+
+    expect(resolveResponseBlockId(vocab.responseBlockId, vocab.type, vocab)).toBe(vocabScenario.blockKey);
+    expect(resolveResponseBlockId(biology.responseBlockId, biology.type, biology)).toBe(biologyScenario.blockKey);
+    expect(biology.responseBlockId).toBe(AI_BLOCK_KEY);
+  });
+
   it("strong: everything correct, nothing flagged", () => {
     const scenario = japaneseVocabScenario("strong", words, glyphs, START);
     const records = replayAnswerSteps(scenario.steps, { startedAt: START, audioPaths: { 2: "p/a.webm" } });

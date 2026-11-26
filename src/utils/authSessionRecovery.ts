@@ -8,6 +8,7 @@ import {
 } from "aws-amplify/auth";
 // @ts-ignore -- js-cookie has no type declarations in this project
 import JsCookie from "js-cookie";
+import { clearLocalUserData, forgetLocalDataOwner } from "./localUserData";
 
 const SIGN_IN_STATE_KEYS = new Set([
   "CognitoSignInState.username",
@@ -98,10 +99,30 @@ export function clearLocalAuthData(): void {
   }
 }
 
-export async function signOutAndClearLocalAuthData(): Promise<void> {
+export interface SignOutOptions {
+  /** Also delete answers still waiting to upload. Only when the user chose to. */
+  discardUnsyncedWork?: boolean;
+}
+
+/**
+ * Signs out and clears this user's data from the browser. Answers waiting to
+ * upload are kept unless `discardUnsyncedWork` is set, so a session that
+ * expires mid-work doesn't lose them. (Also used directly as a click handler,
+ * so anything but an explicit `true` keeps them.)
+ */
+export async function signOutAndClearLocalAuthData(
+  options?: SignOutOptions,
+): Promise<void> {
+  const discardUnsyncedWork = options?.discardUnsyncedWork === true;
   try {
     await signOut();
   } finally {
+    try {
+      await clearLocalUserData({ keepUnsyncedWork: !discardUnsyncedWork });
+      if (discardUnsyncedWork) forgetLocalDataOwner();
+    } catch (error) {
+      console.warn("[Auth] Could not clear local user data:", error);
+    }
     clearLocalAuthData();
   }
 }

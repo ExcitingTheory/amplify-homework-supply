@@ -1,6 +1,7 @@
 "use client";
 import React, { createContext, useReducer, useRef } from "react";
 import { getAmplifyClient } from "../utils/amplifyClient";
+import { squadAction } from "../utils/squadActions";
 import AuthContext from "./authContext";
 import {
   settingsReducer,
@@ -125,14 +126,6 @@ const SettingsProvider = ({ children }) => {
     const studentId = authUser.username || authUser.userId;
     if (!studentId) return;
 
-    // Find the user's StudentProfile(s) and update avatar fields
-    const { data: profiles } = await client.models.StudentProfile.list({
-      filter: { studentId: { eq: studentId } },
-    });
-    const validProfiles = (profiles || []).filter(
-      (p) => p != null && p.id != null,
-    );
-
     const avatarUpdate = {
       avatarStyle: metadata.avatarStyle || undefined,
       avatarOverrides: metadata.avatarOverrides
@@ -141,64 +134,32 @@ const SettingsProvider = ({ children }) => {
       avatarSeed: metadata.avatarSeed || studentId,
     };
 
-    for (const profile of validProfiles) {
-      await client.models.StudentProfile.update({
-        id: profile.id,
-        _version: profile._version,
-        ...avatarUpdate,
-      });
-    }
-
-    // Also update SectionProgress records
-    if (client.models.SectionProgress) {
-      const { data: sectionProgs } = await client.models.SectionProgress.list({
-        filter: { studentId: { eq: studentId } },
-      });
-      const validSP = (sectionProgs || []).filter(
-        (p) => p != null && p.id != null,
-      );
-      for (const sp of validSP) {
-        await client.models.SectionProgress.update({
-          id: sp.id,
-          _version: sp._version,
-          ...avatarUpdate,
+    // Profiles and section progress are read-only for students; the backend
+    // copies the avatar onto the caller's own rows.
+    if (typeof client.mutations?.gamificationAction === "function") {
+      try {
+        const { errors } = await client.mutations.gamificationAction({
+          action: "syncAvatar",
+          args: JSON.stringify(avatarUpdate),
         });
+        if (errors?.length) throw new Error(errors[0]?.message);
+      } catch (err) {
+        console.warn("[SettingsContext] profile avatar sync failed:", err);
       }
     }
 
-    // Update Squad.members with new avatar (denormalized for squad leaderboard)
-    if (client.models.Squad) {
+    // Update the student's entry in Squad.members (denormalized for squad
+    // display). Students can't write squads directly; the squad function
+    // updates only the caller's own entry.
+    if (typeof client.mutations?.squadAction === "function") {
       try {
-        const sectionID = validProfiles[0]?.sectionID;
-        if (sectionID) {
-          const { data: squads } = await client.models.Squad.list({
-            filter: { sectionID: { eq: sectionID } },
-          });
-          const validSquads = (squads || []).filter(
-            (s) => s != null && s.id != null,
-          );
-          for (const squad of validSquads) {
-            const members = squad.members || [];
-            const memberIdx = members.findIndex(
-              (m) => m?.studentId === studentId,
-            );
-            if (memberIdx === -1) continue;
-            const updatedMembers = [...members];
-            updatedMembers[memberIdx] = {
-              ...updatedMembers[memberIdx],
-              avatarStyle: metadata.avatarStyle || undefined,
-              avatarOverrides: metadata.avatarOverrides
-                ? JSON.stringify(metadata.avatarOverrides)
-                : undefined,
-              avatarSeed: metadata.avatarSeed || studentId,
-            };
-            await client.models.Squad.update({
-              id: squad.id,
-              _version: squad._version,
-              members: updatedMembers,
-            });
-          }
-        }
+        await squadAction(client, "syncSquadAvatar", {
+          avatarStyle: metadata.avatarStyle || undefined,
+          avatarOverrides: metadata.avatarOverrides
+            ? JSON.stringify(metadata.avatarOverrides)
+            : undefined,
+          avatarSeed: metadata.avatarSeed || studentId,
+        });
       } catch (err) {
         console.warn("[SettingsContext] squad avatar sync failed:", err);
       }

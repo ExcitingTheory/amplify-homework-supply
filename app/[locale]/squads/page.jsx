@@ -28,15 +28,16 @@ import SectionContext from "@/context/sectionContext";
 import { SectionProvider } from "@/context/sectionContext";
 import { CollaborativeChatWrapper } from "@/components/Chat/CollaborativeChatWrapper";
 import { getAmplifyClient } from "@/utils/amplifyClient";
-import { getCurrentUser } from "aws-amplify/auth";
 import { trackSquadJoined } from "@/utils/analytics";
+import { squadAction } from "@/utils/squadActions";
 import { useScrolledAppBar } from "@/hooks/useScrolledAppBar";
 import { useRouter } from "next/navigation";
 
 function SquadsPage() {
   const t = useTranslations("pages");
   const router = useRouter();
-  const { mySquad, squadLeaderboard, isLoading } = useSquad();
+  const { mySquad, squadLeaderboard, isLoading, refreshSquadDirectory } =
+    useSquad();
   const { session } = React.useContext(AuthContext);
   const { sections } = React.useContext(SectionContext);
 
@@ -51,6 +52,18 @@ function SquadsPage() {
   const [groupBy, setGroupBy] = React.useState("none");
 
   const isScrolled = useScrolledAppBar();
+
+  // Squad standings (rank and XP) are for instructors only; students get a
+  // plain squad directory.
+  const showStandings = React.useMemo(() => {
+    const groups = session?.groups || [];
+    return groups.some(
+      (group) =>
+        group === "Instructors" ||
+        group === "Admins" ||
+        /^section-.+-instructors$/.test(group),
+    );
+  }, [session?.groups]);
 
   // Only show sections the user belongs to (via Cognito group membership)
   const mySections = React.useMemo(() => {
@@ -97,22 +110,17 @@ function SquadsPage() {
     if (!selectedSection?.id) return;
     setCreating(true);
     try {
-      const client = getAmplifyClient();
-      const user = await getCurrentUser();
-      const studentId = user?.username || user?.userId || "";
-
-      const { data: squad } = await client.models.Squad.create({
+      // The squad function makes the student its leader and only member
+      // (students can't write squads directly).
+      const { squadId } = await squadAction(getAmplifyClient(), "startSquad", {
+        sectionId: selectedSection.id,
         name: "New Squad",
-        sectionID: selectedSection.id,
-        totalXP: 0,
-        members: [
-          { studentId, role: "LEADER", joinedAt: new Date().toISOString() },
-        ],
       });
 
-      if (squad?.id) {
-        trackSquadJoined(squad.id, selectedSection.id);
-        router.push(`/squad/${squad.id}`);
+      if (squadId) {
+        trackSquadJoined(squadId, selectedSection.id);
+        refreshSquadDirectory();
+        router.push(`/squad/${squadId}`);
       }
     } catch (err) {
       console.error("[SquadsPage] Failed to create squad:", err);
@@ -121,7 +129,7 @@ function SquadsPage() {
       setCreateDialogOpen(false);
       setCreating(false);
     }
-  }, [router, selectedSection]);
+  }, [router, selectedSection, refreshSquadDirectory]);
 
   if (isLoading) {
     return null;
@@ -161,10 +169,15 @@ function SquadsPage() {
           )}
         </Box>
         <Typography variant="body1" color="text.secondary" sx={{ mb: 2 }}>
-          {t(
-            "squads.description",
-            "Join a squad to compete with your team and climb the leaderboard together.",
-          )}
+          {showStandings
+            ? t(
+                "squads.description",
+                "Join a squad to compete with your team and climb the leaderboard together.",
+              )
+            : t(
+                "squads.directoryDescription",
+                "Join a squad to work on challenges together with your classmates.",
+              )}
         </Typography>
 
         {/* Table filters toolbar */}
@@ -212,7 +225,7 @@ function SquadsPage() {
               label={t("squads.sortBy", "Sort by")}
               onChange={(e) => setSortBy(e.target.value)}
             >
-              <MenuItem value="xp">XP</MenuItem>
+              {showStandings && <MenuItem value="xp">XP</MenuItem>}
               <MenuItem value="name">
                 {t("squads.squadName", "Squad Name")}
               </MenuItem>
@@ -242,6 +255,7 @@ function SquadsPage() {
           nameFilter={nameFilter}
           sortBy={sortBy}
           groupBy={groupBy}
+          showStandings={showStandings}
         />
       </Box>
 

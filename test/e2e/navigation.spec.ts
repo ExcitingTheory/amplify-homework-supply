@@ -23,28 +23,11 @@ test.describe("Leaderboard", () => {
     await login(page, STUDENT);
   });
 
-  test("leaderboard displays data and toggle buttons switch views", async ({
-    page,
-  }) => {
+  // The platform-wide leaderboard is gone; leaderboards are only on a
+  // section's page, for its instructors.
+  test("the old leaderboard page sends students away", async ({ page }) => {
     await goToLeaderboard(page);
-
-    // Verify toggle buttons exist
-    const xpButton = page.locator('button[value="xp"]');
-    const completionButton = page.locator('button[value="completion"]');
-    const guildsButton = page.locator('button[value="guilds"]');
-    await expect(xpButton).toBeVisible({ timeout: 10_000 });
-    await expect(completionButton).toBeVisible();
-    await expect(guildsButton).toBeVisible();
-
-    // Click XP mode and verify the view changes (table or list renders)
-    await xpButton.click();
-    // Should show some leaderboard content (table, list items, or empty state)
-    const pageContent = page.locator("main, [role='main'], body");
-    await expect(pageContent).not.toBeEmpty({ timeout: 5_000 });
-
-    // Switch to guilds mode
-    await guildsButton.click();
-    await expect(pageContent).not.toBeEmpty({ timeout: 5_000 });
+    await expect(page).not.toHaveURL(/\/leaderboard/, { timeout: 10_000 });
   });
 });
 
@@ -180,6 +163,6 @@ test.describe("Navigation via Toolbar", () => {
     // Verify key navigation links exist inside the drawer
     await expect(drawer.getByText(/units/i).first()).toBeVisible();
     await expect(drawer.getByText(/sections/i).first()).toBeVisible();
-    await expect(drawer.getByText(/leaderboard/i).first()).toBeVisible();
+    await expect(drawer.getByText(/leaderboard/i)).toHaveCount(0);
   });
 });

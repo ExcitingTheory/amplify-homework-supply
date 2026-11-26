@@ -34,6 +34,29 @@ function repository(
 }
 
 describe("evaluateCollabAccess", () => {
+  it("ignores collaborator grants the unit's owner didn't make", async () => {
+    const unit = {
+      owner: "teacher-sub::teacher@example.com",
+      readableGroups: [],
+      writableGroups: [],
+    };
+    const selfGranted = repository({
+      getUnit: async () => unit,
+      listCollaboratorsForUnit: async () => [
+        {
+          collaboratorId: identity.sub,
+          permission: "EDIT",
+          owner: `${identity.sub}::${identity.username}`,
+        },
+        { collaboratorId: identity.sub, permission: "READ" },
+      ],
+    });
+
+    await expect(
+      evaluateCollabAccess(selfGranted, identity, { docType: "unit", docId: "unit-1" }),
+    ).resolves.toBeNull();
+  });
+
   it("applies unit ownership, dynamic groups, and collaborator permissions", async () => {
     const access = repository({
       getUnit: async () => ({
@@ -42,7 +65,11 @@ describe("evaluateCollabAccess", () => {
         writableGroups: ["section-class-1-instructors"],
       }),
       listCollaboratorsForUnit: async () => [
-        { collaboratorId: identity.sub, permission: "EDIT" },
+        {
+          collaboratorId: identity.sub,
+          permission: "EDIT",
+          owner: "teacher-sub::teacher@example.com",
+        },
       ],
     });
 

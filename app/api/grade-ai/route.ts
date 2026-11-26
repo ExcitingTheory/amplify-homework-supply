@@ -27,7 +27,7 @@ import {
   buildSecurePrompt,
   filterPII,
   type GradingResponse,
-} from "@/components/Editor3/nodes/CustomAINode/security";
+} from "@/utils/promptSecurity";
 
 export const maxDuration = 30;
 

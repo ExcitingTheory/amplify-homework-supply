@@ -25,7 +25,6 @@ import SendIcon from '@mui/icons-material/Send';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 
 import { StateInspectorProps } from './types';
-import { isDiscordWebhookConfigured } from '../../utils/debug/discordWebhook';
 
 /**
  * Format bytes to human-readable size
@@ -41,10 +40,9 @@ function formatBytes(bytes: number): string {
 /**
  * StateInspector component
  */
-export function StateInspector({ snapshot, onRefresh, onExport, onSendToDiscord }: StateInspectorProps) {
+export function StateInspector({ snapshot, onRefresh, onExport, onSendToSupport }: StateInspectorProps) {
   const t = useTranslations('components');
   const [copiedSection, setCopiedSection] = useState<string | null>(null);
-  const discordEnabled = isDiscordWebhookConfigured();
 
   const handleCopySection = (sectionName: string, data: unknown) => {
     const json = JSON.stringify(data, null, 2);
@@ -91,11 +89,11 @@ export function StateInspector({ snapshot, onRefresh, onExport, onSendToDiscord 
             <RefreshIcon fontSize="small" />
           </IconButton>
         </Tooltip>
-        {discordEnabled && (
-          <Tooltip title={t('stateInspector.sendToDiscord')}>
+        {onSendToSupport && (
+          <Tooltip title={t('stateInspector.sendToSlack')}>
             <IconButton
               size="small"
-              onClick={() => onSendToDiscord?.(snapshot)}
+              onClick={() => onSendToSupport(snapshot)}
               color="primary"
             >
               <SendIcon fontSize="small" />

@@ -57,6 +57,11 @@ export interface SquadLeaderboardProps {
   sortBy?: SortField;
   /** Group rows by section */
   groupBy?: GroupBy;
+  /**
+   * Show rank and XP. Standings are for instructors only; with false the
+   * list is a plain squad directory sorted by name.
+   */
+  showStandings?: boolean;
 }
 
 const RANK_EMOJI: Record<number, string> = {
@@ -72,6 +77,7 @@ export function SquadLeaderboard({
   nameFilter = [],
   sortBy = "xp",
   groupBy = "none",
+  showStandings = true,
 }: SquadLeaderboardProps) {
   const t = useTranslations("components");
   // Apply name filter
@@ -83,7 +89,7 @@ export function SquadLeaderboard({
   // Apply sorting
   const sorted = React.useMemo(() => {
     const copy = [...filtered];
-    switch (sortBy) {
+    switch (sortBy === "xp" && !showStandings ? "name" : sortBy) {
       case "name":
         return copy.sort((a, b) => a.name.localeCompare(b.name));
       case "section":
@@ -94,7 +100,7 @@ export function SquadLeaderboard({
       default:
         return copy.sort((a, b) => b.totalXP - a.totalXP);
     }
-  }, [filtered, sortBy]);
+  }, [filtered, sortBy, showStandings]);
 
   // Group by section if requested
   const grouped = React.useMemo(() => {
@@ -105,15 +111,16 @@ export function SquadLeaderboard({
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(squad);
     }
-    // Sort groups by total XP of best squad in group
+    // Sort groups by total XP of best squad in group (by name without standings)
     return Array.from(map.entries())
-      .sort(([, a], [, b]) => {
+      .sort(([labelA, a], [labelB, b]) => {
+        if (!showStandings) return labelA.localeCompare(labelB);
         const maxA = Math.max(...a.map((s) => s.totalXP));
         const maxB = Math.max(...b.map((s) => s.totalXP));
         return maxB - maxA;
       })
       .map(([label, squads]) => ({ label, squads }));
-  }, [sorted, groupBy, t]);
+  }, [sorted, groupBy, t, showStandings]);
 
   if (filtered.length === 0) {
     return (
@@ -170,18 +177,20 @@ export function SquadLeaderboard({
                   }}
                 >
                   {/* Rank */}
-                  <Box
-                    sx={{
-                      mr: 1,
-                      minWidth: 28,
-                      textAlign: "center",
-                      flexShrink: 0,
-                    }}
-                  >
-                    <Typography variant="body2" fontWeight={700}>
-                      {RANK_EMOJI[rank] || t("squadLeaderboard.rank", { rank })}
-                    </Typography>
-                  </Box>
+                  {showStandings && (
+                    <Box
+                      sx={{
+                        mr: 1,
+                        minWidth: 28,
+                        textAlign: "center",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Typography variant="body2" fontWeight={700}>
+                        {RANK_EMOJI[rank] || t("squadLeaderboard.rank", { rank })}
+                      </Typography>
+                    </Box>
+                  )}
 
                   {/* Crest (left side) */}
                   <ListItemAvatar sx={{ minWidth: 48, flexShrink: 0 }}>
@@ -279,16 +288,18 @@ export function SquadLeaderboard({
                   </Box>
 
                   {/* XP (far right) */}
-                  <Typography
-                    variant="body2"
-                    fontWeight={600}
-                    color="primary"
-                    sx={{ flexShrink: 0, textAlign: "right", minWidth: 60 }}
-                  >
-                    {t("squadLeaderboard.totalXp", {
-                      xp: squad.totalXP.toLocaleString(),
-                    })}
-                  </Typography>
+                  {showStandings && (
+                    <Typography
+                      variant="body2"
+                      fontWeight={600}
+                      color="primary"
+                      sx={{ flexShrink: 0, textAlign: "right", minWidth: 60 }}
+                    >
+                      {t("squadLeaderboard.totalXp", {
+                        xp: squad.totalXP.toLocaleString(),
+                      })}
+                    </Typography>
+                  )}
                 </Box>
               </ListItem>
             );

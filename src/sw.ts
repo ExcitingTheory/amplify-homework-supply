@@ -7,7 +7,10 @@
  * - App shell (HTML/JS/CSS) via StaleWhileRevalidate
  * - Fonts via CacheFirst (30 days)
  * - Static images via CacheFirst (7 days)
- * - S3 media (audio/video/PDF) via CacheFirst (7 days), keyed by object path
+ * - S3 media (audio/video/PDF) via CacheFirst (7 days, 300 files), keyed by
+ *   object path. Owner-only files under private/ are never cached: the cache
+ *   key drops the signed URL's signature, so a cached copy would be served
+ *   to anyone using this browser without S3 checking their access.
  * - API calls via NetworkFirst with IndexedDB fallback
  * - PDF.js worker via CacheFirst
  */
@@ -49,9 +52,13 @@ const imageCache = new CacheFirst({
   ],
 });
 
+const S3_MEDIA_CACHE = "s3-media-v4";
+
 const s3MediaCache = new CacheFirst({
-  cacheName: "s3-media-v3",
+  cacheName: S3_MEDIA_CACHE,
   plugins: [
+    // Key by object path, not by the signed URL's short-lived token.
+    { cacheKeyWillBeUsed: async ({ request }) => stripS3QueryParams(new URL(request.url)) },
     new ExpirationPlugin({ maxEntries: 300, maxAgeSeconds: 7 * 24 * 60 * 60 }),
     new CacheableResponsePlugin({ statuses: [0, 200] }),
   ],
@@ -79,6 +86,20 @@ const pdfWorkerCache = new CacheFirst({
  */
 function stripS3QueryParams(url: URL): string {
   return `${url.origin}${url.pathname}`;
+}
+
+/**
+ * Owner-only objects (recordings, submissions, debug snapshots) live under
+ * private/. Matches both bucket-host and path-style S3 URLs and the CDN.
+ */
+function isPrivateObject(url: URL): boolean {
+  let path = url.pathname;
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    // Keep the raw path if it isn't valid percent-encoding.
+  }
+  return /(?:^|\/)private\//.test(path);
 }
 
 /**
@@ -244,37 +265,31 @@ self.addEventListener("fetch", (event: FetchEvent) => {
     return;
   }
 
-  // For S3 media, normalise the cache key by stripping query params
   if (isS3MediaRequest(url)) {
-    const cacheKey = stripS3QueryParams(url);
+    // Owner-only files go straight to the network, so no cache rule
+    // (including Serwist's cross-origin default) keeps a copy.
+    if (isPrivateObject(url)) {
+      event.respondWith(fetch(event.request));
+      return;
+    }
     event.respondWith(
-      caches.match(cacheKey).then((cached) => {
-        if (cached) return cached;
-        return fetch(event.request)
-          .then((response) => {
-            if (response.ok) {
-              const clone = response.clone();
-              caches.open("s3-media-v3").then((cache) => {
-                cache.put(cacheKey, clone);
-              });
-            }
-            return response;
-          })
-          .catch(() => {
-            // If both cache and network fail, return offline response
-            return new Response("Offline - media unavailable", {
-              status: 503,
-              headers: { "Content-Type": "text/plain" },
-            });
-          });
-      }),
+      s3MediaCache.handle(event).catch(
+        () =>
+          new Response("Offline - media unavailable", {
+            status: 503,
+            headers: { "Content-Type": "text/plain" },
+          }),
+      ),
     );
   }
 });
 
-// The previous cache could contain GraphQL responses keyed without query bodies.
+// Earlier media caches: v2 could hold GraphQL responses keyed without query
+// bodies, and v3 stored private files with no expiry.
 self.addEventListener("activate", (event: ExtendableEvent) => {
-  event.waitUntil(caches.delete("s3-media-v2"));
+  event.waitUntil(
+    Promise.all([caches.delete("s3-media-v2"), caches.delete("s3-media-v3")]),
+  );
 });
 
 // ── Serwist initialization ───────────────────────────────────────────────────

@@ -16,6 +16,7 @@ import { useSquad, useXP, useCampaign } from "@/context/gamificationContext";
 import { GamificationProviderWrapper } from "@/context/gamificationProviderWrapper";
 import { SquadPostFeed } from "@/components/Gamification/SquadPostFeed";
 import { getAmplifyClient } from "@/utils/amplifyClient";
+import { squadAction } from "@/utils/squadActions";
 import { getCurrentUser, fetchAuthSession } from "aws-amplify/auth";
 import { useAvatarConfig } from "@/hooks/useAvatarConfig";
 import { useRouter, useParams } from "next/navigation";
@@ -52,8 +53,14 @@ function SquadPage() {
   const { id: squadIdFromRoute } = useParams();
   const client = React.useMemo(() => getAmplifyClient(), []);
 
-  const { mySquad, myMembership, squadLeaderboard, squadMembers, isLoading } =
-    useSquad();
+  const {
+    mySquad,
+    myMembership,
+    squadLeaderboard,
+    squadMembers,
+    isLoading,
+    refreshSquadDirectory,
+  } = useSquad();
   const { level } = useXP();
   const { activeChallenges } = useCampaign();
 
@@ -226,46 +233,46 @@ function SquadPage() {
     myAvatarOverrides,
   ]);
 
+  // Squad changes go through the squad functions (src/utils/squadActions),
+  // which check membership; students can't write squads directly.
   const handleJoinSquad = React.useCallback(
     async (squadId) => {
       try {
-        const { data: squad } = await client.models.Squad.get({ id: squadId });
-        if (!squad) return;
-        const currentMembers = squad.members || [];
-        await client.models.Squad.update({
-          id: squadId,
-          members: [
-            ...currentMembers,
-            { studentId, role: "MEMBER", joinedAt: new Date().toISOString() },
-          ],
-          _version: squad._version,
+        await squadAction(client, "joinSquad", {
+          squadId,
+          avatarStyle: myAvatarStyle || undefined,
+          avatarSeed: myAvatarSeed || undefined,
+          avatarOverrides: myAvatarOverrides
+            ? JSON.stringify(myAvatarOverrides)
+            : undefined,
         });
-        trackSquadJoined(squadId, squad.sectionID || "");
+        const joined = squadLeaderboard.find((g) => g.id === squadId);
+        trackSquadJoined(squadId, joined?.sectionID || "");
+        refreshSquadDirectory();
       } catch (err) {
         console.error("[SquadPage] Failed to join squad:", err);
       }
     },
-    [client, studentId],
+    [
+      client,
+      myAvatarStyle,
+      myAvatarSeed,
+      myAvatarOverrides,
+      squadLeaderboard,
+      refreshSquadDirectory,
+    ],
   );
 
   const handleLeaveSquad = React.useCallback(async () => {
     if (!mySquad?.id) return;
     try {
-      const { data: squad } = await client.models.Squad.get({ id: mySquad.id });
-      if (!squad) return;
-      const updatedMembers = (squad.members || []).filter(
-        (m) => m.studentId !== studentId,
-      );
-      await client.models.Squad.update({
-        id: mySquad.id,
-        members: updatedMembers,
-        _version: squad._version,
-      });
+      await squadAction(client, "leaveSquad", { squadId: mySquad.id });
       trackSquadLeft(mySquad.id, mySquad.sectionID || "");
+      refreshSquadDirectory();
     } catch (err) {
       console.error("[SquadPage] Failed to leave squad:", err);
     }
-  }, [client, mySquad, studentId]);
+  }, [client, mySquad, refreshSquadDirectory]);
 
   // ---- Squad Posts (embedded in Squad.posts) ----
   const [isPublishing, setIsPublishing] = React.useState(false);
@@ -283,22 +290,10 @@ function SquadPage() {
       if (!mySquad?.id) return;
       setIsPublishing(true);
       try {
-        const user = await getCurrentUser();
-        const { data: squad } = await client.models.Squad.get({
-          id: mySquad.id,
-        });
-        if (!squad) return;
-        const currentPosts = squad.posts || [];
-        const newPost = {
-          authorId: user?.username || user?.userId || studentId,
+        await squadAction(client, "postToSquad", {
+          squadId: mySquad.id,
           title,
           data,
-          createdAt: new Date().toISOString(),
-        };
-        await client.models.Squad.update({
-          id: mySquad.id,
-          posts: [...currentPosts, newPost],
-          _version: squad._version,
         });
         trackSquadPostCreated(mySquad.id, mySquad.sectionID || "");
       } catch (err) {
@@ -307,7 +302,7 @@ function SquadPage() {
         setIsPublishing(false);
       }
     },
-    [client, mySquad?.id, studentId],
+    [client, mySquad?.id, mySquad?.sectionID],
   );
 
   const handleDeletePost = React.useCallback(
@@ -316,25 +311,18 @@ function SquadPage() {
       // Find original index from synthetic id
       const match = posts.find((p) => p.id === postId);
       if (match == null) return;
-      const postIndex = match._index;
       try {
-        const { data: squad } = await client.models.Squad.get({
-          id: mySquad.id,
-        });
-        if (!squad) return;
-        const currentPosts = [...(squad.posts || [])];
-        currentPosts.splice(postIndex, 1);
-        await client.models.Squad.update({
-          id: mySquad.id,
-          posts: currentPosts,
-          _version: squad._version,
+        await squadAction(client, "deleteSquadPost", {
+          squadId: mySquad.id,
+          authorId: match.authorId,
+          createdAt: match.createdAt || "",
         });
         trackSquadPostDeleted(mySquad.id, mySquad.sectionID || "");
       } catch (err) {
         console.error("[SquadPage] Failed to delete post:", err);
       }
     },
-    [client, mySquad?.id, posts],
+    [client, mySquad?.id, mySquad?.sectionID, posts],
   );
 
   // Check if current user is the squad leader
@@ -362,13 +350,11 @@ function SquadPage() {
     async ({ name, description, config, svg }) => {
       if (!mySquad?.id) return;
       try {
-        const { data } = await client.models.Squad.get({ id: mySquad.id });
-        await client.models.Squad.update({
-          id: mySquad.id,
+        await squadAction(client, "updateSquadProfile", {
+          squadId: mySquad.id,
           name,
           description: description || undefined,
           crestSvg: svg || undefined,
-          _version: data?._version,
         });
         const changed = [
           name !== mySquad.name && "name",
@@ -395,16 +381,13 @@ function SquadPage() {
     if (!mySquad?.id) return;
     setConfirmDeleteOpen(false);
     try {
-      const { data } = await client.models.Squad.get({ id: mySquad.id });
-      await client.models.Squad.delete({
-        id: mySquad.id,
-        _version: data?._version,
-      });
+      await squadAction(client, "disbandSquad", { squadId: mySquad.id });
+      refreshSquadDirectory();
       router.push("/squads");
     } catch (err) {
       console.error("[SquadPage] Failed to delete squad:", err);
     }
-  }, [client, mySquad?.id, router]);
+  }, [client, mySquad?.id, router, refreshSquadDirectory]);
 
   if (isLoading) {
     return null;
@@ -524,6 +507,7 @@ function SquadPage() {
             onLeaveSquad={handleLeaveSquad}
             isLoading={isLoading}
             level={level}
+            showSquadXp={false}
           />
         </Box>
       </>

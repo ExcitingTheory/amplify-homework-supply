@@ -68,10 +68,21 @@ function getDataClient() {
 // GraphQL operations for fetching _version and updating moderation field
 // ============================================================================
 
-const SUPPORTED_MODELS = ["Unit", "Grade", "Word", "Question"] as const;
+const SUPPORTED_MODELS = ["Unit", "Grade", "Word", "Question", "File"] as const;
 type SupportedModel = (typeof SUPPORTED_MODELS)[number];
 
 const GET_QUERIES: Record<SupportedModel, string> = {
+  File: /* GraphQL */ `
+    query GetFile($id: ID!) {
+      getFile(id: $id) {
+        id
+        owner
+        _version
+        _lastChangedAt
+        _deleted
+      }
+    }
+  `,
   Unit: /* GraphQL */ `
     query GetUnit($id: ID!) {
       getUnit(id: $id) {
@@ -115,6 +126,14 @@ const GET_QUERIES: Record<SupportedModel, string> = {
 };
 
 const UPDATE_MUTATIONS: Record<SupportedModel, string> = {
+  File: /* GraphQL */ `
+    mutation UpdateFile($input: UpdateFileInput!) {
+      updateFile(input: $input) {
+        id
+        ${MODERATION_SELECTION}
+      }
+    }
+  `,
   Unit: /* GraphQL */ `
     mutation UpdateUnit($input: UpdateUnitInput!) {
       updateUnit(input: $input) {
@@ -162,6 +181,7 @@ async function persistModerationToRecord(
     categoryScores: any;
     model: string;
   },
+  caller: { userId: string; username: string; groups: string[] },
 ): Promise<void> {
   const client = getDataClient();
 
@@ -185,6 +205,18 @@ async function persistModerationToRecord(
   if (!record) {
     console.error(`[Moderation] ${modelName} ${recordId} not found`);
     throw new Error(`${modelName} ${recordId} not found`);
+  }
+
+  if (
+    modelName === "File" &&
+    !caller.groups.some((group) => group === "Admins" || group === "Instructors") &&
+    ![
+      caller.userId,
+      caller.username,
+      `${caller.userId}::${caller.username}`,
+    ].includes(record.owner)
+  ) {
+    throw new Error("Unauthorized: Cannot moderate another user's file");
   }
 
   const currentVersion = record._version;
@@ -234,7 +266,14 @@ function requireAuth(event: any) {
     throw new Error("Unauthorized: User authentication required");
   }
 
-  return { userId, username: username || userId };
+  const groups = event.identity?.claims?.["cognito:groups"];
+  return {
+    userId,
+    username: username || userId,
+    groups: Array.isArray(groups)
+      ? groups.filter((group): group is string => typeof group === "string")
+      : [],
+  };
 }
 
 export const handler: Handler = async (event: any, context: any) => {
@@ -251,7 +290,7 @@ export const handler: Handler = async (event: any, context: any) => {
   }
 
   // Require authentication for all operations
-  const { userId } = requireAuth(event);
+  const caller = requireAuth(event);
 
   console.log(`[Moderation Handler] ${operationName}`, args);
 
@@ -279,19 +318,12 @@ export const handler: Handler = async (event: any, context: any) => {
       recordId &&
       SUPPORTED_MODELS.includes(modelName as SupportedModel)
     ) {
-      try {
-        await persistModerationToRecord(
-          modelName as SupportedModel,
-          recordId,
-          result,
-        );
-      } catch (persistError) {
-        // Log but don't fail the moderation call — result is still returned
-        console.error(
-          "[Moderation Handler] Failed to persist to record (non-blocking):",
-          persistError,
-        );
-      }
+      await persistModerationToRecord(
+        modelName as SupportedModel,
+        recordId,
+        result,
+        caller,
+      );
     }
 
     return result;
@@ -301,8 +333,8 @@ export const handler: Handler = async (event: any, context: any) => {
   }
 };
 
-/** Safe fallback when moderation cannot be performed */
-const MODERATION_FALLBACK = {
+/** Silence has no transcript to moderate. Service errors must still fail. */
+const EMPTY_AUDIO_RESULT = {
   flagged: false,
   categories: {},
   categoryScores: {},
@@ -322,10 +354,7 @@ async function handleModerateContent(args: any): Promise<any> {
     content.trim() === "null" ||
     content.trim() === "undefined"
   ) {
-    console.warn(
-      "[Moderation Handler] Skipping moderation for empty/null content",
-    );
-    return MODERATION_FALLBACK;
+    throw new Error("Content is required for moderation");
   }
 
   const openai = await getOpenAI();
@@ -346,13 +375,6 @@ async function handleModerateContent(args: any): Promise<any> {
     };
   } catch (error: any) {
     console.error("[Moderate Content Error]:", error);
-    // Return safe fallback on rate limit or transient errors instead of crashing
-    if (error?.status === 429 || error?.status >= 500) {
-      console.warn(
-        `[Moderation Handler] OpenAI returned ${error.status}, returning safe fallback`,
-      );
-      return MODERATION_FALLBACK;
-    }
     throw error;
   }
 }
@@ -365,10 +387,7 @@ async function handleModerateImage(args: any): Promise<any> {
   const { imageUrl } = args;
 
   if (!imageUrl || imageUrl.trim().length === 0) {
-    console.warn(
-      "[Moderation Handler] Skipping image moderation for empty URL",
-    );
-    return MODERATION_FALLBACK;
+    throw new Error("Image URL is required for moderation");
   }
 
   // Validate URL format
@@ -403,12 +422,6 @@ async function handleModerateImage(args: any): Promise<any> {
     };
   } catch (error: any) {
     console.error("[Moderate Image Error]:", error);
-    if (error?.status === 429 || error?.status >= 500) {
-      console.warn(
-        `[Moderation Handler] OpenAI returned ${error.status}, returning safe fallback`,
-      );
-      return MODERATION_FALLBACK;
-    }
     throw error;
   }
 }
@@ -421,10 +434,7 @@ async function handleModerateAudio(args: any): Promise<any> {
   const { audioUrl } = args;
 
   if (!audioUrl || audioUrl.trim().length === 0) {
-    console.warn(
-      "[Moderation Handler] Skipping audio moderation for empty URL",
-    );
-    return MODERATION_FALLBACK;
+    throw new Error("Audio URL is required for moderation");
   }
 
   // Validate URL format
@@ -467,7 +477,7 @@ async function handleModerateAudio(args: any): Promise<any> {
     // Step 3: If transcription is empty/silent, return safe
     if (!transcript || transcript.trim().length === 0) {
       return {
-        ...MODERATION_FALLBACK,
+        ...EMPTY_AUDIO_RESULT,
         transcript: "",
       };
     }
@@ -489,12 +499,6 @@ async function handleModerateAudio(args: any): Promise<any> {
     };
   } catch (error: any) {
     console.error("[Moderate Audio Error]:", error);
-    if (error?.status === 429 || error?.status >= 500) {
-      console.warn(
-        `[Moderation Handler] OpenAI returned ${error.status}, returning safe fallback`,
-      );
-      return MODERATION_FALLBACK;
-    }
     throw error;
   }
 }

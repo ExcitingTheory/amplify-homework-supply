@@ -1,7 +1,7 @@
 "use client";
 /**
  * GamificationToastLayer — Global overlay that renders event-driven
- * micro-interaction toasts: RankChangeToast, BadgeCoinFlip, EasterEggToast,
+ * micro-interaction toasts: BadgeCoinFlip, EasterEggToast,
  * ContentUnlockAnimation, and AnimatedXPCounter.
  *
  * Mount once inside GamificationProviderWrapper in _app.jsx.
@@ -9,7 +9,6 @@
 
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { useXP, useContentLock } from '../../context/gamificationContext'
-import { RankChangeToast } from './RankChangeToast'
 import { BadgeCoinFlip } from './BadgeCoinFlip'
 import { EasterEggToast } from './EasterEggToast'
 import { ContentUnlockAnimation } from './ContentUnlockAnimation'
@@ -25,12 +24,6 @@ const BADGE_META: Record<string, { emoji: string; name: string; description: str
   DEEP_THINKER: { emoji: '🧠', name: 'Deep Thinker', description: 'Revised after AI feedback 3 times' },
   TOP_OF_CLASS: { emoji: '🏆', name: 'Top of Class', description: 'Reached #1 on leaderboard' },
   PERFECTIONIST: { emoji: '💎', name: 'Perfectionist', description: '100% on every workbook in a module' },
-}
-
-interface RankToastState {
-  open: boolean
-  positionsChanged: number
-  newRank: number
 }
 
 interface BadgeFlipState {
@@ -60,7 +53,6 @@ export function GamificationToastLayer() {
   const prevLocksRef = useRef<string[]>([])
 
   // Toast states
-  const [rankToast, setRankToast] = useState<RankToastState>({ open: false, positionsChanged: 0, newRank: 0 })
   const [badgeFlip, setBadgeFlip] = useState<BadgeFlipState>({ open: false, emoji: '', name: '', description: '' })
   const [easterEgg, setEasterEgg] = useState<EasterEggState>({ open: false, message: '', xpReward: 0 })
   const [unlock, setUnlock] = useState<UnlockState>({ show: false, title: '' })
@@ -96,17 +88,8 @@ export function GamificationToastLayer() {
         setBadgeFlip({ open: true, ...meta })
       }
 
-      // Rank change — check for leaderboard position data
-      if (reason === 'RANK_CHANGE' || (entry as any).metadata?.rankChange) {
-        const meta = (entry as any).metadata || {}
-        if (meta.positionsChanged && meta.newRank) {
-          setRankToast({
-            open: true,
-            positionsChanged: meta.positionsChanged,
-            newRank: meta.newRank,
-          })
-        }
-      }
+      // No rank-change toasts: leaderboards are for instructors only, so
+      // students aren't told where they rank.
     }
   }, [xpLogs])
 
@@ -131,19 +114,12 @@ export function GamificationToastLayer() {
     prevLocksRef.current = currentLockedIds
   }, [locks])
 
-  const closeRank = useCallback(() => setRankToast(s => ({ ...s, open: false })), [])
   const closeBadge = useCallback(() => setBadgeFlip(s => ({ ...s, open: false })), [])
   const closeEgg = useCallback(() => setEasterEgg(s => ({ ...s, open: false })), [])
   const closeUnlock = useCallback(() => setUnlock({ show: false, title: '' }), [])
 
   return (
     <>
-      <RankChangeToast
-        open={rankToast.open}
-        positionsChanged={rankToast.positionsChanged}
-        newRank={rankToast.newRank}
-        onClose={closeRank}
-      />
       <BadgeCoinFlip
         open={badgeFlip.open}
         badgeEmoji={badgeFlip.emoji}

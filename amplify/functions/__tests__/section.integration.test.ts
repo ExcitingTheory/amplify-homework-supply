@@ -4,7 +4,10 @@
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
 
-const { mockGraphql } = vi.hoisted(() => ({ mockGraphql: vi.fn() }));
+const { mockGraphql, mockListLearners } = vi.hoisted(() => ({
+  mockGraphql: vi.fn(),
+  mockListLearners: vi.fn(),
+}));
 
 // Mock AWS SDK modules that hang on import in test environment
 vi.mock("@aws-sdk/client-cloudformation", () => ({
@@ -48,6 +51,9 @@ vi.mock("../section/groupManager", () => ({
     async createInstructorGroup() {}
     async createLearnerGroup() {}
     async addInstructor() {}
+    listLearnersInSection(sectionId: string) {
+      return mockListLearners(sectionId);
+    }
   },
 }));
 
@@ -219,5 +225,130 @@ describe("section handler integration tests", () => {
     expect(Array.isArray(studentList)).toBe(true);
     expect(studentList[0].id).toBeDefined();
     expect(studentList[0].email).toMatch(/@example\.com$/);
+  });
+
+  describe("listSectionStudents", () => {
+    const learner = {
+      Username: "student-1",
+      Attributes: [
+        { Name: "given_name", Value: "Ada" },
+        { Name: "family_name", Value: "Lovelace" },
+        { Name: "email", Value: "ada@example.com" },
+      ],
+    };
+
+    // One section, code ABC123, owned by "owner-1". `pages` is what
+    // listSections returns on each successive call.
+    function mockSection(pages: Array<{ items: any[]; nextToken?: string }>) {
+      let call = 0;
+      mockGraphql.mockImplementation(async ({ query }) => {
+        if (query.includes("query ListSections(")) {
+          const page = pages[Math.min(call, pages.length - 1)];
+          call += 1;
+          return { data: { listSections: { nextToken: null, ...page } } };
+        }
+        if (query.includes("query GetSection(")) {
+          return {
+            data: {
+              getSection: {
+                id: "sec-1",
+                code: "ABC123",
+                name: "Biology",
+                instructor: "owner-1",
+              },
+            },
+          };
+        }
+        throw new Error(`Unexpected query: ${query}`);
+      });
+    }
+
+    async function listAs(sub: string, groups: string[]) {
+      const { handler } = await import("../section/handler");
+      return handler(
+        {
+          info: { fieldName: "listSectionStudents" },
+          identity: {
+            sub,
+            username: sub,
+            claims: { "cognito:groups": groups },
+          },
+          arguments: { sectionCode: "ABC123" },
+        },
+        {} as any,
+        vi.fn(),
+      );
+    }
+
+    beforeEach(() => {
+      mockListLearners.mockReset();
+      mockListLearners.mockResolvedValue([learner]);
+    });
+
+    it("refuses a learner who knows the join code", async () => {
+      mockSection([{ items: [{ id: "sec-1", code: "ABC123" }] }]);
+
+      await expect(
+        listAs("learner-1", ["Learners", "section-sec-1-learners"]),
+      ).rejects.toThrow(/not an instructor of this section/);
+      expect(mockListLearners).not.toHaveBeenCalled();
+    });
+
+    it("refuses an instructor of a different section", async () => {
+      mockSection([{ items: [{ id: "sec-1", code: "ABC123" }] }]);
+
+      await expect(
+        listAs("teacher-2", ["Instructors", "section-sec-9-instructors"]),
+      ).rejects.toThrow(/not an instructor of this section/);
+      expect(mockListLearners).not.toHaveBeenCalled();
+    });
+
+    it("returns names and emails to the section's instructors", async () => {
+      mockSection([{ items: [{ id: "sec-1", code: "ABC123" }] }]);
+
+      const roster = await listAs("teacher-1", [
+        "Instructors",
+        "section-sec-1-instructors",
+      ]);
+
+      expect(mockListLearners).toHaveBeenCalledWith("sec-1");
+      expect(roster).toEqual([
+        {
+          id: "student-1",
+          name: "Ada Lovelace",
+          firstName: "Ada",
+          lastName: "Lovelace",
+          preferredName: "",
+          email: "ada@example.com",
+        },
+      ]);
+    });
+
+    it("lets the section owner and admins see the roster", async () => {
+      mockSection([{ items: [{ id: "sec-1", code: "ABC123" }] }]);
+      await expect(listAs("owner-1", ["Instructors"])).resolves.toHaveLength(
+        1,
+      );
+
+      vi.resetModules();
+      mockSection([{ items: [{ id: "sec-1", code: "ABC123" }] }]);
+      await expect(listAs("admin-1", ["Admins"])).resolves.toHaveLength(1);
+    });
+
+    it("finds a section whose code is past the first page", async () => {
+      mockSection([
+        { items: [], nextToken: "page-2" },
+        { items: [{ id: "sec-1", code: "ABC123" }] },
+      ]);
+
+      const roster = await listAs("admin-1", ["Admins"]);
+
+      const lookups = mockGraphql.mock.calls.filter(([request]) =>
+        request.query.includes("query ListSections("),
+      );
+      expect(lookups).toHaveLength(2);
+      expect(lookups[1][0].variables.nextToken).toBe("page-2");
+      expect(roster).toHaveLength(1);
+    });
   });
 });

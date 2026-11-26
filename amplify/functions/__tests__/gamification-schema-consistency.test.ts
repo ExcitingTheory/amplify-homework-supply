@@ -9,6 +9,7 @@
 import { describe, it, expect } from "vitest";
 import * as fs from "fs";
 import * as path from "path";
+import { AUTHORIZED_OPERATIONS } from "../gamification/callerAccess";
 
 describe("gamification schema ↔ handler consistency", () => {
   const rootDir = path.resolve(__dirname, "..", "..");
@@ -98,6 +99,11 @@ describe("gamification schema ↔ handler consistency", () => {
       (c) => !schemaMutations.includes(c) && !internalOnlyCases.includes(c),
     );
     expect(orphaned).toEqual([]);
+  });
+
+  it("every handler case has a caller rule in callerAccess.ts", () => {
+    const unruled = handlerCases.filter((c) => !AUTHORIZED_OPERATIONS.includes(c));
+    expect(unruled).toEqual([]);
   });
 
   it("mutation count matches (accounting for internal-only cases)", () => {

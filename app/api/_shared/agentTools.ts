@@ -30,6 +30,7 @@ import {
   unitBundlePath,
   type BundleUser,
 } from "./searchBundleAccess";
+import { isGrantFromUnitOwner } from "@/utils/collaboratorGrants";
 
 const tracer = trace.getTracer("agent-tools", "1.0.0");
 
@@ -100,7 +101,7 @@ async function resolveSharedBundlePaths(ctx: AgentContext): Promise<string[]> {
       client as any
     ).models.CollaboratorAccess.list({
       filter: { collaboratorId: { eq: ctx.userId } },
-      selectionSet: ["id", "unitID"],
+      selectionSet: ["id", "unitID", "owner"],
     });
 
     if (!grants || grants.length === 0) return [];
@@ -111,9 +112,12 @@ async function resolveSharedBundlePaths(ctx: AgentContext): Promise<string[]> {
       try {
         const { data: unit } = await (client as any).models.Unit.get(
           { id: grant.unitID },
-          { selectionSet: ["id"] },
+          { selectionSet: ["id", "owner"] },
         );
-        if (unit?.id) paths.push(unitBundlePath(unit.id));
+        // Only grants the unit's owner made (see collaboratorGrants).
+        if (unit?.id && isGrantFromUnitOwner(grant.owner, unit.owner)) {
+          paths.push(unitBundlePath(unit.id));
+        }
       } catch {
         // Skip units that can't be fetched
       }

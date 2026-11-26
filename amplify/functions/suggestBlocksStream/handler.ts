@@ -18,6 +18,7 @@ import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { createOpenAI } from "@ai-sdk/openai";
 import { streamText } from "ai";
 import { blockTools } from "../shared/blockTools";
+import { sanitizePromptData } from "../../../src/utils/promptSecurity.js";
 
 let openaiInstance: any = null;
 
@@ -46,7 +47,9 @@ export const handler = awslambda.streamifyResponse(
     _context.callbackWaitsForEmptyEventLoop = false;
     let streamStarted = false;
     try {
-      const body = event.body ? JSON.parse(event.body) : {};
+      const body = sanitizePromptData(
+        event.body ? JSON.parse(event.body) : {},
+      );
       const { unitStructure, currentContext, dictionary, questionBank } = body;
 
       if (!unitStructure) {

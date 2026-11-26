@@ -2947,7 +2947,7 @@
     "performanceMetrics": "パフォーマンス指標",
     "platformLabel": "プラットフォーム:",
     "refreshSnapshot": "スナップショットを更新",
-    "sendToDiscord": "Discordのサポートチャンネルに送信",
+    "sendToSlack": "Slackのサポートチャンネルに送信",
     "sessionStorage": "セッションストレージ ({count})",
     "urlLabel": "URL:",
     "userAgentLabel": "ユーザーエージェント:",

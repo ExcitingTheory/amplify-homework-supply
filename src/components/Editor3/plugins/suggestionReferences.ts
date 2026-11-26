@@ -1,3 +1,5 @@
+import { normalizeSuggestionYaml } from "./suggestionYaml";
+
 const MAX_WORDS = 20;
 const MAX_QUESTIONS = 12;
 const MAX_FILES = 12;
@@ -185,7 +187,7 @@ export function mapUnfencedSuggestionLines(
 }
 
 export function normalizeSuggestionBlockLines(markdown: string): string {
-  return mapUnfencedSuggestionLines(markdown, (part) => {
+  return mapUnfencedSuggestionLines(normalizeSuggestionYaml(markdown), (part) => {
     const match = SUGGESTION_BLOCK_LINE.exec(part);
     return match
       ? `:::${match[1]}[${match[2] ?? match[3]}]${match[4] ?? ""}`

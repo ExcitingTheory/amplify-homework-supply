@@ -14,6 +14,7 @@ import {
   buildFeedbackMarkdown,
 } from "./buildPracticeDrillFeedback";
 import { updateLearningMemory } from "../../../app/actions/gamification";
+import { findLearnerSectionForUnit } from "../../utils/learnerSection";
 import { generatePracticeDrill as generatePracticeDrillAction } from "../../../app/actions/drill";
 import {
   trackPracticeDrillStarted,
@@ -114,7 +115,16 @@ const INITIAL_SESSION: SessionState = {
 
 export function usePracticeDrill(
   unitName: string = "",
+  options: {
+    /**
+     * Section the drill is practiced in, when the caller knows it (e.g. the
+     * chat sidebar inside a unit). Otherwise it is looked up from the unit's
+     * assignments and the learner's section groups.
+     */
+    sectionId?: string;
+  } = {},
 ): UsePracticeDrillReturn {
+  const knownSectionId = options.sectionId;
   const [session, setSession] = useState<SessionState>(INITIAL_SESSION);
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -127,6 +137,20 @@ export function usePracticeDrill(
   } | null>(null);
   const answerSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
+  /** The drill's section: the caller's, else looked up for this learner. */
+  const resolveSectionId = useCallback(
+    async (client: any, unitId: string): Promise<string | undefined> => {
+      if (knownSectionId) return knownSectionId;
+      try {
+        return await findLearnerSectionForUnit(client, unitId);
+      } catch (err) {
+        console.warn("[usePracticeDrill] Section lookup failed:", err);
+        return undefined;
+      }
+    },
+    [knownSectionId],
+  );
+
   const generateDrill = useCallback(
     async (unitId: string, config: DrillConfig) => {
       setGenerating(true);
@@ -134,6 +158,8 @@ export function usePracticeDrill(
 
       try {
         const client = getAmplifyClient();
+        // Look up the section while the drill is generated.
+        const sectionLookup = resolveSectionId(client, unitId);
 
         const result = await generatePracticeDrillAction({
           unitId,
@@ -148,11 +174,13 @@ export function usePracticeDrill(
         });
 
         const blocks: PracticeDrillBlock[] = result.blocks || [];
+        const sectionId = await sectionLookup;
 
         // Create PracticeSession record
         const { data: sessionRecord, errors: sessionErrors } =
           await client.models.PracticeSession.create({
             unitID: unitId,
+            ...(sectionId ? { sectionID: sectionId } : {}),
             drillType: config.drillType.toUpperCase() as
               "MIXED" | "VOCABULARY" | "COMPREHENSION" | "REVIEW",
             blockCount: blocks.length,
@@ -184,6 +212,7 @@ export function usePracticeDrill(
           xpAwarded: 0,
           metadata: {
             unitId,
+            sectionId,
             drillType: config.drillType,
             sourcesEnabled: config.sources,
             ...(config.documentIds?.length
@@ -205,7 +234,7 @@ export function usePracticeDrill(
         setGenerating(false);
       }
     },
-    [],
+    [resolveSectionId],
   );
 
   const resumeSession = useCallback(async (sessionId: string) => {
@@ -253,6 +282,7 @@ export function usePracticeDrill(
         xpAwarded: record.xpAwarded || 0,
         metadata: {
           unitId: record.unitID,
+          sectionId: record.sectionID || undefined,
           drillType: record.drillType,
         },
       });
@@ -291,11 +321,13 @@ export function usePracticeDrill(
           : [];
 
         if (blocks.length === 0) throw new Error("Template has no blocks");
+        const sectionId = await resolveSectionId(client, unitId);
 
         // Create a new session record with cloned blocks
         const { data: newRecord, errors: sessionErrors } =
           await client.models.PracticeSession.create({
             unitID: unitId,
+            ...(sectionId ? { sectionID: sectionId } : {}),
             drillType: template.drillType || "MIXED",
             blockCount: blocks.length,
             blocksCompleted: 0,
@@ -329,6 +361,7 @@ export function usePracticeDrill(
           xpAwarded: 0,
           metadata: {
             unitId,
+            sectionId,
             drillType: template.drillType,
             templateSessionId,
           },
@@ -340,7 +373,7 @@ export function usePracticeDrill(
         setGenerating(false);
       }
     },
-    [],
+    [resolveSectionId],
   );
 
   const submitAnswer = useCallback(
@@ -444,6 +477,9 @@ export function usePracticeDrill(
       const accuracyBonus = calculateAccuracyBonus(currentSession.accuracy);
       const totalXP = drillXP + accuracyBonus;
 
+      // The section recorded on the session when it was created.
+      const sectionID: string | undefined = session.metadata?.sectionId;
+
       // Update PracticeSession
       if (sessionIdRef.current) {
         const { errors } = await client.models.PracticeSession.update({
@@ -516,7 +552,8 @@ export function usePracticeDrill(
         );
       }
 
-      // Update per-unit learning memory and rebuild central profile (fire-and-forget)
+      // Update per-unit learning memory, the central profile and the
+      // section memory for the drill's section (fire-and-forget)
       if (unitId) {
         updateLearningMemory(
           "", // studentId filled server-side via owner auth
@@ -527,6 +564,7 @@ export function usePracticeDrill(
           {
             accuracyBySource: feedbackData.blockBreakdown,
             sourceType: session.metadata?.drillType || "practice",
+            sectionID,
           },
         ).catch((err: any) =>
           console.error("[usePracticeDrill] updateLearningMemory error:", err),

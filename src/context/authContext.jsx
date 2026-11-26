@@ -5,6 +5,7 @@ import {
   clearLocalAuthData,
   signOutAndClearLocalAuthData as signOut,
 } from '../utils/authSessionRecovery';
+import { reconcileLocalDataOwner } from '../utils/localUserData';
 
 // NOTE: The AuthGate component in _app.jsx gates data-dependent providers
 // behind auth resolution, so by the time other contexts mount and call
@@ -76,6 +77,10 @@ const AuthProvider = ({ children }) => {
           
           // Extract user groups from token payload
           const groups = accessToken?.payload['cognito:groups'] || [];
+
+          // Before any of this user's data loads, clear what an earlier user
+          // left in this browser (shared school computers).
+          await reconcileLocalDataOwner(attributes?.sub);
           
           setResult({ 
             user: { attributes }, 

@@ -1,5 +1,5 @@
 /**
- * Unit, Grade, Word and Question each expose `moderation` as a typed object
+ * Unit, Grade, Word, Question and File expose `moderation` as a typed object
  * (UnitModeration, GradeModeration, ...), so a mutation must select its
  * sub-fields. `flags` is AWSJSON and is sent and returned as a JSON string.
  * test/unit/typedLists/ checks these against ModerationInfo in

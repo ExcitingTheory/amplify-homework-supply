@@ -23,6 +23,7 @@ PWA with Serwist service worker for caching, IndexedDB offline data store (`Offl
 | Grade submission queue | ✅ `src/offline/SyncQueue.ts` & `src/offline/saveGradeOffline.ts` |
 | AI chat offline (on-device LLM) | ✅ `src/offline/OfflineChatEngine.ts` & `AIRouter.ts` |
 | AI grading offline | ✅ `src/offline/reconcileGrades.ts` |
+| Offline speech transcription and object detection | 📝 Proposed — see [Offline Speech and Vision Spec](./OFFLINE_SPEECH_AND_VISION_SPEC.md) |
 | UI Conflict Resolution Dialogue | ✅ `src/components/ConflictResolutionDialog.tsx` & `SyncStatusIndicator.tsx` |
 
 ---
@@ -454,13 +455,7 @@ function gradeAnswerHeuristic(expected: string, student: string): GradeResult {
 
 ### 4.5 Audio Handling Offline
 
-Whisper (used for `verifyWord` / `verifyAudioUrl`) cannot run in-browser at acceptable speed today. Options:
-
-1. **Defer audio grading**: Record audio locally, store blob in IndexedDB, grade server-side on sync
-2. **Whisper.cpp via WASM** (`whisper-turbo` or `@nicepkg/whisper-webgpu`): ~1-5 min per 30s clip on recent hardware — not great UX but functional
-3. **Skip audio blocks offline**: Show "Audio answers will be graded when you're back online" message, allow text fallback
-
-**Recommendation**: Option 1 (defer) for v1, explore Option 2 for v2 if student devices have WebGPU.
+Offline transcription and image object detection are not implemented. The proposed task-specific models, download behavior, result handling, and validation criteria are specified in [Offline Speech and Vision Spec](./OFFLINE_SPEECH_AND_VISION_SPEC.md). The offline recording persistence and reconnect flow must be implemented before audio answers can be safely deferred to the existing online transcription and grading path.
 
 ### 4.6 Model Download & Storage Management
 

@@ -38,7 +38,8 @@ import { StateSnapshot } from '../../utils/debug/StateSnapshot';
 import { StateInspector } from './StateInspector';
 import { ComponentTreeView } from './ComponentTreeView';
 import { LogViewer } from './LogViewer';
-import { sendToDiscord, getDiscordWebhookUrl } from '../../utils/debug/discordWebhook';
+import { summarizeSnapshot } from '../../utils/debug/supportReport';
+import { sendDebugReport } from '../../../app/actions/debugReport';
 import { uploadDebugArtifact } from '../../utils/debug/uploadDebugArtifact';
 
 /**
@@ -79,7 +80,7 @@ export function DebugPanel({
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [stateSnapshot, setStateSnapshot] = useState<StateSnapshot | null>(null);
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' | 'info' }>({ open: false, message: '', severity: 'info' });
-  const [discordDialog, setDiscordDialog] = useState(false);
+  const [supportDialog, setSupportDialog] = useState(false);
   const [userDescription, setUserDescription] = useState('');
   const [userContact, setUserContact] = useState('');
 
@@ -150,63 +151,62 @@ export function DebugPanel({
     setSnackbar({ open: true, message: t('debugPanel.snapshotDownloaded'), severity: 'success' });
   };
 
-  const handleSendToDiscord = async (snapshot: StateSnapshot) => {
-    setDiscordDialog(true);
+  const handleSendToSupport = () => {
+    setSupportDialog(true);
   };
 
-  const handleConfirmSendToDiscord = async () => {
+  const handleConfirmSendToSupport = async () => {
     if (!stateSnapshot) return;
 
-    setDiscordDialog(false);
+    setSupportDialog(false);
     setSnackbar({ open: true, message: t('debugPanel.uploadingArtifact'), severity: 'info' });
 
-    const webhookUrl = getDiscordWebhookUrl();
-    if (!webhookUrl) {
-      setSnackbar({ open: true, message: t('debugPanel.webhookNotConfigured'), severity: 'error' });
-      return;
-    }
-
     try {
-      // Upload artifact to S3 and get signed URL
-      const { url: artifactUrl, key } = await uploadDebugArtifact(stateSnapshot);
-      console.log('[DebugPanel] Artifact uploaded to S3:', key);
-      
-      setSnackbar({ open: true, message: t('debugPanel.sendingToDiscord'), severity: 'info' });
+      // Upload the full (token-stripped) snapshot to the user's private
+      // folder. If that fails, still send the summary.
+      let artifact: { key?: string; url?: string } = {};
+      try {
+        artifact = await uploadDebugArtifact(stateSnapshot);
+        console.log('[DebugPanel] Artifact uploaded to S3:', artifact.key);
+      } catch (uploadError) {
+        console.warn('[DebugPanel] Artifact upload failed, sending summary only:', uploadError);
+      }
 
-      // Send to Discord with S3 URL
-      const result = await sendToDiscord(
-        {
-          snapshot: stateSnapshot,
-          description: userDescription || undefined,
-          userContact: userContact || undefined,
-          artifactUrl, // Include 30-day signed URL
-        },
-        { webhookUrl }
-      );
+      setSnackbar({ open: true, message: t('debugPanel.sendingToSlack'), severity: 'info' });
+
+      const result = await sendDebugReport({
+        summary: summarizeSnapshot(stateSnapshot),
+        description: userDescription || undefined,
+        contact: userContact || undefined,
+        artifactKey: artifact.key,
+        artifactUrl: artifact.url,
+      });
 
       if (result.success) {
-        setSnackbar({ 
-          open: true, 
+        setSnackbar({
+          open: true,
           message: t('debugPanel.diagnosticSent'),
-          severity: 'success' 
+          severity: 'success'
         });
         setUserDescription('');
         setUserContact('');
+      } else if (result.error === 'not_configured') {
+        setSnackbar({ open: true, message: t('debugPanel.webhookNotConfigured'), severity: 'error' });
       } else {
         setSnackbar({
           open: true,
-          message: t('debugPanel.sendFailed', { error: String(result.error) }),
+          message: t('debugPanel.sendFailed', { error: result.detail ?? result.error }),
           severity: 'error',
         });
       }
     } catch (error) {
-      console.error('[DebugPanel] Error uploading/sending diagnostic:', error);
-      setSnackbar({ 
-        open: true, 
-        message: t('debugPanel.uploadFailed', {
+      console.error('[DebugPanel] Error sending diagnostic:', error);
+      setSnackbar({
+        open: true,
+        message: t('debugPanel.sendFailed', {
           error: error instanceof Error ? error.message : t('debugPanel.unknownError'),
         }),
-        severity: 'error' 
+        severity: 'error'
       });
     }
   };
@@ -292,7 +292,7 @@ export function DebugPanel({
             snapshot={stateSnapshot}
             onRefresh={handleRefreshState}
             onExport={handleExportState}
-            onSendToDiscord={handleSendToDiscord}
+            onSendToSupport={handleSendToSupport}
           />
         </TabPanel>
 
@@ -304,8 +304,8 @@ export function DebugPanel({
       </Box>
     </Drawer>
 
-    {/* Discord send dialog */}
-    <Dialog open={discordDialog} onClose={() => setDiscordDialog(false)} maxWidth="sm" fullWidth>
+    {/* Send to support (Slack) dialog */}
+    <Dialog open={supportDialog} onClose={() => setSupportDialog(false)} maxWidth="sm" fullWidth>
       <DialogTitle>{t('debugPanel.sendDialogTitle')}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -330,8 +330,8 @@ export function DebugPanel({
         />
       </DialogContent>
       <DialogActions>
-        <Button onClick={() => setDiscordDialog(false)}>{t('actions.cancel')}</Button>
-        <Button onClick={handleConfirmSendToDiscord} variant="contained" color="primary">
+        <Button onClick={() => setSupportDialog(false)}>{t('actions.cancel')}</Button>
+        <Button onClick={handleConfirmSendToSupport} variant="contained" color="primary">
           {t('debugPanel.sendToSupport')}
         </Button>
       </DialogActions>

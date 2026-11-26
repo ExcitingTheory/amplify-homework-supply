@@ -77,6 +77,11 @@ export interface SquadJoinPanelProps {
   isLoading?: boolean;
   /** Current student level (for PixelSprite stage) */
   level?: number;
+  /**
+   * Show other squads' XP in the list to join. Squad standings are for
+   * instructors only, so students browsing squads don't see it.
+   */
+  showSquadXp?: boolean;
 }
 
 // ============================================================================
@@ -92,6 +97,7 @@ export function SquadJoinPanel({
   onLeaveSquad,
   isLoading = false,
   level = 1,
+  showSquadXp = true,
 }: SquadJoinPanelProps) {
   const t = useTranslations("components");
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -296,9 +302,11 @@ export function SquadJoinPanel({
                         count: squad.memberCount,
                       })}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {t("squadJoinPanel.totalXp", { xp: squad.totalXP })}
-                    </Typography>
+                    {showSquadXp && (
+                      <Typography variant="caption" color="text.secondary">
+                        {t("squadJoinPanel.totalXp", { xp: squad.totalXP })}
+                      </Typography>
+                    )}
                   </Stack>
                   {squad.description &&
                     (squad.description.trim().startsWith("{") ? (

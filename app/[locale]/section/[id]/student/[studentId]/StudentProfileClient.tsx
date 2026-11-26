@@ -22,7 +22,6 @@ import { getAmplifyClient } from "@/utils/amplifyClient";
 import {
   createStudentActionRecord,
   generateSectionStudentSummary,
-  saveSectionStudentSummary,
 } from "../../../../../actions/studentProfile";
 
 type ProfileRecord = any;
@@ -74,20 +73,16 @@ export function StudentProfileClient({
       try {
         const [profileRes, memoryRes, actionRes, sectionProfilesRes] =
           await Promise.all([
-            (client as any).models.StudentProfile.list({
-              filter: {
-                sectionID: { eq: sectionId },
-                studentId: { eq: studentId },
-              },
-              limit: 20,
-            }),
-            (client as any).models.StudentMemory.list({
-              filter: {
-                sectionID: { eq: sectionId },
-                studentId: { eq: studentId },
-              },
-              limit: 20,
-            }),
+            // This section's numbers (see page.tsx).
+            (client as any).models.SectionProgress.listSectionProgressByStudentId(
+              { studentId },
+              { filter: { sectionId: { eq: sectionId } }, limit: 100 },
+            ),
+            // Index query on the student (see page.tsx).
+            (client as any).models.StudentMemory.listStudentMemoryByStudentId(
+              { studentId },
+              { filter: { sectionID: { eq: sectionId } }, limit: 100 },
+            ),
             (client as any).models.StudentActionRecord.list({
               filter: {
                 sectionID: { eq: sectionId },
@@ -95,12 +90,10 @@ export function StudentProfileClient({
               },
               limit: 50,
             }),
-            (client as any).models.StudentProfile.list({
-              filter: {
-                sectionID: { eq: sectionId },
-              },
-              limit: 200,
-            }),
+            (client as any).models.SectionProgress.listSectionProgressBySectionId(
+              { sectionId },
+              { limit: 200 },
+            ),
           ]);
 
         const nextProfile = (profileRes?.data || [])[0] || initialProfile;
@@ -119,22 +112,11 @@ export function StudentProfileClient({
           profile: nextProfile,
           sectionProfiles: nextSectionProfiles,
         });
+        // Shown only. It used to be saved onto the student's profile on every
+        // visit, where every signed-in user could read it and, when the
+        // lookup missed, a duplicate profile owned by the instructor was
+        // created. Nothing read the saved copy.
         setSummary(generatedSummary);
-
-        const persisted = await saveSectionStudentSummary({
-          sectionId,
-          studentId,
-          sectionName,
-          studentLabel,
-          summaryText: generatedSummary.summary,
-          summaryVersion: generatedSummary.rollupVersion,
-          note: generatedSummary.note,
-          aggregate: generatedSummary.aggregate,
-        });
-
-        if (!persisted.success) {
-          console.warn("[StudentProfileClient] Failed to persist summary", persisted.error);
-        }
       } catch (loadError) {
         console.error("[StudentProfileClient] Failed to load data", loadError);
       }

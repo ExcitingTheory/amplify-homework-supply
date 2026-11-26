@@ -17,7 +17,7 @@ Measured on the 925-item ground-truth set, today's OpenAI and Claude models grad
 | Translated open-ended, 5 languages | 1,675 | n/a | 84.4% (trained with translated examples) | 81.0% | 90.1% | 89.7% | **93.3%** | 92.8% |
 | Cost per 1,000 answers | | $0.0004 | $0.04, plus $0.007 per question for the key | $1.19 | $0.07 | $0.14 | $1.10 | $2.23 |
 
-- **Word recall:** the decision gate ties every LLM (557 to 559 of 559), runs offline, and costs nothing. Today's production prompt gets 53.8%, because of the swapped-argument bug.
+- **Word recall:** the decision gate ties every LLM (557 to 559 of 559), runs offline, and costs nothing.
 - **Current OpenAI models:** GPT-6 Luna at low reasoning effort scores 93.2% on open-ended answers, a statistical tie with Claude Haiku 5.5 (9 vs 8 discordant answers, p = 1.0), for $0.07 per 1,000 answers against Haiku's $0.14. GPT-6.1 Sol at low effort scores 94.5%, a tie with Claude Sonnet 5.5 (3 vs 8, p = 0.23), for $1.10 against $2.23. Both are perfect on criteria-graded blocks, never pass a wrong answer, and told all 220 misspellers it was spelling. They cost less than Claude because the same prompt counts about 320 input tokens against Claude's 710.
 - **Other languages:** translated into five languages (1,675 answers), every LLM grader loses 1.6 to 3.2 points against the same answers in English, and Japanese and Chinese are usually the hardest. GPT-6.1 Sol leads at 93.3%, ahead of Claude Sonnet on Japanese and Chinese (17 vs 6, p = 0.035). GPT-6 Luna at low effort (90.1%) ties Claude Haiku (89.7%) in every language. With no reasoning at all, Luna falls behind Haiku on Japanese and Chinese, so low effort is the setting to use.
 - **Offline decision model in other languages:** trained on English labels only, it scores about 80% on the translated set, the same as GPT-4o. Training it on translated examples is what helps: 84.4% (+4.3 points, p < 0.001), ahead of GPT-4o (234 vs 177, p = 0.006). A multilingual entailment model helps Japanese and Chinese only when training is English-only, and makes no difference once translated examples are in.
@@ -38,36 +38,13 @@ Measured on the 925-item ground-truth set, today's OpenAI and Claude models grad
 
 **Recommendation:**
 - **Word recall:** switch to the decision gate now.
-- **Online open-ended grading:** move to GPT-6 Luna at low reasoning effort with the fixed prompt. It ties Claude Haiku in English and in all five languages at half the cost, and it runs on the OpenAI account and Lambda the app already uses. That replaces gpt-4o-mini and the retired gpt-3.5-turbo.
+- **Online open-ended grading:** move to GPT-6 Luna at low reasoning effort with the benchmark prompt. It ties Claude Haiku in English and in all five languages at half the cost, and it runs on the OpenAI account and Lambda the app already uses. That replaces today's gpt-4o-mini and gpt-3.5-turbo calls.
 - **Second opinion on disputed or instructor-flagged grades:** GPT-6.1 Sol at low effort, which ties Claude Sonnet at half its price. Claude Haiku is an equal-quality fallback if OpenAI is unavailable.
 - **Offline and search:** move both to EmbeddingGemma 300M. Grade offline with the decision model (entailment + Claude answer key), trained with translated examples for non-English courses, then re-grade with Luna when the student reconnects.
 - **Offline on capable machines** (a desktop app, a teacher's laptop, a school server): Gemma 4 E4B with the rules-first prompt and the Claude key is about 4 points more accurate than the decision model. Its 5.6 GB download rules it out for student Chromebooks for now.
 - **If grades go pass/fail:** keep the 3-way prompt, count "partial" as a pass, show the feedback for partial answers, and filter it with the missing-idea veto. Don't switch to a "favor correct" prompt.
 - **Answer keys:** generate them with Claude Sonnet 5.5 when an instructor saves a question. GPT-6.1 Sol keys were not tested.
 - **Before relying on these numbers:** confirm them on instructor-labeled real answers, including answers from Japanese learners.
-
-## Today's LLM grading and the bugs found
-
-Yes, the word prompt has a bug: today nothing forces the exact vocabulary word, and there is no way to tell a student they misspelled it. Audited at commit af91325.
-
-| Exercise | Call site | Model | What the LLM is asked |
-| --- | --- | --- | --- |
-| Word recall | `AnswerComponent.jsx` (ByDefinitionWordList) to `gradeDefinition` | gpt-4o-mini | "Grade this definition", with arguments swapped (below) |
-| Definition | `AnswerComponent.jsx` to `gradeDefinition` | gpt-4o-mini | Free-form true/false + 0-100 |
-| Short answer | `CustomAnswerComponent.jsx` to `verifyShortAnswer` Lambda | gpt-3.5-turbo (requested by the component; retired, see below) | Free-text JSON `{correct, score, feedback}` |
-| Criteria-graded | `CustomAIComponent.tsx` to `/api/grade-ai` | gpt-4o-mini (gpt-4o for images) | Instructor criteria only; the expected answer is never sent |
-| Offline, any type | `AIRouter` to `gradeAnswerHeuristic` | none | Keyword and character overlap, pass at 70 |
-
-**Bugs, most serious first**
-
-1. **Word recall grades the wrong thing.** The call is `gradeDefinition({ word: text, definition: dictionary.definition, expectedDefinition: dictionary.phrase })`. GPT sees the student's typed word as the `Word`, the textbook definition as the "Student's answer", and the vocabulary word as the "Expected definition". It is judging whether the definition fits whatever the student typed, so a synonym such as "catalyst" for *enzyme* fits. Nothing in the prompt mentions spelling. **Measured:** 53.8% on word recall, 23.6% of wrong words passed, and only 117 of 220 misspellers told it was spelling.
-2. **CustomAnswer audio is never transcribed.** The audio path sends the uploaded file's S3 path as `answer` to `verifyShortAnswer`, so the model grades a file path.
-3. **CustomAnswer results do not reach the UI.** The Lambda prompt returns `{correct, score, feedback}`, but the component reads `{answer, reason}`. The Storybook mock returns `{answer, reason}`, which hides the mismatch. Completion also saves `accuracy: 1.0` whatever the student answered.
-4. **The Custom AI drawing path leaks the key.** It sends `question.answer` (the answer key) as the student's own "description of their submission".
-5. **The Custom AI text path grades without the reference answer.** The question bank has one, but only the criteria are sent.
-6. **The short-answer model is retired.** Every `gpt-3.5-turbo` request in the benchmark failed and was retried on gpt-4o-mini. Production makes the same request, so short-answer grading is likely failing today.
-
-A hotfix for bugs 1 and 3 is in `patches-proposed/hotfix-word-recall-and-custom-answer.patch`. Only an exact match earns points (decided in code), and gpt-4o-mini only labels the miss as misspelled or a different word, and explains. It applies cleanly but is not applied: production changes need your sign-off under `AGENTS.md`.
 
 ## Design of the decision grader
 
@@ -158,8 +135,7 @@ The test compares graders on 925 labeled text answers (131 words and questions),
 | MiniLM cosine | Two similarity thresholds fit on training folds | Run |
 | Logistic regression | Same 27 features, linear model | Run |
 | Ablations | Spelling gate without the real-word check, phonetic key, Jaro-Winkler, or tuning | Run |
-| LLM, current | Production prompts and models replayed exactly, bugs included | Run (925 calls) |
-| LLM, fixed (GPT-4o) | Correct argument mapping and the label policy written into the prompt; the fair best-LLM comparison | Run (925 calls) |
+| LLM (GPT-4o) | One prompt per exercise with the label policy, reference answer and criteria written in; the fair best-LLM comparison | Run (925 calls) |
 | Decision + explanation | GPT-4o explanation call for every non-correct decision | Run (634 calls) |
 | Experimental (18 arms) | Entailment, multilingual embedder, answer key, contrast rows, small local LLMs, cascade | Run (see Experimental arms) |
 
@@ -181,19 +157,17 @@ The spelling gate ties GPT-4o and Claude on word recall. On open-ended answers, 
 | Arm | Word recall | Definition | Short answer | Criteria-graded | Open-ended pass/fail | Open-ended false passes |
 | --- | --- | --- | --- | --- | --- | --- |
 | Decision model | **99.6%** | 65.3% | 72.2% | 61.1% | 80.3% | 17.1% |
-| GPT-4o, fixed prompt | **99.6%** | 76.0% | 84.0% | 95.8% | 86.9% | **0.0%** |
+| GPT-4o | **99.6%** | 76.0% | 84.0% | 95.8% | 86.9% | **0.0%** |
 | Claude Haiku 5.5, same prompt | **100%** | 88.7% | 93.8% | **100%** | 94.5% | **0.0%** |
 | Claude Sonnet 5.5, same prompt | 99.8% | **93.3%** | **96.5%** | **100%** | **97.5%** | **0.0%** |
-| Today's production prompts | 53.8% | 78.7% | 77.8% | 65.3% | 95.4% | 3.8% |
 | Logistic regression, same features | | 70.7% | 69.4% | 65.3% | 82.2% | 15.4% |
 | MiniLM cosine thresholds | | 56.7% | 62.5% | 48.6% | 75.1% | 21.4% |
 | Today's offline heuristic | 52.2% | 54.7% | 53.5% | 43.1% | 73.2% | 3.0% |
 | Exact match | 60.6% | | | | | |
 
 - **Decision vs GPT-4o (exact McNemar, paired):** a tie on word recall (1 item each way, p = 1). GPT-4o is better on open-ended answers overall (94 vs 36 items, p < 0.001), on short answers (p = 0.01) and on criteria-graded answers (27 vs 2, p < 0.001); on definitions the difference is borderline (p = 0.05).
-- **Today's production prompts** score 62.5% across all 925 answers (GPT-4o fixed: 93.1%, decision: 86.8%). Their high open-ended pass/fail accuracy comes from passing almost everything partly right: they have no partial verdict, so 3-way accuracy is low.
 - **Decision vs other baselines:** it beats the offline heuristic and cosine thresholds on open-ended answers (both p < 0.001), and is indistinguishable from logistic regression (p = 0.48), so the tree was not what limited accuracy. The features were.
-- **Word recall vs exact match:** both give the right points on all 559 items, because misspellings score 0 either way. The difference is feedback: the gate tells 219 of 220 misspellers it was spelling (GPT-4o 220, today's prompt 117, exact match and the heuristic none).
+- **Word recall vs exact match:** both give the right points on all 559 items, because misspellings score 0 either way. The difference is feedback: the gate tells 219 of 220 misspellers it was spelling (GPT-4o 220, exact match and the heuristic none).
 - **The two word-recall errors:** "mama" for *magma* (a one-keystroke typo that is a real word, so the gate called it a different word; it was flagged) and 明日 (tomorrow) for 昨日 (yesterday), a one-kanji swap the gate called a misspelling, unflagged.
 
 **Spelling-gate ablations.** The real-word check matters: without it, errors rise from 2 to 6. Levenshtein alone gives 7 errors. Removing Jaro-Winkler or the phonetic key changes nothing, and the untuned defaults chosen before any run already scored 99.5%.
@@ -222,7 +196,6 @@ The threshold was chosen to keep auto-graded answers at 95% accuracy. For open-e
 | Decision, template feedback | Open-ended | 0.27 | 0.55 | 0.16 | 0.02 |
 | Decision + GPT-4o explanation | Open-ended | 0.34 | 0.54 | 0.12 | 0.08 |
 | GPT-4o grader | Open-ended | 0.34 | 0.55 | 0.13 | 0.07 |
-| Today's production prompts | Open-ended | 0.32 | 0.55 | 0.11 | 0.07 |
 | Offline heuristic | Open-ended | 0.20 | 0.55 | 0.18 | 0.02 |
 
 On open-ended answers, a GPT-4o explanation of the decision says as much as GPT-4o's own grading feedback (cosine 0.34 vs 0.34), and more than the templates (0.27). For word recall the templates are already as good. Jaro-Winkler and Levenshtein barely separate the arms on sentence-length text, since they measure surface spelling.
@@ -244,7 +217,7 @@ Each arm changes one thing in the decision model and is scored on the same 366 o
 | Multilingual embedder instead of MiniLM | 66.7% (62.4 to 71.1) | 80.3% | 17.9% | 0.90 | 36 / 96 (< 0.001) |
 | Contrast rows from rules | 65.6% to 67.5% | 79.2% to 80.6% | 14.1% to 15.4% | 0.42 to 1.0 | |
 | Contrast rows from the answer key | 69.7% (64.5 to 74.7) | 83.1% | 14.5% | 0.29 | |
-| GPT-4o, fixed prompt | 83.1% (79.5 to 86.7) | 86.9% | 0.0% | < 0.001 | |
+| GPT-4o | 83.1% (79.5 to 86.7) | 86.9% | 0.0% | < 0.001 | |
 
 **Small local LLMs** (Qwen3, int8 ONNX through transformers.js, the same rules as the GPT-4o prompt; one forward pass per answer reads the probabilities of the letters A, B and C, so there is nothing to parse):
 
@@ -330,7 +303,7 @@ EmbeddingGemma 300M is the only embedder that improves the shipped features on t
 
 ## Rerun: current OpenAI models
 
-GPT-4o is no longer OpenAI's current model. The fixed prompt was sent unchanged to GPT-6.1 Sol and GPT-6 Luna, the current models priced like Claude Sonnet and Claude Haiku. Both are reasoning models: Sol's lowest reasoning effort is "low", while Luna also accepts "none" ([OpenAI model guidance](https://developers.openai.com/docs/guides/model-guidance)). Calls go through the Responses API with a strict JSON schema (`scripts/openai-responses.ts`), because the pinned `@ai-sdk/openai` predates these models. Reasoning tokens are billed as output and are included in the costs below.
+GPT-4o is no longer OpenAI's current model. The same prompt was sent unchanged to GPT-6.1 Sol and GPT-6 Luna, the current models priced like Claude Sonnet and Claude Haiku. Both are reasoning models: Sol's lowest reasoning effort is "low", while Luna also accepts "none" ([OpenAI model guidance](https://developers.openai.com/docs/guides/model-guidance)). Calls go through the Responses API with a strict JSON schema (`scripts/openai-responses.ts`), because the pinned `@ai-sdk/openai` predates these models. Reasoning tokens are billed as output and are included in the costs below.
 
 | Grader | Word recall | Open-ended (95% CI) | Criteria-graded | Open-ended false passes | Tokens per answer (in / out, of which reasoning) | Wait | USD per 1,000 answers |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -505,7 +478,6 @@ GPT-4o grading costs $1.19 per 1,000 answers, measured. GPT-6 Luna at low effort
 | Decision + GPT-4o explanations | $0.29 |
 | gpt-4o-mini grades everything | $0.080 |
 | Claude Haiku 5.5 grades everything | $0.14 |
-| Current prompts (bugs included) | $0.061 |
 | **GPT-6 Luna (low effort) grades everything** | **$0.072** |
 | Decision with entailment + answer key, alone, per open-ended answer | $0.041 |
 | **Decision + gpt-4o-mini explanations** | **$0.020** |
@@ -525,7 +497,7 @@ Source: `bench/ai-grader/out/report.json`. Measured OpenAI and Anthropic usage f
 | Claude Sonnet 5.5 / Haiku 5.5 | $2 / $0.10 input, $10 / $0.50 output (Haiku rate for prompts up to 100,000 tokens) | [Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing) |
 | Claude grader prompt | 702 (Sonnet) and 716 (Haiku) input tokens, 81 and 107 output, measured | `out/predictions/llm-claude-*.jsonl` |
 | Lambda, x86 / Arm | $0.0000166667 / $0.0000133334 per GB-second, $0.20 per 1M requests | [AWS Lambda pricing](https://aws.amazon.com/lambda/pricing/) |
-| GPT-4o grader prompt (fixed) | 321 input and 38 output tokens per answer, measured | `out/predictions/llm-fixed.jsonl` |
+| GPT-4o grader prompt | 321 input and 38 output tokens per answer, measured | `out/predictions/llm-fixed.jsonl` |
 | Explanation prompt | 217 input and 40 output tokens, measured | `out/predictions/decision-explain.jsonl` |
 | LLM Lambda wait | 1.1 s measured, billed at 512 MB as configured for the current openai Lambda | `amplify/functions/openai/resource.ts` |
 | Decision Lambda | 5 ms billed at 1024 MB: measured 1.2 ms average across the item mix, ×1.73 for the CPU share at 1024 MB, ×2 safety | `out/decision-meta.json` |
@@ -539,14 +511,17 @@ Notes:
 - Prompt caching does not apply: OpenAI caches prefixes of 1,024 tokens or more, and these prompts are shorter.
 - The decision model's real saving is that it runs in the browser: the marginal cost there is zero, and it works offline. The entailment model makes the browser download 87 MB larger.
 
-## What the evidence supports
+## Conclusions
 
-Word recall belongs to the decision gate. Open-ended grading online belongs to GPT-6 Luna at low effort (or Claude Haiku 5.5, which ties it at twice the cost). Offline grading belongs to the decision model with EmbeddingGemma, entailment and a Claude answer key, trained with translated examples for other languages. All of this is subject to the confirmation set below.
+Word recall belongs to the spelling gate. Online open-ended grading belongs to GPT-6 Luna at low effort, with GPT-6.1 Sol for second opinions. Offline, the decision model (EmbeddingGemma, entailment, Claude answer key) fits student devices, and a small local LLM fits capable machines. If grades go pass/fail, the 3-way grader with "partial" counted as a pass, plus the missing-idea veto, gives the best verdicts and feedback. All of this is subject to the confirmation set below.
 
-- **Supported: word recall.** The gate ties every LLM (557 to 559 of 559), is deterministic, runs offline, costs nothing in the browser, and gives spelling feedback the current path cannot.
-- **Supported, pending confirmation: GPT-6 Luna (low effort) or Claude Haiku 5.5 for open-ended grading.** On these answers both are about 10 points more accurate than GPT-4o, in English and in five other languages, perfect on criteria-graded blocks, and they never pass a wrong answer. Luna costs $0.07 per 1,000 answers and Haiku $0.14. GPT-6.1 Sol and Claude Sonnet 5.5 are 1 to 3 points better again, Sol at half Sonnet's price.
-- **Supported: the offline model.** With EmbeddingGemma 300M, entailment and a Claude-written answer key, the decision model scores 87.7% (above GPT-4o, below Claude Haiku), with no LLM call per answer. It is the best option when the student is offline, and its grades can be replaced by the online grader's on reconnect. In other languages it reaches 84.4% when trained with translated examples. Published work points the same way: [Kortemeyer (2024)](https://arxiv.org/abs/2309.09338) found untrained GPT-4 roughly equal to hand-engineered graders, and [Prášil and Otmar, CLEF 2026](https://ceur-ws.org/Vol-4283/paper108.pdf) report modest agreement (test QWK 0.42 to 0.52) for embedding-plus-classifier graders without entailment.
-- **Supported for capable machines: Gemma 4 E4B offline.** With the rules-first prompt and a Claude answer key it scores 91.5 to 91.8%, ahead of the decision model and tied with GPT-6 Luna, at about 3 seconds per answer on a laptop CPU. Its 5.6 GB download is the obstacle for student devices. Models under 2B (Qwen3 0.6B and 1.7B) are no better than the majority answer.
+- **Word recall: settled.** The gate ties every LLM (557 to 559 of 559), is deterministic, runs offline, costs nothing in the browser, and tells students when a miss is only a spelling slip.
+- **Online open-ended grading: GPT-6 Luna at low effort, pending confirmation.** It scores 93.2% against GPT-4o's 83.1%, keeps that lead in five other languages, is perfect on criteria-graded blocks and never passes a wrong answer. It ties Claude Haiku 5.5 at half the price ($0.07 vs $0.14 per 1,000 answers). Low effort is the setting: with no reasoning it falls behind on Japanese and Chinese, and medium effort did not help Sol.
+- **Second opinions: GPT-6.1 Sol at low effort.** It scores 94.5%, a tie with Claude Sonnet 5.5 (95.9%) at half the price, and leads on the translated set (93.3%), most clearly in Japanese and Chinese.
+- **Offline on student devices: the decision model.** With EmbeddingGemma 300M, entailment and a Claude-written answer key it scores 87.7% (84.4% on the translated set when trained with translated examples), with no LLM call and under a second per answer. Its grades are replaced by the online grader's on reconnect. Published work points the same way: [Kortemeyer (2024)](https://arxiv.org/abs/2309.09338) found untrained GPT-4 roughly equal to hand-engineered graders, and [Prášil and Otmar, CLEF 2026](https://ceur-ws.org/Vol-4283/paper108.pdf) report modest agreement (test QWK 0.42 to 0.52) for embedding-plus-classifier graders without entailment.
+- **Offline on capable machines: a small local LLM.** Gemma 4 E4B with the rules-first prompt and a Claude key scores 91.5% (91.8% calibrated), ahead of the decision model (p = 0.049) and tied with GPT-6 Luna. Qwen3.5 4B, calibrated and without a key, scores 91.0%, a statistical tie with Gemma at about half the download (3.1 GB vs 5.6 GB). With the rules first, prefix caching brings Gemma to about 1 second per answer on a laptop CPU. The CPU is the dependable path for now: WebGPU through onnxruntime-node returned invalid scores on the test Mac, a fault in the GPU provider rather than the models, and Chrome's WebGPU is untested. Models under 2B are no better than always answering "incorrect".
+- **Pass/fail with feedback: keep the 3-way grader.** Counting "partial" as a pass gives 99.2% pass/fail accuracy with no wrong passes. Its feedback names the real gap on every partial answer but invents a problem on 15.2% of correct ones. The offline missing-idea detector (AUC 0.914; syntax is the strongest single signal) cuts that to 6.8% as a veto and keeps 69 of 76 real gaps. A prompt built to favor correct answers is worse on both counts (97.0%, and invented problems on 43% of correct answers).
+- **Answer keys: Claude Sonnet 5.5.** Claude-written keys beat GPT-4o's (85.2% vs 83.9% with entailment, 80.6% vs 74.9% without). GPT-6.1 Sol keys were not tested.
 
 **Threats to validity**
 
@@ -558,23 +533,23 @@ Word recall belongs to the decision gate. Open-ended grading online belongs to G
 6. **Other languages are tested on translations.** The multilingual set is GPT-4o's translation of English answers, with English labels carried over. Three bad translations were caught and redone; others may remain. It shows how graders handle other languages, not how they handle real learners writing in a language they are still learning, which is what language courses will send. GPT-4o did the translating and still scored lowest, so translation style does not appear to favor GPT-family graders. Japanese word recall (107 items) is well covered.
 7. **Model weights and runtimes differ by source.** The MiniLM copy first used here (from an npm mirror) was not byte-identical to the Hugging Face hub file production downloads, and cosines differed by up to 0.09. The shipped model has been retrained on hub weights, which moved open-ended accuracy from 68.3% to 67.2%. Different CPUs still differ by up to 0.02 in cosine (int8 kernels).
 8. **Costs** use measured token usage and LLM wait, but Lambda time is extrapolated from laptop and sandbox CPU threads with a 3.5× margin. EmbeddingGemma (300M parameters) is slower per answer than MiniLM (22M); that was not timed separately.
+9. **Feedback quality is judged by a model.** Claude Sonnet 5.5 decided whether feedback names the real gap or invents one, and teachers have not checked those judgments. Small-LLM timings come from one 2019 laptop.
 
 ## Rollout and next steps
 
-1. **Fix word recall now.** Either apply the hotfix patch (exact match in code, an LLM only labels and explains), or go straight to the spelling gate in the browser. Low-confidence results go to `Grade.data[nodeKey].review`.
-2. **Move online LLM grading to GPT-6 Luna at low reasoning effort** with the fixed prompt (label policy written out, reference answer and criteria included), through the Responses API with a strict JSON schema as in `scripts/openai-responses.ts`. It stays on the existing OpenAI Lambda and key. Use GPT-6.1 Sol at low effort for second opinions, and Claude Haiku 5.5 as a fallback provider. That also fixes the retired `gpt-3.5-turbo` short-answer path (bug 6) and bugs 1, 3 and 5. Keep points decided by the label policy, and keep the instructor flag for low-confidence or disputed grades.
+1. **Move word recall to the spelling gate** in the browser. Low-confidence results go to `Grade.data[nodeKey].review`.
+2. **Move online LLM grading to GPT-6 Luna at low reasoning effort** with the benchmark prompt (label policy written out, reference answer and criteria included), through the Responses API with a strict JSON schema as in `scripts/openai-responses.ts`. It stays on the existing OpenAI Lambda and key. Use GPT-6.1 Sol at low effort for second opinions, and Claude Haiku 5.5 as a fallback provider. Keep points decided by the label policy, and keep the instructor flag for low-confidence or disputed grades.
 3. **Generate answer keys when a question is saved,** with Claude Sonnet 5.5 (about $0.007 per question), stored with the question.
 4. **Move embeddings to EmbeddingGemma 300M (q4, 197 MB)** for search and offline grading alike. It runs on the app's current transformers.js 3.8.1. Search bundles record their model id (`src/utils/searchBundles.ts`), so they need rebuilding, and `LocalEmbeddingModel.ts` and the embeddings Lambda switch models. The download grows from 22 MB to 197 MB, plus 87 MB for the entailment model if offline grading uses it.
-5. **Offline grading:** replace `gradeAnswerHeuristic` (51.9%) with the decision model plus entailment and the answer key (87.7%). For non-English courses, train it with translated examples (84.4% on the translated set, against about 80% on English labels alone). The existing `reconcileOfflineGrades` re-grades with the online grader when the student reconnects.
-6. **Confirm before promoting.** On the double-labeled real confirmation set, require pass/fail accuracy within 2 points of the best LLM (lower 95% bound), false passes at most 5%, and no contradiction passing at high confidence. The same check settles whether Claude's lead over GPT-4o is real.
-7. **Optional:**
+5. **Offline grading:** replace `gradeAnswerHeuristic` (51.9%) with the decision model plus entailment and the answer key (87.7%). For non-English courses, train it with translated examples (84.4% on the translated set, against about 80% on English labels alone). The existing `reconcileOfflineGrades` re-grades with the online grader when the student reconnects. On capable machines (a desktop app, a school server), Gemma 4 E4B or Qwen3.5 4B can grade instead.
+6. **If grades go pass/fail:** count "partial" as a pass and show the 3-way grader's feedback, filtered by the missing-idea veto at 0.4.
+7. **Confirm before promoting.** On the double-labeled real confirmation set, require pass/fail accuracy within 2 points of the best LLM (lower 95% bound), false passes at most 5%, and no contradiction passing at high confidence. The same check settles whether Claude's lead over GPT-4o is real.
+8. **Optional:**
    - Run Gemma 4 E4B (rules-first, Claude key) on the translated set.
    - Test the browser worker on Chrome's WebGPU, including on a Chromebook.
    - Try Gemma 4 E2B for a smaller download.
    - Test GPT-6.1 Sol as the answer-key writer, and add a Japanese morphology check.
    - Fine-tune the entailment cross-encoder, or a small LLM, on real labels once teachers have checked a few thousand answers.
-
-Also worth fixing whatever the grader decision: the CustomAnswer audio path (bug 2), its response shape and `accuracy: 1.0` (bug 3), and the Custom AI drawing path (bug 4).
 
 **Where everything is.** Code, data, and results are in `bench/ai-grader/` (README there; `run-arms.sh` reruns the experimental arms, Claude and OpenAI arms, multilingual embedders and the multilingual set). It is a standalone folder that leaves the root `package.json`, schema, and production files untouched; the grader itself moves to `src/grading/decision/` when approved.
 

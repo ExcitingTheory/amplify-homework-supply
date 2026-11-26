@@ -181,15 +181,20 @@ empty grade list before authoring.
 Run the instructor capture first and invoke the learner capture only if it
 succeeds; an unsuccessful instructor take must not consume a previous handoff.
 The learner also records a spoken response and draws a separate response.
-It completes the matching modes, vocabulary and custom short answers, and quiz,
-then verifies the assignment results screen.
+It completes matching, vocabulary, and custom short-answer practice before the
+AI exercise, then finishes the quiz and verifies the assignment results screen.
+The quiz is left until last because completing every block closes the workbook.
+The admin tour moves directly between tools rather than returning to the hub
+after each stop.
 For unattended capture, Chromium's microphone input uses the committed
 spoken-answer WAV at `test/mocks/biology-spoken-answer.wav`, which the seed also
 uploads so it survives a sandbox teardown. Regenerate it only when the wording
 should change, with `node scripts/demos/generate-spoken-answer.mjs --force`
 (OpenAI TTS; needs OPENAI_API_KEY). The recording is transcribed before grading,
 so it is graded on what it says. Grading responses are not mocked. Failed captures retain diagnostics and do not replace
-the last successful video.
+the last successful video. The instructor capture logs failed network requests,
+HTTP errors, CORS errors, and pending write requests on upload timeout; signed
+URL queries and object paths are redacted.
 Backend processors can emit partial mutation selection sets. Unit updates are
 reloaded before replacing editor state, and blank file notifications are
 hydrated before updating the Files list. The PDF details panel reloads extracted

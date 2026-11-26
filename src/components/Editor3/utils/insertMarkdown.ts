@@ -25,7 +25,7 @@ import {
   createImageTransformer,
   createPdfViewerTransformer,
 } from "./customMarkdownTransformers";
-import type { SuggestionReferenceMap } from "../plugins/suggestionReferences";
+import { normalizeSuggestionBlockLines } from "../plugins/suggestionReferences";
 
 interface MarkdownInsertOptions {
   fileById?: Record<string, Record<string, unknown>>;
@@ -65,7 +65,7 @@ export function $parseMarkdownToNodes(
   const previousSelection = $getSelection();
   $setSelection(null);
   try {
-    $convertFromMarkdownString(markdown, getTransformers(options), container);
+    $convertFromMarkdownString(normalizeSuggestionBlockLines(markdown), getTransformers(options), container);
   } finally {
     $setSelection(previousSelection);
   }

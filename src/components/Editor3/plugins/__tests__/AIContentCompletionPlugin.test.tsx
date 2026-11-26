@@ -20,6 +20,7 @@ import {
 import { HeadingNode, $isHeadingNode } from "@lexical/rich-text";
 import { AnswerNode } from "../AnswerPlugin";
 import { QuizNode } from "../QuizPlugin";
+import { WordBlockNode } from "../WordBlockPlugin";
 import AIContentCompletionPlugin from "../AIContentCompletionPlugin";
 import BlockCommentGutterPlugin from "../BlockCommentGutterPlugin";
 import BlockIdPlugin from "../BlockIdPlugin";
@@ -74,12 +75,114 @@ afterEach(() => {
 });
 
 describe("AI ghost-text completion", () => {
-  it("sends a gutter prompt and keeps the response visible until accepted", async () => {
+  it.each([
+    ["First sentence. Second sentence. Third sentence.", " First sentence. Second sentence.", ["paragraph"]],
+    ["First paragraph.\n\nSecond paragraph.", " First paragraph.", ["paragraph"]],
+    ["```yaml\ntype: word\nrefs: [w1]\n```\n\n:::meaning[w1]", ":::word[w1]", ["paragraph", "word-block"]],
+  ])("limits automatic previews and accepted content, cancelling the stream: %s", async (completion, expected, types) => {
+    vi.useFakeTimers();
+    const cancel = vi.fn();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new TextEncoder().encode(completion)); },
+      cancel,
+    });
+    const fetch = vi.fn().mockResolvedValue(new Response(stream));
+    vi.stubGlobal("fetch", fetch);
+    const word = { id: "word-1", phrase: "Chloroplast", definition: "A cell organelle" };
+    let editor!: LexicalEditor;
+    render(
+      <DictionaryContext.Provider value={{ wordMapId: { [word.id]: word } }}>
+        <UnitContext.Provider value={{ unit: null, dictionary: { [word.id]: word }, questionBank: {}, files: {} }}>
+          <LexicalComposer initialConfig={{
+            namespace: "bounded-completion-test",
+            nodes: [AIContentSuggestionNode, AILoadingNode, WordBlockNode],
+            onError: (error) => { throw error; },
+          }}>
+            <RichTextPlugin contentEditable={<ContentEditable />} placeholder={null} ErrorBoundary={LexicalErrorBoundary} />
+            <AIContentCompletionPlugin />
+            <CaptureEditor onReady={(value) => { editor = value; }} />
+          </LexicalComposer>
+        </UnitContext.Provider>
+      </DictionaryContext.Provider>,
+    );
+    await act(async () => editor.update(() => {
+      const paragraph = $createParagraphNode().append($createTextNode("Plants use sunlight"));
+      $getRoot().clear().append(paragraph);
+      paragraph.selectEnd();
+    }, { discrete: true }));
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+    editor.getEditorState().read(() => {
+      const paragraph = $getRoot().getFirstChildOrThrow();
+      if (!$isParagraphNode(paragraph)) throw new Error("Expected a paragraph");
+      const suggestion = paragraph.getLastChild();
+      expect(suggestion).toBeInstanceOf(AIContentSuggestionNode);
+      expect((suggestion as AIContentSuggestionNode).getSuggestion()).toBe(expected);
+    });
+    await act(async () => editor.dispatchCommand(KEY_TAB_COMMAND, new KeyboardEvent("keydown", { key: "Tab" })));
+    editor.getEditorState().read(() => {
+      expect($getRoot().getChildren().map((node) => node.getType())).toEqual(types);
+      const serialized = JSON.stringify(editor.getEditorState().toJSON());
+      expect(serialized).not.toContain("Third sentence");
+      expect(serialized).not.toContain("Second paragraph");
+      expect(serialized).not.toContain("meaning-association");
+      expect(serialized).not.toContain("ai-content-suggestion");
+    });
+  });
+
+  it.each([
+    ["Plants use sunlight", " to grow.", " to grow.", "Plants use sunlight to grow."],
+    ["Plants use sunli", "ght to grow.", "ght to grow.", "Plants use sunlight to grow."],
+    ["Plants use sunlight.", "They grow.", " They grow.", "Plants use sunlight. They grow."],
+  ])("previews and accepts inline spacing after %j", async (before, completion, ghost, accepted) => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(completion)));
+    let editor!: LexicalEditor;
+    const { container } = render(
+      <UnitContext.Provider value={{ unit: null, dictionary: {}, questionBank: {}, files: {} }}>
+        <LexicalComposer initialConfig={{
+          namespace: "completion-spacing-test",
+          nodes: [AIContentSuggestionNode, AILoadingNode],
+          onError: (error) => { throw error; },
+        }}>
+          <RichTextPlugin contentEditable={<ContentEditable />} placeholder={null} ErrorBoundary={LexicalErrorBoundary} />
+          <AIContentCompletionPlugin />
+          <CaptureEditor onReady={(value) => { editor = value; }} />
+        </LexicalComposer>
+      </UnitContext.Provider>,
+    );
+    await act(async () => editor.update(() => {
+      const paragraph = $createParagraphNode().append($createTextNode(before));
+      $getRoot().clear().append(paragraph);
+      paragraph.selectEnd();
+    }, { discrete: true }));
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    editor.getEditorState().read(() => {
+      const paragraph = $getRoot().getFirstChildOrThrow();
+      if (!$isParagraphNode(paragraph)) throw new Error("Expected a paragraph");
+      expect((paragraph.getLastChild() as AIContentSuggestionNode).getSuggestion()).toBe(ghost);
+    });
+    const preview = container.querySelector(".ai-suggestion-markdown");
+    expect(Array.from(preview?.childNodes ?? [])
+      .filter((node) => node.nodeName !== "STYLE")
+      .map((node) => node.textContent)
+      .join("")).toBe(ghost);
+    await act(async () => editor.dispatchCommand(KEY_TAB_COMMAND, new KeyboardEvent("keydown", { key: "Tab" })));
+    editor.getEditorState().read(() => expect($getRoot().getTextContent()).toBe(accepted));
+  });
+
+  it.each(["success", "http-error", "empty-response"] as const)("handles gutter send and response feedback (%s)", async (result) => {
     let streamController: ReadableStreamDefaultController<Uint8Array>;
     const stream = new ReadableStream<Uint8Array>({
       start(controller) { streamController = controller; },
     });
-    const fetch = vi.fn().mockResolvedValue(new Response(stream));
+    const fetch = vi.fn().mockResolvedValue(
+      result === "success" ? new Response(stream)
+        : result === "http-error" ? new Response(null, { status: 503 })
+          : new Response(""),
+    );
     vi.stubGlobal("fetch", fetch);
     const store = new YMapBlockCommentStore(
       new Y.Doc().getMap<CommentThread>("comments"),
@@ -120,6 +223,19 @@ describe("AI ghost-text completion", () => {
     await user.type(screen.getByPlaceholderText("unifiedGenerateModal.defaultInputPlaceholder"), "Explain why");
     await user.click(screen.getByRole("button", { name: "unifiedGenerateModal.generate" }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    if (result !== "success") {
+      expect(await screen.findByRole("alert")).toHaveTextContent("blockSuggestionMenu.error");
+      expect(screen.getByPlaceholderText("unifiedGenerateModal.defaultInputPlaceholder"))
+        .toHaveValue("Explain why");
+      fetch.mockResolvedValue(new Response("A visible answer."));
+      await user.click(screen.getByRole("button", { name: "unifiedGenerateModal.generate" }));
+      expect(await screen.findByText("A visible answer.")).toBeInTheDocument();
+      return;
+    }
+    // Selection-only changes from the focus handoff must not cancel the request.
+    await act(async () => editor.update(() => {
+      $getRoot().getFirstChildOrThrow().selectStart();
+    }, { discrete: true }));
     expect(fetch.mock.calls[0][1].signal.aborted).toBe(false);
     await act(async () => {
       streamController!.enqueue(new TextEncoder().encode("A visible answer."));
@@ -192,6 +308,68 @@ describe("AI ghost-text completion", () => {
     });
   });
 
+  it.each([
+    ["A cell contains a **nucleus**.\n\n:::word[w1]", ["paragraph", "paragraph", "word-block"]],
+    [":::word[w1]", ["paragraph", "word-block"]],
+    ["```yaml\ntype: word\nrefs: [w1]\n```", ["paragraph", "word-block"]],
+  ])("accepts a prompted completion from an empty lesson block: %s", async (completion, expectedTypes) => {
+    const word = { id: "word-1", phrase: "Nucleus", definition: "Cell control center" };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+      new Response(completion),
+    ));
+    let editor: LexicalEditor | undefined;
+    render(
+      <DictionaryContext.Provider value={{ wordMapId: { [word.id]: word } }}>
+        <UnitContext.Provider value={{
+          unit: { id: "unit-1" },
+          dictionary: { [word.id]: word },
+          questionBank: {},
+          files: {},
+        }}>
+          <LexicalComposer initialConfig={{
+            namespace: "empty-block-completion-test",
+            nodes: [AIContentSuggestionNode, AILoadingNode, HeadingNode, WordBlockNode],
+            editorState: () => $getRoot().append(
+              $createParagraphNode().append($createTextNode("Introduction")),
+              $createParagraphNode(),
+            ),
+            onError: (error) => { throw error; },
+          }}>
+            <RichTextPlugin contentEditable={<ContentEditable />} placeholder={null} ErrorBoundary={LexicalErrorBoundary} />
+            <AIContentCompletionPlugin />
+            <CaptureEditor onReady={(value) => { editor = value; }} />
+          </LexicalComposer>
+        </UnitContext.Provider>
+      </DictionaryContext.Provider>,
+    );
+    await waitFor(() => expect(editor).toBeDefined());
+    const targetKey = editor!.getEditorState().read(() =>
+      $getRoot().getLastChildOrThrow().getKey(),
+    );
+    await act(async () => {
+      expect(editor!.dispatchCommand(PROMPT_AI_COMPLETION_COMMAND, {
+        prompt: "Explain the nucleus",
+        nodeKey: targetKey,
+      })).toBe(true);
+    });
+    await screen.findByText("aiContentSuggestion.tabToAcceptHint");
+    await act(async () => {
+      expect(editor!.dispatchCommand(KEY_TAB_COMMAND, new KeyboardEvent("keydown", {
+        key: "Tab", cancelable: true,
+      }))).toBe(true);
+    });
+    await waitFor(() => expect(screen.queryByText("aiContentSuggestion.tabToAcceptHint")).not.toBeInTheDocument());
+    editor!.getEditorState().read(() => {
+      expect($getRoot().getChildren().map((node) => node.getType()))
+        .toEqual(expectedTypes);
+      expect(JSON.stringify($getRoot().getChildren().map((node) => node.exportJSON())))
+        .toContain(word.id);
+      if (completion.startsWith("A cell")) {
+        expect($getRoot().getTextContent()).toContain("A cell contains a nucleus.");
+      }
+    });
+  });
+
   it("renders custom block previews when replacing loading and updating streamed ghost text", async () => {
     const word = { id: "word-1", phrase: "Chloroplast", definition: "A cell organelle" };
     let streamController: ReadableStreamDefaultController<Uint8Array>;
@@ -225,6 +403,10 @@ describe("AI ghost-text completion", () => {
       $getRoot().clear().append(paragraph);
       paragraph.selectEnd();
     }, { discrete: true }));
+    await act(async () => editor!.dispatchCommand(PROMPT_AI_COMPLETION_COMMAND, {
+      prompt: "Introduce a word and add a review sentence",
+      nodeKey: editor!.getEditorState().read(() => $getRoot().getFirstChildOrThrow().getKey()),
+    }));
     await screen.findByText("aiContentSuggestion.generating");
     await act(async () => {
       streamController!.enqueue(new TextEncoder().encode("\n\n:::word[w1]\n"));
@@ -360,6 +542,10 @@ describe("AI ghost-text completion", () => {
         paragraph.selectEnd();
       }, { discrete: true });
     });
+    await act(async () => activeEditor.dispatchCommand(PROMPT_AI_COMPLETION_COMMAND, {
+      prompt: "Add an explanation and exercises",
+      nodeKey: activeEditor.getEditorState().read(() => $getRoot().getFirstChildOrThrow().getKey()),
+    }));
     await waitFor(() => expect(fetch).toHaveBeenCalledWith(
       "/api/content-completion", expect.objectContaining({ method: "POST" }),
     ), { timeout: 3000 });
