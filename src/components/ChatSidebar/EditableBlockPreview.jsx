@@ -312,7 +312,8 @@ export default function EditableBlockPreview({
         />
       </Box>
 
-      {/* Actions */}
+      {/* Actions. In the narrow chat sidebar the hint wraps onto its own
+          line; squeezed beside the buttons it rendered one letter per line. */}
       <Box
         sx={{
           p: 1.5,
@@ -320,6 +321,7 @@ export default function EditableBlockPreview({
           borderTop: 1,
           borderColor: "divider",
           display: "flex",
+          flexWrap: "wrap",
           alignItems: "center",
           gap: 1,
         }}
@@ -329,11 +331,16 @@ export default function EditableBlockPreview({
             <Typography
               variant="caption"
               color="text.secondary"
-              sx={{ flex: 1 }}
+              sx={{ flex: "1 1 12rem", minWidth: 0 }}
             >
               {t("editableBlockPreview.editHint")}
             </Typography>
-            <Button size="small" color="inherit" onClick={handleReject}>
+            <Button
+              size="small"
+              color="inherit"
+              onClick={handleReject}
+              sx={{ ml: "auto", flexShrink: 0, whiteSpace: "nowrap" }}
+            >
               {t("editableBlockPreview.reject")}
             </Button>
             <Button
@@ -341,6 +348,7 @@ export default function EditableBlockPreview({
               variant="contained"
               startIcon={<InsertDriveFileIcon />}
               onClick={handleInsert}
+              sx={{ flexShrink: 0, whiteSpace: "nowrap" }}
             >
               {t("editableBlockPreview.insert")}
             </Button>
