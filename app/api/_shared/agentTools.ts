@@ -11,7 +11,8 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { trace, SpanStatusCode } from "@opentelemetry/api";
-import { pipeline, env } from "@huggingface/transformers";
+import { pipeline } from "@huggingface/transformers";
+import { useWritableModelCache } from "./transformersCache";
 import {
   EMBEDDING_DIMENSIONS,
   EMBEDDING_MODEL,
@@ -190,7 +191,7 @@ let agentEmbeddingPipeline: any = null;
 
 async function getAgentEmbeddingPipeline() {
   if (agentEmbeddingPipeline) return agentEmbeddingPipeline;
-  env.allowLocalModels = false;
+  useWritableModelCache();
   agentEmbeddingPipeline = await pipeline(
     "feature-extraction",
     EMBEDDING_MODEL,

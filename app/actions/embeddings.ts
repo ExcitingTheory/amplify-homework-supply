@@ -8,14 +8,15 @@
  */
 
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "./embedding-constants";
-import { pipeline, env } from "@huggingface/transformers";
+import { pipeline } from "@huggingface/transformers";
+import { useWritableModelCache } from "../api/_shared/transformersCache";
 
 // Singleton pipeline cached across requests in the same server instance
 let embeddingPipeline: any = null;
 
 async function getEmbeddingPipeline() {
   if (embeddingPipeline) return embeddingPipeline;
-  env.allowLocalModels = false;
+  useWritableModelCache();
   embeddingPipeline = await pipeline("feature-extraction", EMBEDDING_MODEL, {
     dtype: "q8",
   });

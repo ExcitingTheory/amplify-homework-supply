@@ -18,7 +18,8 @@
 # comes from there and must match the value set on the Amplify branch.
 #
 # Overrides (environment): AMPLIFY_APP_ID, AMPLIFY_BRANCH, AWS_PROFILE, AWS_REGION,
-# plus any seed option such as SEED_THOTH_MODE=live|snapshot|off.
+# plus any seed option such as SEED_THOTH_MODE=live|snapshot|off. The
+# collaboration history is off unless SEED_COLLAB_HISTORY is set (see below).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -72,5 +73,19 @@ echo
 # and @aws-amplify/seed (createAndSignUpUser/addToUserGroup) uses that id to pick the
 # Cognito pool, so it would create users in the sandbox pool while the rest of the seed
 # uses the pool from amplify_outputs.json. Run the script directly with the branch id.
+# Load it the way `ampx sandbox seed` does, with tsx's ESM loader.
+#
+# The collaboration-history step loads lexical twice (as ESM from amplify/,
+# which is "type": "module", and as CommonJS from src/) and fails with
+# "HeadingNode does not subclass LexicalNode", so turn it off with
+# SEED_COLLAB_HISTORY=off, as the sandbox seed runs do.
+# Amplify's tooling reads the package manager from npm_config_user_agent, which
+# npm sets for npm run/npx but not for a plain node.
 AMPLIFY_BACKEND_IDENTIFIER="{\"namespace\":\"$APP_ID\",\"name\":\"$BRANCH\",\"type\":\"branch\"}" \
-  npx tsx amplify/seed/seed.ts
+  npm_config_user_agent="${npm_config_user_agent:-npm/$(npm -v) node/$(node -v)}" \
+  SEED_COLLAB_HISTORY="${SEED_COLLAB_HISTORY:-off}" \
+  node --input-type=module -e '
+    import { tsImport } from "tsx/esm/api";
+    import { pathToFileURL } from "node:url";
+    await tsImport(pathToFileURL("amplify/seed/seed.ts").href, pathToFileURL(process.cwd() + "/").href);
+  '
