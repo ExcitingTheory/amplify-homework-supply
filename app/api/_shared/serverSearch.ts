@@ -103,7 +103,10 @@ export async function loadBundleFromS3(
   } catch (error: any) {
     if (
       error?.name === "NoSuchKey" ||
-      error?.$metadata?.httpStatusCode === 404
+      error?.$metadata?.httpStatusCode === 404 ||
+      // Missing key without s3:ListBucket (see loadBundleObject)
+      error?.name === "AccessDenied" ||
+      error?.$metadata?.httpStatusCode === 403
     ) {
       return null;
     }
@@ -141,6 +144,11 @@ export async function loadBundleObject(
       return { status: 304, etag: ifNoneMatch ?? undefined };
     }
     if (error?.name === "NoSuchKey" || status === 404) return null;
+    // The hosting role is not granted s3:ListBucket (see
+    // docs/SSR_COMPUTE_ROLE.md), and without it S3 answers a missing key with
+    // AccessDenied instead of NoSuchKey. A bundle that has not been built yet
+    // looks like this.
+    if (error?.name === "AccessDenied" || status === 403) return null;
     throw error;
   }
 }

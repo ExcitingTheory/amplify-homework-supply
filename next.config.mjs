@@ -12,6 +12,25 @@ const withBundleAnalyzer = withBundleAnalyzerInit({
 });
 
 /** @type {import('next').NextConfig} */
+// Platforms sharp ships native builds for (@img/sharp-<platform>, plus
+// @img/sharp-libvips-<platform>)
+const SHARP_PLATFORMS = [
+  "darwin-arm64",
+  "darwin-x64",
+  "linux-arm",
+  "linux-arm64",
+  "linux-ppc64",
+  "linux-riscv64",
+  "linux-s390x",
+  "linux-x64",
+  "linuxmusl-arm64",
+  "linuxmusl-x64",
+  "wasm32",
+  "win32-arm64",
+  "win32-ia32",
+  "win32-x64",
+];
+
 const nextConfig = {
   reactStrictMode: true,
   transpilePackages: ["@mui/x-data-grid"],
@@ -87,7 +106,7 @@ const nextConfig = {
   // majority of a 601MB standalone build exceeding Amplify's 230686720-byte cache limit.
   //
   // The entries below (webpack/terser/uglify-js/typescript/canvas/@swc/@esbuild/
-  // caniuse-lite/babel-plugin-react-compiler/@img sharp) are build-time-only tooling
+  // caniuse-lite/babel-plugin-react-compiler) are build-time-only tooling
   // (verified via `grep` on compiled .next/server output: nothing requires them at
   // runtime) that ends up hoisted into the shared npm-workspaces node_modules
   // (this repo's root package.json declares "workspaces") and gets swept into the
@@ -113,7 +132,11 @@ const nextConfig = {
       "./node_modules/babel-plugin-react-compiler/**",
       "./node_modules/@swc/core-*/**",
       "./node_modules/@esbuild/*/**",
-      "./node_modules/@img/sharp-*/**",
+      // sharp for every platform but this one: @huggingface/transformers imports
+      // it when it loads, so the server needs the host's build.
+      ...SHARP_PLATFORMS.filter(
+        (platform) => platform !== `${process.platform}-${process.arch}`,
+      ).map((platform) => `./node_modules/@img/sharp-*${platform}/**`),
     ],
   },
 

@@ -17,7 +17,9 @@
  * - webpack/terser/uglify-js/typescript/canvas/caniuse-lite/babel-plugin-react-compiler —
  *   build-time-only tooling, hoisted into shared node_modules via this repo's npm workspaces.
  * - @swc/core-*, @esbuild/* — build compilers, never needed by an already-compiled server.
- * - @img/sharp-* — transitive, unused at runtime (custom CDN image loader is used instead).
+ * - @img/sharp-* for other platforms — @huggingface/transformers imports sharp when it
+ *   loads (server actions and agent tools use it for embeddings), so the host platform's
+ *   sharp and libvips stay; without them every route that loads it fails with HTTP 500.
  * - onnxruntime-node's own postinstall downloads GPU providers (CUDA ~327MB, TensorRT) on
  *   Linux even though Amplify compute is CPU-only serverless — 100% dead weight.
  */
@@ -34,10 +36,13 @@ const targets = [
   "babel-plugin-react-compiler",
 ];
 
+// sharp's native packages are @img/sharp-<platform> and @img/sharp-libvips-<platform>
+const hostSharp = `-${process.platform}-${process.arch}`;
+
 const globTargets = [
   ["@swc", (name) => name.startsWith("core-")],
   ["@esbuild", () => true],
-  ["@img", (name) => name.startsWith("sharp-")],
+  ["@img", (name) => name.startsWith("sharp-") && !name.endsWith(hostSharp)],
 ];
 
 const gpuProviderPattern =

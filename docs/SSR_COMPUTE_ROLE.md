@@ -32,29 +32,18 @@ on): those are reached through Lambdas that check access first.
 | AnalyticsEvents | `kinesis:PutRecord`, `kinesis:PutRecords` | the branch's AnalyticsStream | `app/api/analytics/route.ts`, `app/api/vitals/route.ts` |
 | CdnSigningKey | `ssm:GetParameter` | `{ssmPrefix}/private-key`, `{ssmPrefix}/key-pair-id` | `app/api/hls/route.ts` (signed HLS URLs) |
 | FindInstructors | `cognito-idp:ListUsersInGroup` | the branch's user pool | `app/actions/collaborator.ts` (instructor search) |
+| WriteGeneratedMedia | `s3:PutObject` | `public/audio/*`, `public/images/*` | `app/actions/generate.ts` (OpenAI speech and images; signed-in callers only) |
 
 The private key parameter is a SecureString under the AWS managed `aws/ssm`
 key, and the stream uses the AWS managed `aws/kinesis` key, so no KMS grant is
 needed.
 
-### Not granted yet: generated audio and images
+Without `s3:ListBucket`, S3 answers a request for a missing key with
+`AccessDenied` rather than `NoSuchKey`. `serverSearch.ts` treats that as a
+bundle that has not been built yet.
 
-`app/actions/generate.ts` writes OpenAI output to `public/audio/*` and
-`public/images/*`. Until the version that requires a signed-in caller is
-deployed, the role leaves these out, because the older deployed action would
-let anyone write to the public folder. After that deploy, add:
-
-```json
-{
-  "Sid": "WriteGeneratedMedia",
-  "Effect": "Allow",
-  "Action": "s3:PutObject",
-  "Resource": [
-    "arn:aws:s3:::BUCKET/public/audio/*",
-    "arn:aws:s3:::BUCKET/public/images/*"
-  ]
-}
-```
+WriteGeneratedMedia was added on Nov 28, 2026, once the version of
+`generate.ts` that requires a signed-in caller was deployed to `main`.
 
 ## Finding a branch's resource names
 

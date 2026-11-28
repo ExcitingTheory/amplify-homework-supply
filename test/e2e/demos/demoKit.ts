@@ -157,7 +157,13 @@ const minimumJerk = (t: number) => t * t * t * (10 - 15 * t + 6 * t * t);
 /**
  * Sign-in plumbing (unrecorded).
  */
-const AUTH_DIR = resolve(__dirname, "../../../test-results/demos/.auth");
+// Sessions are saved per site: a sandbox session means nothing on the demo site.
+const AUTH_HOST = new URL(process.env.BASE_URL || "https://localhost:3000").hostname;
+const AUTH_DIR = resolve(
+  __dirname,
+  "../../../test-results/demos",
+  AUTH_HOST === "localhost" ? ".auth" : `.auth-${AUTH_HOST}`,
+);
 
 const sessionPath = (username: string) =>
   resolve(AUTH_DIR, `${username.replace(/[^a-z0-9]+/gi, "-")}.json`);
