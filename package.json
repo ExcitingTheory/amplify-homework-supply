@@ -27,6 +27,7 @@
     "sandbox:with-logs": "npx ampx sandbox --stream-function-logs | tee test/logs/sandbox.log",
     "sandbox:seed": "export $(cat .env.test | xargs) && npx ampx sandbox seed",
     "sandbox:seed:no-thoth": "export $(cat .env.test | xargs) && SEED_THOTH_MODE=off npx ampx sandbox seed",
+    "sandbox:seed:thoth": "export $(cat .env.test | xargs) && SEED_THOTH_MODE=snapshot npx ampx sandbox seed",
     "seed:remote": "export $(cat .env.test | xargs) && bash scripts/seed-remote.sh",
     "sandbox:delete": "npx ampx sandbox delete",
     "sandbox:secret": "npx ampx sandbox secret set TEST_USER_PASSWORD",

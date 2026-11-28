@@ -1,6 +1,5 @@
 import { lazy, Suspense, useState, useEffect, useRef, useContext } from "react";
 import "@excalidraw/excalidraw/index.css";
-import { verifySketchImage } from "../../../../app/actions/grading";
 import UnitContext from "../../../context/unitContext";
 import { Box, Typography, Skeleton } from "@mui/material";
 import { useColorScheme } from "@mui/material/styles";
@@ -30,15 +29,17 @@ const LazyExcalidraw = lazy(() =>
 const SketchPad = ({
   excalidrawData,
   persistData = () => {},
-  expect,
   setFeedback,
   feedback,
   questionID,
-  // Called after a submission is graded with { strokes, result } so the
-  // parent can store the drawing with the answer in grade.data. `strokes` is
-  // encodeStrokes() output: every stroke in drawing order, with timing. It is
-  // the drawing itself; images are rendered from it when needed.
+  // Called after a submission is graded with { strokes, result, token,
+  // pending } so the parent can store the drawing with the answer. `strokes`
+  // is encodeStrokes() output: every stroke in drawing order, with timing. It
+  // is the drawing itself; images are rendered from it when needed.
   onDrawingSaved,
+  // (imageBase64) => serverGrading.gradeAnswer(...) result. Without it the
+  // drawing is saved ungraded.
+  gradeDrawing,
 }) => {
   const t = useTranslations("editor.shared");
   const { mode } = useColorScheme();
@@ -144,11 +145,19 @@ const SketchPad = ({
     persistData({ elements, appState, version: nextVersion, strokes });
 
     let result;
+    let token;
+    let pending;
     try {
-      result = await verifySketchImage({
-        expected: expect,
-        imageBase64: justBase64,
-      });
+      if (gradeDrawing) {
+        // Graded in the browser and on the server against the unit's own
+        // word; the signed verdict is saved with the strokes.
+        const graded = await gradeDrawing(justBase64);
+        result = graded.result;
+        token = graded.token;
+        pending = graded.pending;
+      }
+      // Without gradeDrawing the drawing is saved ungraded: expected answers
+      // are never sent from the browser to a grader.
     } catch (error) {
       console.error(error);
       result = { error: error.message };
@@ -156,7 +165,7 @@ const SketchPad = ({
 
     // Report the drawing and the grade in the same tick so the parent stores
     // both in one save.
-    onDrawingSaved?.({ strokes, result });
+    onDrawingSaved?.({ strokes, result, token, pending });
     setFeedback(result);
   };
 

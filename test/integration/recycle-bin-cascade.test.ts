@@ -20,9 +20,22 @@ vi.mock("aws-amplify", () => ({
   Amplify: { configure: vi.fn() },
 }));
 
-vi.mock("aws-amplify/data", () => ({
-  generateClient: vi.fn(() => ({ graphql: mockGraphql })),
-}));
+vi.mock("aws-amplify/data", async () => {
+  const { introspectionResult } = await import(
+    "../../amplify/functions/recycleBin/fakeSchema"
+  );
+  return {
+    generateClient: vi.fn(() => ({
+      // The handler reads each model's stored fields from the schema before
+      // archiving; those introspection queries are answered from the fake
+      // schema, so the responses each test queues line up with its data calls.
+      graphql: async (arg: any) =>
+        String(arg?.query).includes("__type")
+          ? { data: introspectionResult(arg.variables.name) }
+          : mockGraphql(arg),
+    })),
+  };
+});
 
 vi.mock("@aws-sdk/client-s3", () => ({
   S3Client: class {

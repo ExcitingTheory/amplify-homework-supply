@@ -39,7 +39,64 @@ const TEST_PASSWORD = process.env.TEST_USER_PASSWORD;
 Amplify.configure(amplifyOutputs);
 
 // Create typed GraphQL client
-const client = generateClient<Schema>();
+const rawClient = generateClient<Schema>();
+
+/**
+ * Records the tests create, so the suite removes them at the end even when a
+ * test's own cleanup is not allowed (instructors cannot delete sections, and
+ * learners cannot delete grades).
+ */
+const createdRecords: Array<{ model: string; id: string }> = [];
+
+/**
+ * The client the tests use. Mutation responses come back with most fields
+ * null on models with dynamic group rules (Amplify leaves out what a
+ * subscriber might not be allowed to read), so create and update read the
+ * record back before the test checks it. Creates are also noted for cleanup.
+ */
+const client = {
+  ...rawClient,
+  models: new Proxy(rawClient.models as Record<string, any>, {
+    get(models, modelName: string) {
+      const model = models[modelName];
+      if (!model) return model;
+      return new Proxy(model, {
+        get(target, op: string) {
+          const fn = target[op];
+          if (op !== "create" && op !== "update") return fn;
+          return async (...args: unknown[]) => {
+            const result = await fn.apply(target, args);
+            const id = result?.data?.id;
+            if (!id || result.errors?.length) return result;
+            if (op === "create") createdRecords.push({ model: modelName, id });
+            const fresh = await target.get({ id });
+            return fresh.data ? { ...result, data: fresh.data } : result;
+          };
+        },
+      });
+    },
+  }),
+} as typeof rawClient;
+
+/** Runs a gradeAction (grades are started and saved by the backend). */
+async function gradeAction(action: string, args: Record<string, unknown>) {
+  const { data, errors } = await (rawClient as any).mutations.gradeAction({
+    action,
+    args: JSON.stringify(args),
+  });
+  if (errors?.length) throw new Error(errors[0].message);
+  const parsed = typeof data === "string" ? JSON.parse(data) : data ?? {};
+  const grade =
+    typeof parsed.grade === "string" ? JSON.parse(parsed.grade) : parsed.grade;
+  if (grade?.id) createdRecords.push({ model: "Grade", id: grade.id });
+  return { ...parsed, grade };
+}
+
+/** The signed-in user's Cognito username, the value an owner field takes. */
+async function currentUsername() {
+  const session = await fetchAuthSession();
+  return session.tokens?.accessToken.payload.username as string;
+}
 
 // Helper: Clean up test data after each test
 async function cleanup() {
@@ -224,7 +281,7 @@ describe("A. Authentication & Authorization Tests", () => {
         level: "PROTECTED",
         path: "protected/test-identity/test-audio.mp3",
         size: 1024,
-        owner: "instructor1@example.com",
+        owner: await currentUsername(),
         identityId: "test-identity",
       });
 
@@ -246,7 +303,7 @@ describe("A. Authentication & Authorization Tests", () => {
         level: "PUBLIC",
         path: "public/images/public-file.jpg",
         size: 2048,
-        owner: "instructor1@example.com",
+        owner: await currentUsername(),
         identityId: "test-identity",
       });
 
@@ -700,143 +757,66 @@ describe("B. GraphQL API Tests (Gen 2)", () => {
       await cleanup();
     });
 
-    test("Submit grade (student creates)", async () => {
+    // Grades are written by the gradeAction backend: a learner starts an
+    // attempt and saves block state; scores and completion are decided by the
+    // server from verified answers, never written by the learner.
+    test("Learner starts an attempt", async () => {
       await signInAs("student1");
+      const { grade } = await gradeAction("startGrade", { unitId });
 
-      const { data, errors } = await client.models.Grade.create({
-        unitID: unitId,
-        percentComplete: 0,
-        accuracy: 0,
-        complete: false,
-        data: JSON.stringify({}),
-      });
-
-      expect(errors).toBeUndefined();
-      expect(data).toBeDefined();
-      expect(data?.unitID).toBe(unitId);
-
-      // Cleanup
-      if (data?.id) {
-        await safeDelete(client.models.Grade, data.id);
-      }
+      expect(grade?.id).toBeTruthy();
+      expect(grade?.unitID).toBe(unitId);
+      expect(grade?.complete).toBeFalsy();
     });
 
-    test("Update grade data (student progress)", async () => {
+    test("Learners cannot create grades directly", async () => {
       await signInAs("student1");
-
-      // Create
-      const { data: created } = await client.models.Grade.create({
+      const { errors } = await rawClient.models.Grade.create({
         unitID: unitId,
-        percentComplete: 0,
-        accuracy: 0,
-        complete: false,
-        data: JSON.stringify({}),
-      });
-
-      // Update progress
-      const gradeData = {
-        "block-1": {
-          complete: true,
-          accuracy: 100,
-          userAnswer: "correct answer",
-        },
-      };
-
-      const { data: updated, errors } = await safeUpdate(client.models.Grade, {
-        id: created!.id,
-        percentComplete: 50,
         accuracy: 100,
-        data: JSON.stringify(gradeData),
-      });
-
-      expect(errors).toBeUndefined();
-      expect(updated?.percentComplete).toBe(50);
-      // data field is returned as JSON string, need to parse
-      expect(JSON.parse(updated?.data as string)).toEqual(gradeData);
-
-      // Cleanup
-      await safeDelete(client.models.Grade, created!.id);
-    });
-
-    test("Calculate accuracy from rubric", async () => {
-      await signInAs("student1");
-
-      const gradeData = {
-        "quiz-1": { complete: true, accuracy: 100 },
-        "quiz-2": { complete: true, accuracy: 80 },
-        "quiz-3": { complete: true, accuracy: 90 },
-      };
-
-      const averageAccuracy = (100 + 80 + 90) / 3;
-
-      const { data, errors } = await client.models.Grade.create({
-        unitID: unitId,
-        percentComplete: 100,
-        accuracy: averageAccuracy,
         complete: true,
-        data: JSON.stringify(gradeData),
+        data: JSON.stringify({}),
       });
 
-      expect(errors).toBeUndefined();
-      expect(data?.accuracy).toBeCloseTo(90, 1);
-
-      // Cleanup
-      if (data?.id) {
-        await safeDelete(client.models.Grade, data.id);
-      }
+      expect(errors?.length).toBeGreaterThan(0);
     });
 
-    test("Complete grade (mark as complete)", async () => {
+    test("Saved block state is kept with the attempt", async () => {
       await signInAs("student1");
-
-      // Create incomplete grade
-      const { data: created } = await client.models.Grade.create({
-        unitID: unitId,
-        percentComplete: 90,
-        accuracy: 85,
-        complete: false,
-        data: JSON.stringify({ "block-1": { complete: true, accuracy: 85 } }),
+      const { grade } = await gradeAction("startGrade", { unitId });
+      const { grade: saved } = await gradeAction("saveBlockState", {
+        gradeId: grade.id,
+        state: { "block-1": { userAnswer: "correct answer" } },
       });
 
-      // Mark as complete
-      const { data: completed, errors } = await safeUpdate(
-        client.models.Grade,
-        {
-          id: created!.id,
-          percentComplete: 100,
-          complete: true,
-        },
-      );
+      const data =
+        typeof saved?.data === "string" ? JSON.parse(saved.data) : saved?.data;
+      expect(data?.["block-1"]?.userAnswer).toBe("correct answer");
+    });
 
-      expect(errors).toBeUndefined();
-      expect(completed?.complete).toBe(true);
-      expect(completed?.percentComplete).toBe(100);
+    test("Learners cannot mark their own attempt complete", async () => {
+      await signInAs("student1");
+      const { grade } = await gradeAction("startGrade", { unitId });
+      const result = await safeUpdate(rawClient.models.Grade, {
+        id: grade.id,
+        accuracy: 100,
+        percentComplete: 100,
+        complete: true,
+      });
+      const { data: stored } = await rawClient.models.Grade.get({ id: grade.id });
 
-      // Cleanup
-      await safeDelete(client.models.Grade, created!.id);
+      expect(Boolean(result.errors?.length) || stored?.complete !== true).toBe(true);
     });
 
     test("Query grades by learner", async () => {
       await signInAs("student1");
+      const { grade } = await gradeAction("startGrade", { unitId });
 
-      // Create grade
-      const { data: grade } = await client.models.Grade.create({
-        unitID: unitId,
-        percentComplete: 50,
-        accuracy: 75,
-        complete: false,
-        data: JSON.stringify({}),
+      const { data } = await client.models.Grade.list({
+        filter: { unitID: { eq: unitId } },
       });
 
-      // Query own grades
-      const { data } = await client.models.Grade.list();
-
-      expect(data.length).toBeGreaterThanOrEqual(1);
-      const found = data.find((g) => g.id === grade!.id);
-      expect(found).toBeDefined();
-
-      // Cleanup
-      await safeDelete(client.models.Grade, grade!.id);
+      expect(data.find((g) => g.id === grade.id)).toBeDefined();
     });
 
     test("Instructor can view all grades for assignment", async () => {
@@ -965,20 +945,34 @@ describe("B. GraphQL API Tests (Gen 2)", () => {
       await safeDelete(client.models.Section, created!.id);
     });
 
-    test("Delete section", async () => {
+    test("Delete section (through the recycle bin)", async () => {
       const { data: created } = await client.models.Section.create({
         name: "Temporary Section",
         code: "TEMP-001",
         status: "DRAFT",
       });
 
-      const { data: deleted, errors } = await safeDelete(
-        client.models.Section,
+      // Sections are never deleted directly: the owner moves one to the
+      // recycle bin, then deletes it permanently from there.
+      const { errors: directErrors } = await safeDelete(
+        rawClient.models.Section,
         created!.id,
       );
+      expect(directErrors?.length).toBeGreaterThan(0);
+
+      const { errors: recycleErrors } = await (rawClient as any).mutations.softDelete({
+        modelName: "Section",
+        id: created!.id,
+      });
+      expect(recycleErrors).toBeUndefined();
+      const { data: deleted, errors } = await (rawClient as any).mutations.permanentDelete({
+        modelName: "Section",
+        id: created!.id,
+      });
 
       expect(errors).toBeUndefined();
-      expect(deleted).toBeDefined();
+      const outcome = typeof deleted === "string" ? JSON.parse(deleted) : deleted;
+      expect(outcome?.success).toBe(true);
 
       // Verify deletion
       const { data: notFound } = await client.models.Section.get({
@@ -1180,7 +1174,7 @@ describe("B. GraphQL API Tests (Gen 2)", () => {
         path: "public/videos/lesson-video.mp4",
         size: 10485760, // 10MB
         duration: 180000, // 3 minutes
-        owner: "instructor1@example.com",
+        owner: await currentUsername(),
         identityId: "instructor1-identity",
       });
 
@@ -1199,7 +1193,7 @@ describe("B. GraphQL API Tests (Gen 2)", () => {
         level: "PUBLIC",
         path: "public/images/diagram.png",
         size: 2048,
-        owner: "instructor1@example.com",
+        owner: await currentUsername(),
         identityId: "instructor1-identity",
       });
 
@@ -1315,10 +1309,25 @@ describe("B. GraphQL API Tests (Gen 2)", () => {
   });
 });
 
-// Run cleanup on test suite completion
+// Remove everything the suite created (see createdRecords). Sections cannot
+// be deleted directly, so their owner recycles and then deletes them; the
+// rest is deleted as the admin.
 afterAll(async () => {
+  const records = createdRecords.reverse();
+  await signInAs("instructor1");
+  for (const { id } of records.filter((r) => r.model === "Section")) {
+    const { data } = await rawClient.models.Section.get({ id });
+    if (!data) continue;
+    await (rawClient as any).mutations.softDelete({ modelName: "Section", id });
+    await (rawClient as any).mutations.permanentDelete({ modelName: "Section", id });
+  }
+  await signInAs("admin");
+  for (const { model, id } of records.filter((r) => r.model !== "Section")) {
+    await safeDelete((rawClient.models as Record<string, any>)[model], id);
+  }
+  createdRecords.length = 0;
   await signOut();
-});
+}, 300_000); // one recycle-bin round trip or delete per record
 
 // ==========================================================================
 // Phase 0-C — getStudentSubmissionUrl Authorization Tests
@@ -1344,41 +1353,42 @@ describe("C. getStudentSubmissionUrl Authorization", () => {
     `private/${studentIdentityId}/user-submissions/${gradeId}/q1/test_q1_1234567890.mp3`;
 
   beforeEach(async () => {
-    // Instructor creates a section and a grade for a student
-    await signInAs("instructor1");
-    const session = await fetchAuthSession();
-    const instructorUsername = session.tokens?.accessToken.payload
-      .username as string;
-
-    const { data: section } = await client.models.Section.create({
-      name: "Test Section",
-      description: "For getStudentSubmissionUrl tests",
-      code: Math.random().toString(36).substring(2, 8).toUpperCase(),
-      instructor: session.tokens?.accessToken.payload.sub as string,
-      status: "PUBLISHED",
-    });
-    sectionId = section!.id;
-
-    // Student creates a grade in that section
+    // A grade in a section student1 belongs to (the seed enrolls student1 in
+    // instructor1's classes): learners only start grades in their sections.
     await signInAs("student1");
     const studentSession = await fetchAuthSession();
     studentIdentityId = studentSession.identityId!;
+    const groups =
+      (studentSession.tokens?.accessToken.payload["cognito:groups"] as string[]) ?? [];
+    // Groups can outlive their section; use one whose section exists.
+    sectionId = "";
+    for (const group of groups) {
+      const match = /^section-(.+)-learners$/.exec(group);
+      if (!match) continue;
+      const { data: section } = await rawClient.models.Section.get({ id: match[1] });
+      if (section && !section.deletedAt) {
+        sectionId = match[1];
+        break;
+      }
+    }
+    if (!sectionId) throw new Error("student1 is not enrolled in any existing section");
 
-    const { data: grade } = await client.models.Grade.create({
-      unitID: "test-unit-id",
-      sectionID: sectionId,
-      identityId: studentIdentityId,
-      complete: false,
-      percentComplete: 0,
+    const { data: units } = await rawClient.models.Unit.list({
+      filter: { status: { eq: "PUBLISHED" } },
+      limit: 100,
     });
-    gradeId = grade!.id;
+    const unit = units.find((u) => u?.id);
+    if (!unit) throw new Error("No published unit to grade");
+
+    const { grade } = await gradeAction("startGrade", {
+      unitId: unit.id,
+      sectionId,
+      identityId: studentIdentityId,
+    });
+    gradeId = grade.id;
   });
 
   afterEach(async () => {
-    // Cleanup
-    await signInAs("instructor1");
-    if (gradeId) await safeDelete(client.models.Grade, gradeId);
-    if (sectionId) await safeDelete(client.models.Section, sectionId);
     await signOut();
   });
 
@@ -1461,7 +1471,7 @@ describe("D. S3 private/ path access control (Phase 5-T5)", () => {
     // Sign in as student1 and capture their identity ID
     await signInAs("student1");
     const student1Session = await fetchAuthSession();
-    const student1IdentityId = student1Session.credentials?.identityId;
+    const student1IdentityId = student1Session.identityId;
     expect(student1IdentityId).toBeTruthy();
 
     // student1 creates a file in their own private/ path
@@ -1594,10 +1604,17 @@ describe("E. getUnitsCdnCookie — CloudFront signed cookies (Phase 6-A)", () =>
     // Ensure no active session
     await signOut().catch(() => undefined);
     const unauthClient = generateClient<Schema>();
-    const { data, errors } = await unauthClient.queries.getUnitsCdnCookie();
+    // Signed out, the client refuses to send the query (no tokens), or AppSync
+    // answers with an error; either way no cookie comes back.
+    let result: { data?: unknown; errors?: unknown[] } | undefined;
+    let thrown: unknown;
+    try {
+      result = await unauthClient.queries.getUnitsCdnCookie();
+    } catch (error) {
+      thrown = error;
+    }
 
-    expect(data).toBeNull();
-    expect(errors).toBeDefined();
-    expect(errors!.length).toBeGreaterThan(0);
+    expect(Boolean(thrown) || Boolean(result?.errors?.length)).toBe(true);
+    expect(result?.data ?? null).toBeNull();
   });
 });

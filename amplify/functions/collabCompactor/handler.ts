@@ -15,6 +15,7 @@ import {
   type CollabProjectionResponse,
 } from "../shared/collabProjection";
 import { parseCollabLogKey } from "../shared/collabStorage";
+import { unitDraftKey } from "../../../src/utils/unitDraftPaths.js";
 import {
   createIotDataPlaneClient,
   IotCollabPublisher,
@@ -107,7 +108,7 @@ function getProjector(): ReturnType<typeof createCollabProjector> {
           await s3.send(
             new PutObjectCommand({
               Bucket: bucket,
-              Key: `protected/${identityId}/units/${unitId}/draft.json`,
+              Key: unitDraftKey(identityId, unitId),
               Body: content,
               ContentType: "application/json",
             }),

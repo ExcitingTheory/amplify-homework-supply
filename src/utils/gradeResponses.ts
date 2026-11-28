@@ -62,7 +62,7 @@ export interface ResponseAttemptInput {
   submittedAt: string | null;
 }
 
-/** Payload for saveStudentResponse; the backend replaces parent associations. */
+/** Payload for gradeAction saveResponse; the backend sets parent associations and verdicts. */
 export interface GradeResponseInput {
   gradeID: string;
   blockKey: string;

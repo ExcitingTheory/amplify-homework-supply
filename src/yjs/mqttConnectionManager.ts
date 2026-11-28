@@ -470,8 +470,27 @@ export class CollabMqttConnectionManager implements CollabTransport {
       });
 
       client.on("error", (error) => {
-        if (connection.generation === generation) {
-          this.reportError(shardId, error);
+        if (connection.generation !== generation) return;
+        // A live socket can surface a recoverable error (a rejected packet, a
+        // keepalive hiccup). Marking its rooms "error" would leave them looking
+        // offline until the next reconnect, so only report the status when
+        // the socket is actually down; "close" schedules the reconnect.
+        if (client.connected) {
+          for (const roomKey of this.shards.getRoomsForShard(shardId)) {
+            const slot = this.rooms.get(roomKey);
+            if (slot) this.emitRoomError(slot, error);
+          }
+          return;
+        }
+        this.reportError(shardId, error);
+      });
+      client.on("disconnect", (packet) => {
+        if (process.env.NODE_ENV !== "production") {
+          console.info(
+            `[Collab] server disconnect ${shardId}`,
+            packet?.reasonCode ?? "",
+            packet?.properties?.reasonString ?? "",
+          );
         }
       });
       client.on("close", () => this.handleDisconnect(shardId, generation));

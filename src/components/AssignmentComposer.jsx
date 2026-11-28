@@ -278,10 +278,7 @@ export function AssignmentComposer({
           .then((result) => result.items?.[0]);
 
         if (assignment) {
-          await client.models.Assignment.delete({
-            id: assignmentId,
-            _version: assignment._version,
-          });
+          await client.models.Assignment.delete({ id: assignmentId });
         }
       }
 

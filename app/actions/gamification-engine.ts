@@ -2406,10 +2406,7 @@ Return JSON: { "skills": [{ "title": "string", "description": "string", "prerequ
     });
     for (const skill of existingSkills || []) {
       if (skill) {
-        await client.models.Skill.delete({
-          id: skill.id,
-          _version: skill._version ?? 1,
-        });
+        await client.models.Skill.delete({ id: skill.id });
       }
     }
   } catch (err) {

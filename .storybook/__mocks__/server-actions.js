@@ -128,6 +128,12 @@ export async function generateImage() {
   return { url: "" };
 }
 
+// --- app/actions/submitAnswer ---
+// Server-side grading; Storybook has no backend to sign verdicts.
+export async function submitAnswer() {
+  return { ok: false, error: "Grading is not available in Storybook" };
+}
+
 // --- app/actions/grading ---
 export async function gradeDefinition() {
   return { answer: false, reason: "Mock", score: 0 };
@@ -322,4 +328,39 @@ export async function randomAssignPeerReview() {
 }
 export async function awardTopReviewerXP() {
   return { success: true };
+}
+
+// --- Actions added since this mock was last updated. Without an export for
+// each name a component imports from app/actions, every story fails to load.
+
+// app/actions/embedding-constants (aliased here with the rest of app/actions)
+export const EMBEDDING_DIMENSIONS = 384;
+export const EMBEDDING_MODEL = "Xenova/all-MiniLM-L6-v2";
+
+// app/actions/collaborator
+export async function getSharedUnit() {
+  return { success: false, error: "Not available in Storybook" };
+}
+
+// app/actions/confirmAssignmentDueDate
+export async function confirmAssignmentDueDate() {
+  return { success: true };
+}
+
+// app/actions/studentProfile
+export async function createStudentActionRecord() {
+  return { success: true };
+}
+export async function generateSectionStudentSummary() {
+  return { success: false, error: "Not available in Storybook" };
+}
+
+// app/actions/debugReport
+export async function sendDebugReport() {
+  return { success: true };
+}
+
+// app/actions/feedback
+export async function summarizeGradeForSave() {
+  return { feedback: "", token: null };
 }

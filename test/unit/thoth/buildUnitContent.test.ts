@@ -63,10 +63,13 @@ describe("Thoth unit content builders", () => {
     });
     const trumps = units.find((unit) => unit.key === "trumps")!;
     const trumpsNodes = walkNodes(trumps.content.root);
+    // Quiz blocks carry their options inline, the shape QuizComponent reads.
     expect(trumpsNodes).toContainEqual(
       expect.objectContaining({
         type: "quiz",
-        data: expect.arrayContaining(["question-magus-path"]),
+        data: expect.arrayContaining([
+          expect.objectContaining({ answer: "Mercury", correct: true }),
+        ]),
       }),
     );
     expect(trumpsNodes).toContainEqual(
@@ -125,8 +128,20 @@ describe("Thoth unit content builders", () => {
     const quizNodes = walkNodes(unit.content.root).filter(
       (node) => node.type === "quiz",
     );
-    expect(quizNodes[0].data).toEqual(["question-fool-number"]);
-    expect(quizNodes[1].data).toEqual(["question-magus-number"]);
+    // One multiple-choice check per card, in card order, each with exactly one
+    // right answer among labelled options.
+    const correctAnswers = quizNodes.map((node) =>
+      (node.data as Array<{ answer: string; correct: boolean }>)
+        .filter((option) => option.correct)
+        .map((option) => option.answer),
+    );
+    expect(correctAnswers[0]).toEqual(["Air"]);
+    expect(correctAnswers[1]).toEqual(["Mercury"]);
+    for (const node of quizNodes) {
+      const options = node.data as Array<{ answer: string; correct: boolean }>;
+      expect(options.length).toBeGreaterThanOrEqual(2);
+      expect(options.every((option) => typeof option.answer === "string" && option.answer.length > 0)).toBe(true);
+    }
     expect(() =>
       buildThothUnitContent("not-a-unit" as never, groundTruth),
     ).toThrow("Unknown Thoth unit: not-a-unit");

@@ -58,6 +58,7 @@ import {
 } from "@/context/gamificationContext";
 import { useStudentMemory } from "@/hooks/useStudentMemory";
 import { parseMemoryMarkdown } from "@/utils/memoryParser";
+import { assignmentsForUser } from "@/utils/dashboardAssignments";
 import {
   getStudentAccommodation,
   getEffectiveDueDate,
@@ -114,7 +115,7 @@ function Index({
   initialGrades = [],
 }) {
   const t = useTranslations("pages");
-  const { session: authSession } = React.useContext(AuthContext);
+  const { session: authSession, user: authUser } = React.useContext(AuthContext);
 
   // Time-of-day greeting
   const greetingKey = React.useMemo(() => {
@@ -150,6 +151,20 @@ function Index({
   const { badges: earnedBadges } = useBadges();
   const { mySquad } = useSquad();
   const { isLocked, getLockStatus } = useContentLock();
+
+  // Progress rings are per section; label them with the section's name (the
+  // gamification data only carries the section id).
+  const namedProgressModules = React.useMemo(
+    () =>
+      (progressModules || []).map((module) => ({
+        ...module,
+        moduleName:
+          (sections || []).find((section) => section?.id === module.moduleId)?.name ||
+          module.moduleName,
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [progressModules, sections],
+  );
 
   const userId =
     authSession?.idToken?.payload?.sub ||
@@ -391,6 +406,7 @@ function Index({
       currentXP: c.currentXP || 0,
       active: c.active ?? false,
       chapterOrder: c.chapterOrder ?? i,
+      sectionID: c.sectionID,
     }));
   }, [activeChallenges, completedChallenges]);
 
@@ -474,8 +490,10 @@ function Index({
   }, [sections, userId]);
 
   // All assignments the learner should work on (from enrolled sections)
-  const allAssignments = [...assignments, ...myAssignments].filter(
-    (assignment) => !assignment.studentID || assignment.studentID === userId,
+  const allAssignments = assignmentsForUser(
+    [...assignments, ...myAssignments],
+    userId,
+    [...sections, ...mySections].map((section) => section?.id).filter(Boolean),
   );
   const pendingAssignments = allAssignments.filter(
     (a) => a.lateStatus !== "DROPPED" && !myGradeMap[a.unitID]?.length,
@@ -547,14 +565,23 @@ function Index({
         {/* ── HERO CARD (learners only — instructors get their own "Class health" hero below) ── */}
         {!isInstructorOrAdmin && (
           <DashboardHeroView
-            greeting={
-              t(greetingKey, {
-                name: user?.attributes?.name || user?.username || "Learner",
-              }) +
-              (streak?.currentStreak > 0
-                ? ` You're on a ${streak.currentStreak}-day streak! 🔥`
-                : "")
-            }
+            greeting={(() => {
+              // First name from the signed-in profile; the username is an
+              // opaque id, so it is never shown.
+              const attributes = authUser?.attributes || user?.attributes;
+              const name =
+                attributes?.given_name ||
+                attributes?.name?.split(" ")[0] ||
+                attributes?.email?.split("@")[0] ||
+                "Learner";
+              const greeting = t(greetingKey, { name });
+              return streak?.currentStreak > 0
+                ? t("index.greetingWithStreak", {
+                    greeting,
+                    count: streak.currentStreak,
+                  })
+                : greeting;
+            })()}
             nextStepCard={
               urgentNextAssignment ? (
                 <AssignmentCard
@@ -756,6 +783,10 @@ function Index({
                     const sectionChapter = (activeChallenges || []).find(
                       (c) => c.sectionID === section.id,
                     );
+                    // Each class shows only its own campaign.
+                    const sectionChapters = campaignChapters.filter(
+                      (chapter) => chapter.sectionID === section.id,
+                    );
 
                     return (
                       <SectionPanel
@@ -775,10 +806,10 @@ function Index({
                         defaultExpanded={idx === 0}
                         accommodation={accommodationBySectionId[section.id]}
                         campaignTimeline={
-                          campaignChapters.length > 0 ? (
+                          sectionChapters.length > 0 ? (
                             <Box sx={{ mb: 2 }}>
                               <CampaignTimeline
-                                chapters={campaignChapters}
+                                chapters={sectionChapters}
                                 compact
                               />
                             </Box>
@@ -934,7 +965,7 @@ function Index({
             <Box data-tour="dashboard-gamification" sx={{ mt: 2 }}>
               {progressModules?.length > 0 && (
                 <Box sx={{ mb: 3 }}>
-                  <ProgressRings modules={progressModules} />
+                  <ProgressRings modules={namedProgressModules} />
                 </Box>
               )}
 

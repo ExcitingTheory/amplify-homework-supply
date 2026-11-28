@@ -4,6 +4,9 @@
  * Manages soft delete, restore, permanent delete (archive to S3),
  * and unarchive operations for instructor content models and their join tables.
  *
+ * Permanently deleting a Section also deletes its Cognito groups, after saving
+ * their members in the archive; unarchiving it recreates them (sectionRoster.ts).
+ *
  * Supported models: Unit, Section, Question, Word, File, Document, AssistantChat
  * Join tables cascade: UnitFile, UnitWord, QuestionUnit, UnitDocument,
  *   QuestionFile, WordFile, QuestionWord, DocumentWord, DocumentQuestion, AssistantChatFile
@@ -26,6 +29,7 @@ import {
   ListObjectsV2Command,
 } from "@aws-sdk/client-s3";
 import { gzipSync, gunzipSync } from "node:zlib";
+import { getSectionGroups, type SectionRoster } from "./sectionRoster";
 import {
   createInputFields,
   modelSelection,
@@ -440,6 +444,11 @@ async function handlePermanentDelete(
     }
   }
 
+  // A section's Cognito groups are deleted with it; the archive keeps who
+  // was in them so unarchiving can put them back
+  const roster: SectionRoster | undefined =
+    modelName === "Section" ? await getSectionGroups().roster(id) : undefined;
+
   // Archive to S3
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
   const archiveKey = `${ARCHIVE_PREFIX}${modelName}/${id}/${timestamp}.json.gz`;
@@ -451,6 +460,7 @@ async function handlePermanentDelete(
     archivedBy: username,
     record,
     relatedRecords,
+    ...(roster ? { roster } : {}),
   };
 
   const compressed = gzipSync(JSON.stringify(archivePayload));
@@ -489,6 +499,19 @@ async function handlePermanentDelete(
     variables: { input: { id } },
   });
 
+  // The section is gone, so its groups go too. Its roster is already in the
+  // archive; a failure here leaves the groups behind but the delete stands.
+  let groupsRemoved: boolean | undefined;
+  if (roster) {
+    try {
+      await getSectionGroups().remove(id);
+      groupsRemoved = true;
+    } catch (err: any) {
+      console.error(`[recycleBin] Failed to delete groups of Section/${id}:`, err);
+      groupsRemoved = false;
+    }
+  }
+
   // The document that went to the recycle bin with this file goes with it
   const document =
     modelName === "File"
@@ -508,6 +531,15 @@ async function handlePermanentDelete(
     archiveKey,
     archivedAt: archivePayload.archivedAt,
     ...(document ? { document } : {}),
+    ...(roster
+      ? {
+          roster: {
+            instructors: roster.instructors.length,
+            learners: roster.learners.length,
+          },
+          groupsRemoved,
+        }
+      : {}),
     relatedRecordCount: Object.values(relatedRecords).reduce(
       (sum, arr) => sum + arr.length,
       0,
@@ -547,7 +579,7 @@ async function handleUnarchive(
     };
   }
 
-  const { model: modelName, id, record, relatedRecords } = archivePayload;
+  const { model: modelName, id, record, relatedRecords, roster } = archivePayload;
 
   // Check if ID already exists (conflict detection)
   try {
@@ -616,6 +648,19 @@ async function handleUnarchive(
     }
   }
 
+  // Bring back the section's groups and the people who were in them
+  let members: { restored: number; notRestored: string[] } | undefined;
+  let groupsRestored: boolean | undefined;
+  if (modelName === "Section" && roster) {
+    try {
+      members = await getSectionGroups().restore(id, record.name || id, roster);
+      groupsRestored = true;
+    } catch (err: any) {
+      console.error(`[recycleBin] Failed to recreate groups of Section/${id}:`, err);
+      groupsRestored = false;
+    }
+  }
+
   return {
     success: true,
     id,
@@ -623,6 +668,13 @@ async function handleUnarchive(
     unarchivedAt: new Date().toISOString(),
     unarchivedBy: username,
     restoredJoinRecords: restoredJoinCount,
+    ...(groupsRestored === undefined ? {} : { groupsRestored }),
+    ...(members
+      ? {
+          restoredMembers: members.restored,
+          membersNotRestored: members.notRestored,
+        }
+      : {}),
   };
 }
 

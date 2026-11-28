@@ -25,6 +25,8 @@ import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
 import OpenAI from "openai";
 import { getTranscriptionAudioFormat } from "./transcriptionAudioFormat";
 import { TRANSCRIPTION_MODEL } from "../shared/transcriptionModel";
+import { resolveChatModel } from "../shared/chatModel";
+import { imageGenerationRequest } from "../../../src/utils/imageGeneration";
 
 // Initialize Phoenix tracing at module load
 initializePhoenixTracing();
@@ -83,6 +85,11 @@ const CREATE_FILE = /* GraphQL */ `
       name
       path
       mimeType
+      description
+      owner
+      identityId
+      createdAt
+      updatedAt
     }
   }
 `;
@@ -277,7 +284,7 @@ async function handleChat(args: any): Promise<string> {
     const parsedMessages =
       typeof messages === "string" ? JSON.parse(messages) : messages;
     const response = await openai.chat.completions.create({
-      model,
+      model: resolveChatModel(model),
       messages: parsedMessages,
       temperature: 0.7,
     });
@@ -324,18 +331,20 @@ async function handleGenerateAudioFile(
     const s3Path = `public/audio/${timestamp}/${fileName}`;
 
     // Create File record with pending status
+    const input = {
+      name: fileName,
+      mimeType: "audio/mpeg",
+      path: s3Path,
+      description: "Generated audio - pending",
+      owner: userId,
+      identityId,
+      // The async step updates the record with optimistic concurrency and
+      // needs a version to compare against, as client-created Files have.
+      _version: 1,
+    };
     const { data, errors } = (await client.graphql({
       query: CREATE_FILE,
-      variables: {
-        input: {
-          name: fileName,
-          mimeType: "audio/mpeg",
-          path: s3Path,
-          description: "Generated audio - pending",
-          owner: userId,
-          identityId: identityId,
-        },
-      },
+      variables: { input },
     })) as any;
     const file = data?.createFile;
 
@@ -362,12 +371,17 @@ async function handleGenerateAudioFile(
       }),
     );
 
+    // The mutation returns a File. Fill it from the input: the createFile
+    // response comes back with some fields null (mimeType among them), and
+    // identityId, createdAt and updatedAt are non-nullable on File.
+    const createdAt = new Date(timestamp).toISOString();
     return {
-      id: fileId,
+      ...file,
+      ...input,
+      createdAt: file.createdAt ?? createdAt,
+      updatedAt: file.updatedAt ?? createdAt,
       filename: fileName,
       fileType: "audio/mpeg",
-      mimeType: "audio/mpeg",
-      path: s3Path,
       status: "pending",
       contentType: "audio/mpeg",
     };
@@ -452,18 +466,18 @@ async function handleGenerateAudioFileAsync(args: any): Promise<void> {
 }
 
 async function handleGenerateImage(args: any): Promise<string> {
-  const { phrase, model = "dall-e-3" } = args;
+  const { phrase, model } = args;
   const openai = await getOpenAI();
 
   try {
-    const response = await openai.images.generate({
-      model,
-      prompt: phrase,
-      n: 1,
-      size: "1024x1024",
-    });
+    const response = await openai.images.generate(
+      imageGenerationRequest({ prompt: phrase, model }),
+    );
 
-    return response.data[0]?.url || "";
+    // GPT image models return the image itself rather than a URL
+    const image = response.data[0];
+    if (image?.url) return image.url;
+    return image?.b64_json ? `data:image/png;base64,${image.b64_json}` : "";
   } catch (error) {
     console.error("[Generate Image Error]:", error);
     throw error;
@@ -475,7 +489,7 @@ async function handleGenerateImageFile(
   userId: string,
   identityId: string,
 ): Promise<any> {
-  const { phrase, model = "dall-e-3" } = args;
+  const { phrase, model } = args;
 
   try {
     const client = getDataClient();
@@ -485,18 +499,20 @@ async function handleGenerateImageFile(
     const s3Path = `public/images/${timestamp}/${fileName}`;
 
     // Create File record with pending status
+    const input = {
+      name: fileName,
+      mimeType: "image/png",
+      path: s3Path,
+      description: "Generated image - pending",
+      owner: userId,
+      identityId,
+      // The async step updates the record with optimistic concurrency and
+      // needs a version to compare against, as client-created Files have.
+      _version: 1,
+    };
     const { data, errors } = (await client.graphql({
       query: CREATE_FILE,
-      variables: {
-        input: {
-          name: fileName,
-          mimeType: "image/png",
-          path: s3Path,
-          description: "Generated image - pending",
-          owner: userId,
-          identityId: identityId,
-        },
-      },
+      variables: { input },
     })) as any;
     const file = data?.createFile;
 
@@ -522,12 +538,15 @@ async function handleGenerateImageFile(
       }),
     );
 
+    // Return the record as created (see handleGenerateAudioFile).
+    const createdAt = new Date(timestamp).toISOString();
     return {
-      id: fileId,
+      ...file,
+      ...input,
+      createdAt: file.createdAt ?? createdAt,
+      updatedAt: file.updatedAt ?? createdAt,
       filename: fileName,
       fileType: "image/png",
-      mimeType: "image/png",
-      path: s3Path,
       status: "pending",
     };
   } catch (error) {
@@ -537,19 +556,15 @@ async function handleGenerateImageFile(
 }
 
 async function handleGenerateImageFileAsync(args: any): Promise<void> {
-  const { fileId, phrase, model = "dall-e-3" } = args;
+  const { fileId, phrase, model } = args;
   const client = getDataClient();
 
   try {
     const openai = await getOpenAI();
-    // Generate image
-    const response = await openai.images.generate({
-      model,
-      prompt: phrase,
-      n: 1,
-      size: "1024x1024",
-      response_format: "b64_json",
-    });
+    // Generate image (GPT image models return base64 image data)
+    const response = await openai.images.generate(
+      imageGenerationRequest({ prompt: phrase, model }),
+    );
 
     const base64 = response.data[0]?.b64_json;
     if (!base64) throw new Error("Image generation returned no image data");
@@ -665,7 +680,7 @@ async function handleVerifyDefinition(args: any): Promise<string> {
     messages.push({ role: "user", content: prompt });
 
     const response = await openai.chat.completions.create({
-      model,
+      model: resolveChatModel(model),
       messages,
       temperature: 0.3,
     });
@@ -689,7 +704,7 @@ async function handleVerifyWord(args: any): Promise<string> {
     messages.push({ role: "user", content: prompt });
 
     const response = await openai.chat.completions.create({
-      model,
+      model: resolveChatModel(model),
       messages,
       temperature: 0.3,
     });
@@ -713,7 +728,7 @@ async function handleVerifyShortAnswer(args: any): Promise<string> {
     messages.push({ role: "user", content: gradePrompt });
 
     const response = await openai.chat.completions.create({
-      model,
+      model: resolveChatModel(model),
       messages,
       temperature: 0.3,
     });
@@ -770,7 +785,7 @@ async function handleVerifyAudio(args: any): Promise<string> {
     messages.push({ role: "user", content: verifyPrompt });
 
     const response = await openai.chat.completions.create({
-      model: chatModel,
+      model: resolveChatModel(chatModel),
       messages,
       temperature: 0.3,
     });
@@ -827,7 +842,7 @@ async function handleVerifyAudioUrl(args: any): Promise<string> {
 
     const [verifySettled, moderationSettled] = await Promise.allSettled([
       openai.chat.completions.create({
-        model: chatModel,
+        model: resolveChatModel(chatModel),
         messages,
         temperature: 0.3,
       }),
@@ -923,7 +938,7 @@ async function handleProcessImage(args: any): Promise<string> {
 
   try {
     const response = await openai.chat.completions.create({
-      model,
+      model: resolveChatModel(model),
       messages: [
         {
           role: "user",
@@ -952,7 +967,7 @@ async function handleProcessImageUrl(args: any): Promise<string> {
 
   try {
     const response = await openai.chat.completions.create({
-      model,
+      model: resolveChatModel(model),
       messages: [
         {
           role: "user",
@@ -998,7 +1013,7 @@ async function handleVerifyImage(args: any): Promise<string> {
     });
 
     const response = await openai.chat.completions.create({
-      model,
+      model: resolveChatModel(model),
       messages,
       temperature: 0.3,
     });
@@ -1033,7 +1048,7 @@ async function handleVerifyImageUrl(args: any): Promise<string> {
     });
 
     const response = await openai.chat.completions.create({
-      model,
+      model: resolveChatModel(model),
       messages,
       temperature: 0.3,
     });
@@ -1069,7 +1084,7 @@ ${gradeData}
 Summarize the student's performance. Identify what they did well and where they can improve.`;
 
     const response = await openai.chat.completions.create({
-      model,
+      model: resolveChatModel(model, "gpt-4o-mini"),
       messages: [
         { role: "system", content: systemMessage },
         { role: "user", content: userMessage },

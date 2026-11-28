@@ -52,6 +52,9 @@ export default defineConfig({
       args: [
         "--use-fake-device-for-media-stream",
         "--use-fake-ui-for-media-stream",
+        // An audio context made outside a click starts suspended; re-encoding
+        // a take through it then records nothing (see audioBufferToBlob).
+        "--autoplay-policy=no-user-gesture-required",
         ...(spokenAnswer
           ? [`--use-file-for-fake-audio-capture=${spokenAnswer}`]
           : []),

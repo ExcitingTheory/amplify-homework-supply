@@ -42,6 +42,12 @@ const MQTT_AWARENESS_INTERVAL_MS = 15_000;
 const MQTT_SYNC_TIMEOUT_MS = 1500;
 const MQTT_MAX_SYNC_REPLIES = 3;
 const MQTT_PERSIST_ACK_TIMEOUT_MS = 30_000;
+// A shard reconnects when its room set changes, when its ticket refreshes and
+// after a dropped socket. Publishing waits this long for it to come back.
+const MQTT_RECONNECT_WAIT_MS = 20_000;
+const MQTT_PERSIST_ATTEMPTS = 3;
+
+class CollabInterruptedError extends Error {}
 
 function transactionError(transaction: IDBTransaction): Error {
   return transaction.error ?? new Error("IndexedDB transaction failed");
@@ -195,6 +201,7 @@ export class YjsDocProvider {
   private mqttHistoryLoad: Promise<void> | null = null;
   private mqttHistoryLoaded = false;
   private mqttConnected = false;
+  private mqttLastStatus: CollabMqttStatus | null = null;
   private mqttSynced = false;
   private mqttSyncRequestId: string | null = null;
   private mqttSyncReplyCount = 0;
@@ -202,6 +209,14 @@ export class YjsDocProvider {
   private mqttPersistedStateVector: Uint8Array<ArrayBufferLike> =
     new Uint8Array([0]);
   private mqttLastPublishedOwnClock: number | null = null;
+  // Deleting content adds no new Yjs items, so it leaves the state vector
+  // (and this client's clock) unchanged. These count local transactions that
+  // deleted something, and how many of them a published `p` frame covers, so
+  // a change that only deletes (removing a block, undoing an insert) is still
+  // persisted.
+  private mqttLocalDeletes = 0;
+  private mqttPublishedLocalDeletes = 0;
+  private mqttAfterTransactionHandler: ((transaction: Y.Transaction) => void) | null = null;
   private mqttPeerReplyCounts = new Map<string, number>();
   private mqttPersistenceInFlight = false;
   private mqttChunkAssembler = new ChunkAssembler((messageId) => {
@@ -305,6 +320,11 @@ export class YjsDocProvider {
       );
     };
     this.ydoc.on("update", this.mqttDocUpdateHandler);
+    this.mqttAfterTransactionHandler = (transaction) => {
+      if (transaction.origin === MQTT_REMOTE_ORIGIN) return;
+      if (transaction.deleteSet.clients.size > 0) this.mqttLocalDeletes += 1;
+    };
+    this.ydoc.on("afterTransaction", this.mqttAfterTransactionHandler);
     this.mqttAwarenessUpdateHandler = () => this.scheduleMqttAwareness();
     this.awareness.on("update", this.mqttAwarenessUpdateHandler);
   }
@@ -314,6 +334,10 @@ export class YjsDocProvider {
       this.ydoc.off("update", this.mqttDocUpdateHandler);
       this.mqttDocUpdateHandler = null;
     }
+    if (this.mqttAfterTransactionHandler) {
+      this.ydoc.off("afterTransaction", this.mqttAfterTransactionHandler);
+      this.mqttAfterTransactionHandler = null;
+    }
     if (this.mqttAwarenessUpdateHandler) {
       this.awareness.off("update", this.mqttAwarenessUpdateHandler);
       this.mqttAwarenessUpdateHandler = null;
@@ -321,6 +345,10 @@ export class YjsDocProvider {
   }
 
   private handleMqttStatus(status: CollabMqttStatus): void {
+    if (process.env.NODE_ENV !== "production" && status !== this.mqttLastStatus) {
+      console.info(`[Collab] ${this.docName} ${status}`);
+    }
+    this.mqttLastStatus = status;
     this.mqttConnected = status === "connected";
     if (!this.mqttConnected) {
       this.mqttSynced = false;
@@ -638,14 +666,16 @@ export class YjsDocProvider {
       this.ydoc.clientID,
     );
     if (
-      ownClock <=
+      !this.hasUnpublishedLocalDeletes() &&
+      (ownClock <=
         getClientClock(this.mqttPersistedStateVector, this.ydoc.clientID) ||
-      (this.mqttLastPublishedOwnClock !== null &&
-        ownClock <= this.mqttLastPublishedOwnClock)
+        (this.mqttLastPublishedOwnClock !== null &&
+          ownClock <= this.mqttLastPublishedOwnClock))
     ) {
       return;
     }
     if (this.mqttPersistenceInFlight) return;
+    const localDeletes = this.mqttLocalDeletes;
     const ownChangesStateVector = stateVectorForOwnChanges(
       this.ydoc,
       this.mqttPersistedStateVector,
@@ -653,8 +683,13 @@ export class YjsDocProvider {
     const update = Y.encodeStateAsUpdate(this.ydoc, ownChangesStateVector);
     this.mqttPersistenceInFlight = true;
     try {
-      await this.publishMqttFrame("p", update);
+      // The persist rule and compactor read `p` payloads as sync frames, like
+      // live `u` updates. A bare Yjs update is rejected there and the server
+      // answers with a reset that clears the document.
+      await this.publishMqttFrame("p", encodeSyncUpdate(update));
       this.mqttLastPublishedOwnClock = ownClock;
+      // The update carries the document's whole delete set.
+      this.mqttPublishedLocalDeletes = Math.max(this.mqttPublishedLocalDeletes, localDeletes);
     } catch (error) {
       this.emitMqttError(error);
     } finally {
@@ -662,11 +697,50 @@ export class YjsDocProvider {
     }
   }
 
-  async waitForPersistence(): Promise<void> {
-    if (!this.mqttConnected) {
-      throw new Error("Cannot publish while collaboration is disconnected");
-    }
+  private hasUnpublishedLocalDeletes(): boolean {
+    return this.mqttLocalDeletes > this.mqttPublishedLocalDeletes;
+  }
 
+  async waitForPersistence(): Promise<void> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.persistOnce();
+        return;
+      } catch (error) {
+        if (
+          !(error instanceof CollabInterruptedError) ||
+          attempt >= MQTT_PERSIST_ATTEMPTS
+        ) {
+          throw error;
+        }
+      }
+    }
+  }
+
+  private waitForMqttConnection(): Promise<void> {
+    if (this.mqttConnected) return Promise.resolve();
+    if (!this.mqttUnsubscribe) {
+      return Promise.reject(
+        new Error("Cannot publish while collaboration is disconnected"),
+      );
+    }
+    return new Promise<void>((resolve, reject) => {
+      const onStatus = (status: CollabMqttStatus) => {
+        if (status !== "connected") return;
+        clearTimeout(timeout);
+        this.off("status", onStatus);
+        resolve();
+      };
+      const timeout = setTimeout(() => {
+        this.off("status", onStatus);
+        reject(new Error("Cannot publish while collaboration is disconnected"));
+      }, MQTT_RECONNECT_WAIT_MS);
+      this.on("status", onStatus);
+    });
+  }
+
+  private async persistOnce(): Promise<void> {
+    await this.waitForMqttConnection();
     if (!this.mqttHistoryLoaded) {
       await this.prepareMqttSync();
     }
@@ -675,7 +749,14 @@ export class YjsDocProvider {
     }
 
     const targetStateVector = Y.encodeStateVector(this.ydoc);
-    if (!stateVectorHasChanges(targetStateVector, this.mqttPersistedStateVector)) {
+    // Deletions made so far must be in a published frame before the
+    // acknowledgement that follows it counts.
+    const targetLocalDeletes = this.mqttLocalDeletes;
+    const deletesPersisted = () => this.mqttPublishedLocalDeletes >= targetLocalDeletes;
+    if (
+      !stateVectorHasChanges(targetStateVector, this.mqttPersistedStateVector) &&
+      deletesPersisted()
+    ) {
       return;
     }
 
@@ -697,17 +778,23 @@ export class YjsDocProvider {
       const onControl = (message: CollabControlMessage) => {
         if (
           message.kind === "persisted" &&
-          !stateVectorHasChanges(targetStateVector, message.stateVector)
+          !stateVectorHasChanges(targetStateVector, message.stateVector) &&
+          deletesPersisted()
         ) {
           finish();
         }
       };
       const onStatus = (status: CollabMqttStatus) => {
         if (status !== "connected") {
-          finish(new Error("Collaboration disconnected before publish completed"));
+          finish(
+            new CollabInterruptedError(
+              "Collaboration disconnected before publish completed",
+            ),
+          );
         }
       };
-      const onConnectionError = (error: Error) => finish(error);
+      const onConnectionError = (error: Error) =>
+        finish(new CollabInterruptedError(error.message));
       const timeout = setTimeout(
         () =>
           finish(
@@ -722,7 +809,10 @@ export class YjsDocProvider {
       this.on("status", onStatus);
       this.on("connection-error", onConnectionError);
 
-      if (!stateVectorHasChanges(targetStateVector, this.mqttPersistedStateVector)) {
+      if (
+        !stateVectorHasChanges(targetStateVector, this.mqttPersistedStateVector) &&
+        deletesPersisted()
+      ) {
         finish();
         return;
       }

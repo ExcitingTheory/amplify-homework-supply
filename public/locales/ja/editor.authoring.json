@@ -12,6 +12,7 @@
     "meetingCalendar": "提出期限",
     "meetingDayHint": "ドットはセクションの会議日を示します。",
     "noDueDateSet": "締切日が設定されていません",
+    "removeAssignment": "{section}への割り当てを削除",
     "noSectionSet": "セクションが設定されていません",
     "retryEnabled": "完了後に学生が再挑戦することを許可する",
     "retryEnabledDescription": "有効にすると、完了画面に「もう一度挑戦」ボタンが学習者に表示されます。",

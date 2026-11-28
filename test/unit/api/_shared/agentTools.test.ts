@@ -6,35 +6,49 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockSectionGet = vi.hoisted(() => vi.fn());
+const mockGradeList = vi.hoisted(() => vi.fn().mockResolvedValue({ data: [] }));
+const mockAssignmentList = vi.hoisted(() => vi.fn().mockResolvedValue({ data: [] }));
+const mockAssignmentGet = vi.hoisted(() => vi.fn());
+const mockAssignmentUpdate = vi.hoisted(() => vi.fn());
+const mockFileGet = vi.hoisted(() => vi.fn());
+const mockParsedContentList = vi.hoisted(() => vi.fn().mockResolvedValue({ data: [] }));
+const mockUnitFileList = vi.hoisted(() => vi.fn().mockResolvedValue({ data: [] }));
+const mockChatList = vi.hoisted(() => vi.fn().mockResolvedValue({ data: [] }));
+const mockChatCreate = vi.hoisted(() => vi.fn().mockResolvedValue({ data: { id: "mem-1" } }));
+const mockChatUpdate = vi.hoisted(() => vi.fn().mockResolvedValue({ data: { id: "mem-1" } }));
 
 // Mock the Amplify server client
 vi.mock("@/utils/amplifyServerClient", () => ({
   getServerClient: vi.fn(() => ({
     models: {
       Grade: {
-        list: vi.fn().mockResolvedValue({ data: [] }),
+        list: mockGradeList,
       },
       Section: {
         get: mockSectionGet,
       },
       ParsedContent: {
-        list: vi.fn().mockResolvedValue({ data: [] }),
+        list: mockParsedContentList,
       },
+      File: { get: mockFileGet },
+      UnitFile: { list: mockUnitFileList },
       Unit: {
         get: vi.fn().mockResolvedValue({
           data: { id: "unit-1", identityId: "identity-1" },
         }),
       },
       Assignment: {
-        list: vi.fn().mockResolvedValue({ data: [] }),
+        list: mockAssignmentList,
+        get: mockAssignmentGet,
+        update: mockAssignmentUpdate,
       },
       CollaboratorAccess: {
         list: vi.fn().mockResolvedValue({ data: [], nextToken: null }),
       },
       AssistantChat: {
-        list: vi.fn().mockResolvedValue({ data: [] }),
-        create: vi.fn().mockResolvedValue({ data: { id: "mem-1" } }),
-        update: vi.fn().mockResolvedValue({ data: { id: "mem-1" } }),
+        list: mockChatList,
+        create: mockChatCreate,
+        update: mockChatUpdate,
       },
     },
   })),
@@ -77,6 +91,9 @@ import {
   createUpdateMemoryTool,
   createGetSectionAnalyticsTool,
   createGetStudentListTool,
+  createGetAtRiskStudentsTool,
+  createExportSectionGradesTool,
+  createUpdateAssignmentDueDateTool,
   buildAgentTools,
   AGENT_TOOL_NAMES,
 } from "../../../../app/api/_shared/agentTools";
@@ -90,7 +107,7 @@ const STUDENT_CTX: AgentContext = {
 
 const INSTRUCTOR_CTX: AgentContext = {
   userId: "instructor-1",
-  groups: ["Instructors"],
+  groups: ["Instructors", "section-section-1-instructors"],
   unitId: "unit-1",
   sectionId: "section-1",
   courseOutline: [
@@ -105,6 +122,43 @@ describe("Agent Tools", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockSectionGet.mockResolvedValue({ data: null });
+    mockAssignmentList.mockResolvedValue({ data: [] });
+    mockGradeList.mockResolvedValue({ data: [] });
+    mockFileGet.mockResolvedValue({ data: { id: "file-1", owner: "student-1" } });
+    mockParsedContentList.mockResolvedValue({ data: [] });
+    mockUnitFileList.mockReset().mockResolvedValue({ data: [] });
+    mockChatList.mockReset().mockResolvedValue({ data: [] });
+  });
+
+  it.each([
+    createGetSectionAnalyticsTool,
+    createGetStudentListTool,
+    createGetAtRiskStudentsTool,
+    createExportSectionGradesTool,
+  ])("rejects access to an unrelated section for %s", async (factory) => {
+    const tool = factory(INSTRUCTOR_CTX);
+    const result = await (tool as any).execute({ sectionId: "other-section" });
+    expect(result.error).toBeTruthy();
+    expect(mockAssignmentList).not.toHaveBeenCalled();
+    expect(mockGradeList).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    createGetSectionAnalyticsTool,
+    createGetStudentListTool,
+    createGetAtRiskStudentsTool,
+    createExportSectionGradesTool,
+  ])("limits grades to the authorized section for %s", async (factory) => {
+    mockAssignmentList.mockResolvedValue({ data: [{ unitID: "unit-1" }] });
+    const tool = factory(INSTRUCTOR_CTX);
+    await (tool as any).execute({});
+    expect(mockGradeList).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filter: expect.objectContaining({
+          sectionID: { eq: "section-1" },
+        }),
+      }),
+    );
   });
 
   describe("buildAgentTools", () => {
@@ -285,6 +339,43 @@ describe("Agent Tools", () => {
       const result = await (tool as any).execute({ fileId: "file-1" });
       expect(result.content).toBeNull();
     });
+
+    it("does not read parsed text for an unrelated file", async () => {
+      mockFileGet.mockResolvedValue({ data: { id: "file-1", owner: "other" } });
+      const tool = createReadFileContentTool({ ...STUDENT_CTX, unitId: undefined });
+      const result = await (tool as any).execute({ fileId: "file-1" });
+      expect(result.content).toBeNull();
+      expect(mockParsedContentList).not.toHaveBeenCalled();
+    });
+
+    it("finds authorized unit associations on later pages", async () => {
+      mockFileGet.mockResolvedValue({ data: { id: "file-1", owner: "other" } });
+      mockUnitFileList
+        .mockResolvedValueOnce({ data: [], nextToken: "page-2" })
+        .mockResolvedValueOnce({ data: [{ id: "link" }], nextToken: null });
+      mockParsedContentList.mockResolvedValue({ data: [{ fullText: "accessible text" }] });
+      const tool = createReadFileContentTool({ ...STUDENT_CTX, sessionIdentityId: "identity-1" });
+      const result = await (tool as any).execute({ fileId: "file-1" });
+      expect(mockUnitFileList).toHaveBeenCalledTimes(2);
+      expect(result.fullText).toBe("accessible text");
+    });
+  });
+
+  it("proposes a due-date change without writing", async () => {
+    mockAssignmentGet.mockResolvedValue({
+      data: { id: "a1", sectionID: "section-1", _version: 3 },
+    });
+    const tool = createUpdateAssignmentDueDateTool(INSTRUCTOR_CTX);
+    const result = await (tool as any).execute({
+      assignmentId: "a1",
+      newDueDate: "2026-12-01T00:00:00.000Z",
+    });
+    expect(result).toMatchObject({
+      action: "confirm_assignment_due_date",
+      assignmentId: "a1",
+      version: 3,
+    });
+    expect(mockAssignmentUpdate).not.toHaveBeenCalled();
   });
 
   describe("get_student_progress", () => {
@@ -336,6 +427,13 @@ describe("Agent Tools", () => {
       const result = await (tool as any).execute({});
       expect(result.hasMemory).toBe(false);
     });
+
+    it("does not return another user's memory even to an admin", async () => {
+      mockChatList.mockResolvedValue({ data: [{ owner: "other", type: "memory", unitID: "unit-1", summary: "private" }] });
+      const tool = createRecallMemoryTool({ ...STUDENT_CTX, groups: ["Admins"] });
+      const result = await (tool as any).execute({});
+      expect(result.hasMemory).toBe(false);
+    });
   });
 
   describe("update_memory", () => {
@@ -346,9 +444,27 @@ describe("Agent Tools", () => {
         insight: "Student confused te-form with ta-form",
         wasResolved: false,
       });
+
       expect(result.success).toBe(true);
       expect(result.action).toBe("created");
     });
+
+    it("never updates another user's memory", async () => {
+      mockChatList.mockResolvedValue({ data: [{ id: "other-memory", owner: "other", type: "memory", unitID: "unit-1" }] });
+      const tool = createUpdateMemoryTool({ ...STUDENT_CTX, groups: ["Admins"] });
+      await (tool as any).execute({ topic: "verbs", insight: "understood", wasResolved: true });
+      expect(mockChatUpdate).not.toHaveBeenCalled();
+      expect(mockChatCreate).toHaveBeenCalled();
+    });
+  });
+
+  it("does not recall another user's conversation as an admin", async () => {
+    mockChatList.mockResolvedValue({
+      data: [{ owner: "other", type: "memory", summary: "private" }],
+    });
+    const tool = createRecallConversationsTool({ ...STUDENT_CTX, groups: ["Admins"] }, API_KEY);
+    const result = await (tool as any).execute({ query: "private", limit: 3 });
+    expect(result.conversations).toEqual([]);
   });
 
   describe("get_section_analytics (instructor only)", () => {

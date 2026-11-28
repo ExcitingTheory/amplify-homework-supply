@@ -7,11 +7,14 @@
  * Copies unit metadata and S3 content; does NOT copy grades, assignments, or sections.
  */
 
+import { cookies } from "next/headers";
+import { fetchAuthSession } from "aws-amplify/auth/server";
 import { getServerClient } from "@/utils/amplifyServerClient";
+import { runWithAmplifyServerContext } from "@/utils/amplifyServerUtils";
+import { unitDraftKey } from "@/utils/unitDraftPaths";
 import {
   S3Client,
   CopyObjectCommand,
-  ListObjectsV2Command,
 } from "@aws-sdk/client-s3";
 
 const s3 = new S3Client({});
@@ -38,6 +41,32 @@ interface ForkUnitResult {
   error?: string;
 }
 
+/** The signed-in caller from the session cookies, never from arguments. */
+async function sessionCaller(): Promise<{
+  sub: string;
+  username?: string;
+  identityId: string;
+} | null> {
+  try {
+    const session = await runWithAmplifyServerContext({
+      nextServerContext: { cookies },
+      operation: (contextSpec) => fetchAuthSession(contextSpec),
+    });
+    const payload = session?.tokens?.idToken?.payload;
+    const sub = typeof payload?.sub === "string" ? payload.sub : undefined;
+    const identityId = session?.identityId;
+    if (!sub || !identityId) return null;
+    const username = payload?.["cognito:username"];
+    return {
+      sub,
+      username: typeof username === "string" ? username : undefined,
+      identityId,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Fork a published unit — creates an independent copy owned by the current user.
  *
@@ -53,31 +82,30 @@ export async function forkUnit(
   if (!sourceUnitId || !currentUsername || !currentIdentityId) {
     return { success: false, error: "Missing required parameters" };
   }
+  // The fork's draft is written with the server's storage access, so the
+  // folder it lands in must be the caller's own, not one named by the browser.
+  const caller = await sessionCaller();
+  if (!caller || caller.identityId !== currentIdentityId) {
+    return { success: false, error: "Sign in again to copy this unit" };
+  }
 
   const client = getServerClient();
 
   try {
-    // 1. Fetch the source unit
-    const { data: sourceUnit } = await (client as any).models.Unit.get(
-      { id: sourceUnitId },
-      {
-        selectionSet: [
-          "id",
-          "name",
-          "description",
-          "owner",
-          "identityId",
-          "status",
-          "featuredImage",
-          "thumbnail",
-          "contentVersion",
-          "publishedContentVersion",
-          "timeLimitSeconds",
-          "retryEnabled",
-        ],
-      },
+    // 1. Fetch the source unit. Another teacher's unit is not readable
+    // through the data API (only its owner field is, so a direct get comes
+    // back with every other field null). Read it through the same
+    // server-side query that fills the Community tab, which returns the
+    // published units of other instructors after checking the caller.
+    const listed = await (client as any).queries.listCommunityUnits();
+    if (listed.errors?.length > 0) {
+      return { success: false, error: listed.errors[0].message };
+    }
+    const communityUnits =
+      typeof listed.data === "string" ? JSON.parse(listed.data) : listed.data;
+    const sourceUnit = (Array.isArray(communityUnits) ? communityUnits : []).find(
+      (unit: { id?: string } | null) => unit?.id === sourceUnitId,
     );
-
     if (!sourceUnit) {
       return { success: false, error: "Source unit not found" };
     }
@@ -88,7 +116,12 @@ export async function forkUnit(
     }
 
     // Cannot fork your own unit
-    if (sourceUnit.owner === currentUsername) {
+    const owner = typeof sourceUnit.owner === "string" ? sourceUnit.owner : "";
+    if (
+      owner === caller.sub ||
+      owner.startsWith(`${caller.sub}::`) ||
+      (caller.username !== undefined && owner === caller.username)
+    ) {
       return { success: false, error: "Cannot fork your own unit" };
     }
 
@@ -117,9 +150,10 @@ export async function forkUnit(
       sourceUnit.publishedContentVersion
     ) {
       try {
-        // Copy published content JSON
-        const sourceKey = `protected/${sourceUnit.identityId}/units/${sourceUnitId}/published/content-v${sourceUnit.publishedContentVersion}.json`;
-        const destKey = `protected/${currentIdentityId}/units/${newUnit.id}/drafts/content-v1.json`;
+        // The fork starts from the source's published content, as the new
+        // owner's private draft.
+        const sourceKey = `protected/units/${sourceUnitId}/published.json`;
+        const destKey = unitDraftKey(currentIdentityId, newUnit.id);
 
         await s3.send(
           new CopyObjectCommand({
@@ -136,29 +170,8 @@ export async function forkUnit(
           _version: newUnit._version,
         });
 
-        // Copy associated files (images, audio, etc.)
-        const filesPrefix = `protected/${sourceUnit.identityId}/units/${sourceUnitId}/files/`;
-        const listResponse = await s3.send(
-          new ListObjectsV2Command({
-            Bucket: bucketName,
-            Prefix: filesPrefix,
-          }),
-        );
-
-        if (listResponse.Contents) {
-          for (const obj of listResponse.Contents) {
-            if (!obj.Key) continue;
-            const fileName = obj.Key.replace(filesPrefix, "");
-            const newFileKey = `protected/${currentIdentityId}/units/${newUnit.id}/files/${fileName}`;
-            await s3.send(
-              new CopyObjectCommand({
-                Bucket: bucketName,
-                CopySource: `${bucketName}/${obj.Key}`,
-                Key: newFileKey,
-              }),
-            );
-          }
-        }
+        // Media is shared through File records rather than copied: nothing
+        // stores files under a unit's own folder.
       } catch (s3Error) {
         // S3 copy failure is non-fatal — unit was created successfully
         console.error("[forkUnit] S3 copy error:", s3Error);

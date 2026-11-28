@@ -9,6 +9,8 @@
  *  - public/*          → 1 year (immutable, no auth)
  *  - protected/*       → 24 h edge cache, signed URL required
  *  - private/*         → no edge cache, signed URL required
+ *  - models/*          → 1 year (immutable, no auth, CORS) on-device model files,
+ *                        copied by scripts/sync-models.mjs
  *
  * Setup:
  *  1. Generate an RSA-2048 key pair:
@@ -142,6 +144,26 @@ export class MediaCDNConstruct extends Construct {
       },
     );
 
+    // On-device model files are fetched cross-origin by transformers.js and
+    // WebLLM, which send no cookies, so they are public. Their paths include
+    // the pinned upstream revision, so they never change once written.
+    const modelFilesHeaders = new cloudfront.ResponseHeadersPolicy(
+      this,
+      "ModelFilesHeaders",
+      {
+        comment: "CORS for public on-device model files",
+        corsBehavior: {
+          accessControlAllowOrigins: ["*"],
+          accessControlAllowMethods: ["GET", "HEAD"],
+          accessControlAllowHeaders: ["*"],
+          accessControlExposeHeaders: ["Content-Length", "ETag"],
+          accessControlAllowCredentials: false,
+          accessControlMaxAge: Duration.days(1),
+          originOverride: true,
+        },
+      },
+    );
+
     // -------------------------------------------------------------------------
     // CloudFront distribution
     // -------------------------------------------------------------------------
@@ -166,6 +188,17 @@ export class MediaCDNConstruct extends Construct {
           cachePolicy: immutablePolicy,
           allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
           // No trustedKeyGroups — public content is open
+        },
+
+        // models/*: on-device model weights and runtimes; public, immutable.
+        // Only deployers write here (no storage access rule covers models/).
+        "models/*": {
+          origin: s3Origin,
+          viewerProtocolPolicy:
+            cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          cachePolicy: immutablePolicy,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+          responseHeadersPolicy: modelFilesHeaders,
         },
 
         // private/* — no edge caching, signed URL required

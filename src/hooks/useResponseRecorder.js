@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useContext, useEffect, useRef } from "react";
 import { getAmplifyClient } from "../utils/amplifyClient";
 import { addResponse } from "../utils/studentResponses";
 import {
@@ -7,16 +7,40 @@ import {
   loadGradeResponse,
   toGradeResponseInput,
 } from "../utils/gradeResponses";
+import { runGradeAction } from "../utils/gradeActions";
+import { enqueueGradeAction, enqueueGradeAnswer } from "../offline/gradeSync";
+import UnitContext from "../context/unitContext";
+import { trackGrading } from "../utils/pendingGrading";
+
+const isOffline = () =>
+  typeof navigator !== "undefined" && navigator.onLine === false;
 
 /**
  * Saves what the student submitted for each question of one exercise block
  * as GradeResponse items (one typed item per question, see
  * amplify/data/resource.ts), separate from the grade's block data.
  *
- * Returns recordResponse(questionKey, record, { sameAttempt, attemptId }).
+ * Writes go through gradeAction, which stores a verdict only with the signed
+ * token server-side grading returned (serverGrading.ts) and decides the grade
+ * from it; the updated grade is passed to onServerGrade (by default the unit
+ * context's applyServerGrade). Offline, the answer is queued: an answer that
+ * still needs grading (options.pending) is graded on the server at sync.
+ *
+ * Returns recordResponse(questionKey, record, { sameAttempt, attemptId, token, pending }).
  * A matching attempt ID lets transcription update only its own recording.
+ *
+ * @param {{
+ *   grade?: any,
+ *   blockKey?: string,
+ *   createGrade?: (...args: any[]) => Promise<any>,
+ *   onServerGrade?: (grade: any) => void,
+ * }} options
  */
-export function useResponseRecorder({ grade, blockKey, createGrade }) {
+export function useResponseRecorder({ grade, blockKey, createGrade, onServerGrade }) {
+  const unitContext = useContext(UnitContext);
+  const applyGrade = onServerGrade || unitContext?.applyServerGrade;
+  const applyGradeRef = useRef(applyGrade);
+  applyGradeRef.current = applyGrade;
   const gradeRef = useRef(grade);
   gradeRef.current = grade;
   const resolvedGradeRef = useRef(grade?.id ? grade : null);
@@ -74,40 +98,54 @@ export function useResponseRecorder({ grade, blockKey, createGrade }) {
         .catch(() => {})
         .then(async () => {
           const currentGrade = await ensureGrade();
-          const client = getAmplifyClient();
-          const id = gradeResponseId(currentGrade.id, blockKey, key);
           let entry = saved.get(key);
-          if (!entry) {
+          if (!entry && !isOffline()) {
+            const client = getAmplifyClient();
+            const id = gradeResponseId(currentGrade.id, blockKey, key);
             const existing = await loadGradeResponse(client, id);
             entry = {
               record: existing ? fromGradeResponse(existing) : null,
             };
           }
           const merged = addResponse(
-            entry.record ? { [key]: entry.record } : {},
+            entry?.record ? { [key]: entry.record } : {},
             key,
             record,
             options,
           )[key];
-          const { data, errors } = await client.mutations.saveStudentResponse({
+          const response = toGradeResponseInput(merged, {
+            grade: currentGrade,
+            blockKey,
+            questionKey: key,
+          });
+          const args = {
             gradeId: currentGrade.id,
             blockKey,
             questionKey: key,
-            response: toGradeResponseInput(merged, {
-              grade: currentGrade,
-              blockKey,
-              questionKey: key,
-            }),
-          });
-          if (errors?.length || data !== true) {
-            throw new Error(
-              errors?.[0]?.message || "Saving the student response failed",
-            );
+            response,
+          };
+
+          if (options?.pending) {
+            // Graded on this device only: the server grades it on sync.
+            await enqueueGradeAnswer({ ...args, request: options.pending });
+            saved.set(key, { record: merged });
+            return;
           }
+          if (isOffline()) {
+            await enqueueGradeAction("saveResponse", args);
+            saved.set(key, { record: merged });
+            return;
+          }
+          const result = await runGradeAction("saveResponse", {
+            ...args,
+            ...(options?.token ? { token: options.token } : {}),
+          });
           saved.set(key, { record: merged });
+          if (result.grade) applyGradeRef.current?.(result.grade);
         });
 
       queueRef.current.set(key, write);
+      trackGrading(write);
       return write.catch((error) => {
         console.error("[useResponseRecorder] Saving the answer failed:", error);
       });

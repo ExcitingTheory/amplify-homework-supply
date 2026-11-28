@@ -1,0 +1,107 @@
+# Demo recordings
+
+Scripted Playwright walkthroughs that record 1080p product videos to
+`test-results/demos/`. They are not assertions-first tests: each `*.demo.ts`
+drives the app the way a person would while `demoKit.ts` records it.
+
+## Run
+
+Prerequisites: the dev server (`npm run dev`), a deployed and seeded sandbox
+(`npx ampx sandbox`, then `npm run sandbox:seed`), `.env.test`, and `ffmpeg`
+with libx264 on your `PATH`.
+
+```bash
+set -a; . ./.env.test; set +a
+npx playwright test --config=test/e2e/demos/playwright.demo.config.ts                # everything
+npx playwright test --config=test/e2e/demos/playwright.demo.config.ts --grep "Demo 3" # one video
+node test/e2e/demos/cutFeatureClips.mjs   # feature clips 2, 5, 6, 11 from demos 1 and 2
+```
+
+Run one recording at a time: two runs at once share the frame folder.
+`test-results/demos/run.sh "<grep>" <log>` does that with a lock, and the
+`chain*.sh` scripts beside it are the full sequences used.
+
+**After reseeding, delete `test-results/demos/.auth/`.** Sign-ins are saved
+there between runs, and a saved ID token still lists the old sections'
+groups, so learners' dashboards come up without their classes.
+
+Order matters for the learner videos, because they use the lesson demo 1
+assigns: **demo 1 → v09, v10, v14 → demo 2**. Demo 1 gives the AI-graded
+exercise its chloroplast question on purpose: demo 2 answers it out loud with
+`test/mocks/biology-spoken-answer.wav`, which explains chloroplasts, and
+sketches sunlight reaching a plant. Demo 1 makes a new lesson each time,
+so before recording it again, retire the last one (remove its assignment and
+move the unit to the recycle bin; `instructor-lesson.json` names it, and
+`npx tsx test-results/diag4/retire-lesson.mts` does both), or learners see two
+"Cell Biology and Photosynthesis" cards. The others leave the
+seeded data as they found it (v03 undoes its insert, v07 removes the
+assignment it makes, v01/v04/v08 recycle their units), so they can run any
+time.
+
+The Thoth Tarot course that the seed used to create for Maria and Emma was
+removed from the sandbox on Nov 28, and the seed no longer creates it unless
+`SEED_THOTH_MODE` asks for it (`npm run sandbox:seed:thoth`). Videos recorded
+after that show no tarot content without any hiding, so the old
+`thoth-visibility.sh` / `record-hidden.sh` step is no longer needed.
+
+| File | Video | Signed in as | Status (Nov 28) |
+| --- | --- | --- | --- |
+| `01-instructor.demo.ts` | Instructor builds a lesson (writes `instructor-lesson.json` for demo 2) | Maria (instructor1) | Recorded |
+| `02-learner-ai-grading.demo.ts` | Learner completes the AI-graded lesson from demo 1 | Emma (student1) | Recorded |
+| `03-admin-tour.demo.ts` | Admin tours the platform tools | admin | Recorded |
+| `v01-ghost-text.demo.ts` | Ghost text in the editor | Maria | Recorded |
+| `v03-sage.demo.ts` | Sage writes a quiz; Insert puts it at the end of the lesson | Maria | Recorded |
+| `v04-coauthoring.demo.ts` | Two teachers co-authoring, side by side | Maria + James | Recorded |
+| `v07-scheduling.demo.ts` | Scheduling Japanese Numbers (seeded, assigned to no class) for one student of Japanese 101 | Maria | Recorded |
+| `v08-community-fork.demo.ts` | Forking Maria's Photosynthesis lesson from the community | James (instructor2) | Recorded |
+| `v09-learner-dashboard.demo.ts` | One-click sign-in and the learner dashboard | Emma | Recorded |
+| `v10-kai-tutor.demo.ts` | Asking Kai, the AI tutor | Emma | Recorded |
+| `v12-xp-badges.demo.ts` | Level, XP history and badges | Emma | Recorded |
+| `v13-game-layer.demo.ts` | Squad, Japanese 101 skill tree, boss battle | Emma | Recorded |
+| `v14-offline.demo.ts` | Save demo 1's lesson offline, answer one prompt, lose the connection, answer the next, synced when back | Aiko (student3) | Recorded |
+
+The probes and scratch runs used while recording (`zz-*.demo.ts`) are kept
+in `test-results/probes/` with a `.bak` suffix, so Playwright does not pick
+them up; rename one back into this folder to run it.
+
+Demo 2 as delivered had 6.7 s of lesson loading trimmed out after recording
+(its timeline was shifted to match); the script now keeps that wait off camera
+itself.
+
+The `v` numbers follow the "Feature Video Scripts" doc. Videos 2, 5, 6 and 11
+are cut from demos 1 and 2 by chapter (`cutFeatureClips.mjs`), with v11b, the
+spoken answer, as a second clip for video 11.
+
+## What keeps the videos smooth
+
+- **One pointer, always on screen.** `demoCursor.ts` draws a pointer that the
+  page animates itself, one step per display frame, along a gently curved path
+  with a minimum-jerk speed profile. Real mouse events follow the same path so
+  hover states still happen. Playwright's own action overlay (a pointer that
+  pops in for each action, plus code captions) is not used.
+- **One click per action.** Every click, check, drag and hover goes through
+  `demo.click()` and friends. They ease the target into view, wait for it to
+  stop moving, glide to it, rest briefly and press once. Do not call
+  `locator.click()`, `scrollIntoViewIfNeeded()`, `dragTo()` or `page.mouse`
+  directly in a demo: they jump.
+- **Eased scrolling.** `demo.reveal()` and `demo.scroll()` animate the right
+  scroll container instead of jumping. Any scroll that jumps by itself is
+  logged as a warning.
+- **Natural typing.** Uneven keystroke timing with pauses after punctuation.
+  The pointer hides while typing, as macOS does.
+- **Waits are cut, not shown.** `demo.offCamera()` keeps the first moments of
+  a slow wait (AI grading, PDF analysis, page loads) and cuts the rest.
+- **Frames keep their real timing.** `demoCapture.ts` saves every screencast
+  frame with its timestamp and encodes H.264 at a constant 30 fps. Chromium
+  delivers these pages at a steady 30 fps at 1080p, so every frame is distinct.
+  Playwright's built-in recorder is 25 fps, 1 Mbit/s VP8.
+- The Next.js dev badge is hidden while recording.
+
+## Review
+
+Each video gets a `.timeline.json` beside it: chapter times, every click with
+its label and position, cuts, scroll-jump warnings and frame pacing during
+motion. Check the click list for anything unexpected before using a take.
+
+Env switches: `DEMO_PACE=1.5` (slower), `DEMO_FPS=60`, `DEMO_CRF=16`,
+`DEMO_KEEP_FRAMES=1`, `DEMO_RECORD_LOGIN=1`.

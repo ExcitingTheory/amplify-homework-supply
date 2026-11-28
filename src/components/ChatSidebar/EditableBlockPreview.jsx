@@ -162,13 +162,17 @@ const BLOCK_TITLE_KEYS = {
 /**
  * @param {object} props
  * @param {object} props.toolOutput - Parsed `insert_editor_block` tool output.
- * @param {(editorState: object, blockType: string) => void} props.onInsert
+ * @param {(editorState: object, blockType: string) => object | void} props.onInsert
+ *   Returns what it added, handed back to onUndoInsert so Undo can take it
+ *   out again.
+ * @param {(inserted: object) => void} [props.onUndoInsert]
  * @param {() => void} [props.onReject]
  * @param {() => void} [props.onRegenerate]
  */
 export default function EditableBlockPreview({
   toolOutput,
   onInsert,
+  onUndoInsert,
   onReject,
   onRegenerate,
 }) {
@@ -176,6 +180,7 @@ export default function EditableBlockPreview({
   const [status, setStatus] = React.useState("pending");
   const [copied, setCopied] = React.useState(false);
   const editedRef = React.useRef(null);
+  const insertedKeysRef = React.useRef(null);
 
   const valid =
     toolOutput &&
@@ -208,9 +213,20 @@ export default function EditableBlockPreview({
   }, [initialState]);
 
   const handleInsert = React.useCallback(() => {
-    onInsert?.(editedRef.current || initialState, blockType);
+    insertedKeysRef.current =
+      onInsert?.(editedRef.current || initialState, blockType) || null;
     setStatus("inserted");
   }, [onInsert, initialState, blockType]);
+
+  // Undo after inserting takes the blocks back out of the lesson, not just
+  // the "Inserted" label off this card.
+  const handleUndo = React.useCallback(() => {
+    if (status === "inserted" && insertedKeysRef.current) {
+      onUndoInsert?.(insertedKeysRef.current);
+    }
+    insertedKeysRef.current = null;
+    setStatus("pending");
+  }, [status, onUndoInsert]);
 
   const handleReject = React.useCallback(() => {
     onReject?.();
@@ -344,7 +360,7 @@ export default function EditableBlockPreview({
                 {t("editableBlockPreview.rejected")}
               </Typography>
             )}
-            <Button size="small" onClick={() => setStatus("pending")}>
+            <Button size="small" onClick={handleUndo}>
               {t("editableBlockPreview.undo")}
             </Button>
           </>

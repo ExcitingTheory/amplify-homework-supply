@@ -10,17 +10,50 @@ import "@testing-library/jest-dom";
 import { existsSync, readFileSync } from "fs";
 import { resolve } from "path";
 
+/**
+ * A .env.test value as the shell reads it (`set -a; . ./.env.test`, and
+ * `export $(cat .env.test | xargs)` in the seed script): quotes are removed,
+ * a backslash escapes the next character outside single quotes, and an
+ * unquoted " #" starts a comment. Taking the text as written kept the quotes,
+ * so the seeded users' passwords (derived from TEST_USER_PASSWORD_SEED) came
+ * out different here and every sign-in in the integration tests failed.
+ */
+function shellValue(raw: string): string {
+  let value = "";
+  let quote: string | null = null;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i];
+    if (quote === "'") {
+      if (c === "'") quote = null;
+      else value += c;
+    } else if (quote === '"') {
+      if (c === '"') quote = null;
+      else if (c === "\\" && '"\\$`'.includes(raw[i + 1] ?? "")) value += raw[++i];
+      else value += c;
+    } else if (c === "'" || c === '"') {
+      quote = c;
+    } else if (c === "\\" && i + 1 < raw.length) {
+      value += raw[++i];
+    } else if (c === "#" && (i === 0 || /\s/.test(raw[i - 1]))) {
+      break;
+    } else {
+      value += c;
+    }
+  }
+  return value.trim();
+}
+
 // Load test environment variables from .env.test
 const envPath = resolve(process.cwd(), ".env.test");
 if (existsSync(envPath)) {
   const envConfig = readFileSync(envPath, "utf-8");
   envConfig.split("\n").forEach((line) => {
-    const trimmed = line.trim();
+    const trimmed = line.trim().replace(/^export\s+/, "");
     if (trimmed && !trimmed.startsWith("#")) {
       const [key, ...valueParts] = trimmed.split("=");
-      const value = valueParts.join("=").trim();
+      const value = shellValue(valueParts.join("="));
       if (key && value) {
-        process.env[key] = value;
+        process.env[key.trim()] = value;
       }
     }
   });
@@ -81,7 +114,7 @@ vi.mock("@/i18n/navigation", async () => {
   return {
     Link: React.forwardRef<
       HTMLAnchorElement,
-      React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+      Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & {
         href?: string | { pathname?: string };
         prefetch?: boolean;
         locale?: string;

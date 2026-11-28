@@ -31,6 +31,8 @@ import {
   type BundleUser,
 } from "./searchBundleAccess";
 import { isGrantFromUnitOwner } from "@/utils/collaboratorGrants";
+import { canManageSection } from "./sectionAccess";
+import { assistantChatOwnerFilter, ownsAssistantChat } from "./assistantChatAccess";
 
 const tracer = trace.getTracer("agent-tools", "1.0.0");
 
@@ -57,6 +59,15 @@ export interface AgentContext {
     questionCount?: number;
     fileCount?: number;
   }>;
+}
+
+function bundleUser(ctx: AgentContext): BundleUser {
+  return {
+    userId: ctx.userId,
+    groups: ctx.groups,
+    identityId: ctx.sessionIdentityId,
+    ownerIds: ctx.ownerIds ?? [ctx.userId],
+  };
 }
 
 /**
@@ -226,12 +237,7 @@ export function createSemanticSearchTool(ctx: AgentContext, apiKey: string) {
       try {
         const t = await getAgentTranslations(ctx.locale);
         const accessData = createBundleAccessData();
-        const user: BundleUser = {
-          userId: ctx.userId,
-          groups: ctx.groups,
-          identityId: ctx.sessionIdentityId,
-          ownerIds: ctx.ownerIds ?? [ctx.userId],
-        };
+        const user = bundleUser(ctx);
 
         // Determine which bundles to search
         const bundlePaths: string[] = [];
@@ -367,6 +373,42 @@ export function createReadFileContentTool(
         const { getServerClient } = await import("@/utils/amplifyServerClient");
         const client = getServerClient();
 
+        const { data: file, errors: fileErrors } = await client.models.File.get(
+          { id: fileId },
+          { selectionSet: ["id", "owner", "identityId"] },
+        );
+        if (fileErrors?.length) throw new Error("Unable to verify file access");
+        if (!file) return { content: null, message: t("readFileContent.noContent") };
+
+        const user = bundleUser(ctx);
+        const ownsFile =
+          user.groups.includes("Admins") ||
+          (file.owner != null && user.ownerIds.includes(file.owner)) ||
+          (file.identityId != null && file.identityId === user.identityId);
+        if (!ownsFile) {
+          if (
+            !ctx.unitId ||
+            !(await canReadBundle("unit", user, ctx.unitId, createBundleAccessData(client)))
+          ) {
+            return { content: null, message: t("readFileContent.noContent") };
+          }
+          let nextToken: string | null | undefined;
+          let linked = false;
+          do {
+            const { data: links, errors: linkErrors, nextToken: token } =
+              await client.models.UnitFile.list({
+              filter: { fileID: { eq: fileId }, unitID: { eq: ctx.unitId } },
+              nextToken,
+            });
+            if (linkErrors?.length) throw new Error("Unable to verify file association");
+            linked = !!links?.some((link) => link && !link._deleted && !link.deletedAt);
+            nextToken = token;
+          } while (!linked && nextToken);
+          if (!linked) {
+            return { content: null, message: t("readFileContent.noContent") };
+          }
+        }
+
         // Fetch ParsedContent for this file (contains extracted text)
         const { data: parsedContents } = await (
           client as any
@@ -458,6 +500,13 @@ export function createGetStudentProgressTool(ctx: AgentContext) {
         if (!targetUnitId) {
           return { error: t("studentProgress.noUnit") };
         }
+        const viewingAnotherStudent = targetUserId !== ctx.userId;
+        if (
+          viewingAnotherStudent &&
+          (!ctx.sectionId || !(await canManageSection(ctx, ctx.sectionId)))
+        ) {
+          return { error: t("studentProgress.error") };
+        }
 
         const { getServerClient } = await import("@/utils/amplifyServerClient");
         const client = getServerClient();
@@ -466,6 +515,9 @@ export function createGetStudentProgressTool(ctx: AgentContext) {
           filter: {
             unitID: { eq: targetUnitId },
             owner: { contains: targetUserId },
+            ...(viewingAnotherStudent
+              ? { sectionID: { eq: ctx.sectionId } }
+              : {}),
           },
           limit: 10,
         });
@@ -478,7 +530,22 @@ export function createGetStudentProgressTool(ctx: AgentContext) {
           };
         }
 
-        const validGrades = grades.filter((g: any) => g != null);
+        const validGrades = grades.filter(
+          (g: any) =>
+            g != null &&
+            (viewingAnotherStudent
+              ? g.sectionID === ctx.sectionId &&
+                (g.owner === targetUserId ||
+                  g.owner?.split("::").includes(targetUserId))
+              : (ctx.ownerIds ?? [ctx.userId]).includes(g.owner)),
+        );
+        if (!validGrades.length) {
+          return {
+            unitId: targetUnitId,
+            hasAttempts: false,
+            message: t("studentProgress.noGrades"),
+          };
+        }
         const completed = validGrades.filter((g: any) => g.complete);
         const inProgress = validGrades.find((g: any) => !g.complete);
 
@@ -548,6 +615,16 @@ export function createGetCourseOutlineTool(ctx: AgentContext) {
 
         const { getServerClient } = await import("@/utils/amplifyServerClient");
         const client = getServerClient();
+        if (
+          !(await canReadBundle(
+            "section",
+            bundleUser(ctx),
+            targetSectionId,
+            createBundleAccessData(client),
+          ))
+        ) {
+          return { error: t("courseOutline.noSection") };
+        }
 
         const { data: section } = await (client as any).models.Section.get(
           { id: targetSectionId },
@@ -681,6 +758,7 @@ export function createRecallMemoryTool(ctx: AgentContext) {
         // Look for a memory record for this user + unit
         const filter: Record<string, any> = {
           type: { eq: "memory" },
+          ...assistantChatOwnerFilter(ctx),
         };
         if (targetUnitId) {
           filter.unitID = { eq: targetUnitId };
@@ -703,8 +781,8 @@ export function createRecallMemoryTool(ctx: AgentContext) {
         // Find the best match (prefer unit-scoped, then section-scoped)
         const memory =
           memories.find(
-            (m: any) => m?.unitID === targetUnitId && m?.type === "memory",
-          ) || memories.find((m: any) => m?.type === "memory");
+            (m: any) => m?.unitID === targetUnitId && m?.type === "memory" && ownsAssistantChat(ctx, m),
+          ) || memories.find((m: any) => m?.type === "memory" && ownsAssistantChat(ctx, m));
 
         if (!memory) {
           return {
@@ -791,6 +869,7 @@ export function createUpdateMemoryTool(ctx: AgentContext) {
         // Find or create memory record for this user + unit
         const filter: Record<string, any> = {
           type: { eq: "memory" },
+          ...assistantChatOwnerFilter(ctx),
         };
         if (targetUnitId) {
           filter.unitID = { eq: targetUnitId };
@@ -804,7 +883,7 @@ export function createUpdateMemoryTool(ctx: AgentContext) {
         });
 
         const memory = existing?.find(
-          (m: any) => m?.unitID === targetUnitId && m?.type === "memory",
+          (m: any) => m?.unitID === targetUnitId && m?.type === "memory" && ownsAssistantChat(ctx, m),
         );
 
         const now = new Date().toISOString();
@@ -945,6 +1024,7 @@ export function createRecallConversationsTool(
         // Fetch memory records for this user/section
         const filter: Record<string, any> = {
           type: { eq: "memory" },
+          ...assistantChatOwnerFilter(ctx),
         };
         if (ctx.sectionId) {
           filter.sectionID = { eq: ctx.sectionId };
@@ -957,6 +1037,7 @@ export function createRecallConversationsTool(
           limit: 50,
           selectionSet: [
             "id",
+            "owner",
             "unitID",
             "sectionID",
             "summary",
@@ -975,7 +1056,7 @@ export function createRecallConversationsTool(
         }
 
         const validMemories = memories.filter(
-          (m: any) => m != null && (m.summary || m.topicsDiscussed),
+          (m: any) => m != null && ownsAssistantChat(ctx, m) && (m.summary || m.topicsDiscussed),
         );
 
         if (!validMemories.length) {
@@ -1119,6 +1200,9 @@ export function createGetSectionAnalyticsTool(ctx: AgentContext) {
             error: t("sectionAnalytics.noSection"),
           };
         }
+        if (!(await canManageSection(ctx, targetSectionId))) {
+          return { error: t("sectionAnalytics.instructorOnly") };
+        }
 
         const { getServerClient } = await import("@/utils/amplifyServerClient");
         const client = getServerClient();
@@ -1152,7 +1236,10 @@ export function createGetSectionAnalyticsTool(ctx: AgentContext) {
         for (const unitId of unitIds.slice(0, 10)) {
           // Cap at 10 units for performance
           const { data: grades } = await (client as any).models.Grade.list({
-            filter: { unitID: { eq: unitId } },
+            filter: {
+              unitID: { eq: unitId },
+              sectionID: { eq: targetSectionId },
+            },
             limit: 100,
           });
           const valid = (grades || []).filter((g: any) => g != null);
@@ -1263,6 +1350,9 @@ export function createGetStudentListTool(ctx: AgentContext) {
         if (!targetSectionId) {
           return { error: t("studentList.noSection") };
         }
+        if (!(await canManageSection(ctx, targetSectionId))) {
+          return { error: t("studentList.instructorOnly") };
+        }
 
         const { getServerClient } = await import("@/utils/amplifyServerClient");
         const client = getServerClient();
@@ -1280,7 +1370,7 @@ export function createGetStudentListTool(ctx: AgentContext) {
         );
 
         const unitIds = unitId
-          ? [unitId]
+          ? validAssignments.some((a: any) => a.unitID === unitId) ? [unitId] : []
           : [...new Set(validAssignments.map((a: any) => a.unitID))];
 
         // Fetch grades grouped by student
@@ -1297,7 +1387,10 @@ export function createGetStudentListTool(ctx: AgentContext) {
 
         for (const uid of unitIds.slice(0, 10)) {
           const { data: grades } = await (client as any).models.Grade.list({
-            filter: { unitID: { eq: uid } },
+            filter: {
+              unitID: { eq: uid },
+              sectionID: { eq: targetSectionId },
+            },
             limit: 200,
           });
 
@@ -1388,6 +1481,9 @@ export function createGetAtRiskStudentsTool(ctx: AgentContext) {
         if (!targetSectionId) {
           return { error: t("atRiskStudents.noSection") };
         }
+        if (!(await canManageSection(ctx, targetSectionId))) {
+          return { error: t("atRiskStudents.instructorOnly") };
+        }
         const riskThreshold = threshold ?? 60;
 
         const { getServerClient } = await import("@/utils/amplifyServerClient");
@@ -1418,7 +1514,11 @@ export function createGetAtRiskStudentsTool(ctx: AgentContext) {
 
         for (const uid of unitIds.slice(0, 10)) {
           const { data: grades } = await (client as any).models.Grade.list({
-            filter: { unitID: { eq: uid }, complete: { eq: true } },
+            filter: {
+              unitID: { eq: uid },
+              sectionID: { eq: targetSectionId },
+              complete: { eq: true },
+            },
             limit: 200,
           });
           for (const g of (grades || []).filter((g: any) => g != null)) {
@@ -1464,7 +1564,8 @@ export function createGetAtRiskStudentsTool(ctx: AgentContext) {
 
 export function createUpdateAssignmentDueDateTool(ctx: AgentContext) {
   return tool({
-    description: "Reschedule an assignment's due date. Instructor-only.",
+    description:
+      "Propose a new assignment due date for the instructor to review and confirm. This does not update the assignment.",
     inputSchema: z.object({
       assignmentId: z
         .string()
@@ -1503,25 +1604,15 @@ export function createUpdateAssignmentDueDateTool(ctx: AgentContext) {
         if (!assignment) {
           return { error: t("updateAssignmentDueDate.notFound") };
         }
-
-        // Written with the calling instructor's own session — AppSync authorization
-        // enforces who may update this Assignment, same as every other write path.
-        const { data: updated, errors } = await (
-          client as any
-        ).models.Assignment.update({
-          id: assignmentId,
-          dueDate: parsed.toISOString(),
-          _version: assignment._version,
-        });
-        if (errors?.length) {
-          console.error("[update_assignment_due_date] Update errors:", errors);
-          return { error: t("updateAssignmentDueDate.error") };
+        if (!(await canManageSection(ctx, assignment.sectionID))) {
+          return { error: t("updateAssignmentDueDate.instructorOnly") };
         }
-
         return {
+          action: "confirm_assignment_due_date",
           assignmentId,
+          version: assignment._version ?? null,
           previousDueDate: assignment.dueDate || null,
-          newDueDate: updated?.dueDate || parsed.toISOString(),
+          newDueDate: parsed.toISOString(),
         };
       } catch (error: any) {
         console.error("[update_assignment_due_date] Error:", error);
@@ -1574,6 +1665,9 @@ export function createExportSectionGradesTool(ctx: AgentContext) {
         if (!targetSectionId) {
           return { error: t("exportSectionGrades.noSection") };
         }
+        if (!(await canManageSection(ctx, targetSectionId))) {
+          return { error: t("exportSectionGrades.instructorOnly") };
+        }
         const outputFormat = format || "csv";
 
         const { getServerClient } = await import("@/utils/amplifyServerClient");
@@ -1611,7 +1705,10 @@ export function createExportSectionGradesTool(ctx: AgentContext) {
 
         for (const unitId of unitIds.slice(0, 10)) {
           const { data: grades } = await (client as any).models.Grade.list({
-            filter: { unitID: { eq: unitId } },
+            filter: {
+              unitID: { eq: unitId },
+              sectionID: { eq: targetSectionId },
+            },
             limit: 200,
           });
           for (const g of (grades || []).filter((g: any) => g != null)) {

@@ -38,7 +38,8 @@ import { parseAmplifyConfig } from "aws-amplify/utils";
 import { generateClient } from "aws-amplify/api";
 import { post } from "aws-amplify/api";
 import { signIn, signOut, fetchAuthSession } from "aws-amplify/auth";
-import { downloadData, remove } from "aws-amplify/storage";
+import { get as httpsGet } from "node:https";
+import { execFileSync } from "node:child_process";
 import type { Schema } from "../../amplify/data/resource";
 import amplifyOutputs from "../../amplify_outputs.json";
 import seedData from "./seed-data.json";
@@ -115,7 +116,7 @@ async function deleteGeneratedMedia(
   fileId: string,
   path: string | undefined,
 ): Promise<void> {
-  if (path) await remove({ path }).result;
+  if (path) removeWithAwsCli(path);
   const { errors } = await client.models.File.delete({ id: fileId });
   if (errors?.length) {
     throw new Error(
@@ -124,10 +125,63 @@ async function deleteGeneratedMedia(
   }
 }
 
+// The app serves public/ media from CloudFront (see getCachedUrl), so read
+// generated media the same way.
+function downloadPublicMedia(path: string): Promise<Uint8Array> {
+  const { domain } = (amplifyOutputs.custom as any).CLOUDFRONT;
+  return new Promise((resolve, reject) => {
+    httpsGet(`https://${domain}/${path}`, (response) => {
+      if (response.statusCode !== 200) {
+        response.resume();
+        reject(new Error(`CloudFront returned ${response.statusCode} for ${path}`));
+        return;
+      }
+      const chunks: Buffer[] = [];
+      response.on("data", (chunk: Buffer) => chunks.push(chunk));
+      response.on("end", () => resolve(new Uint8Array(Buffer.concat(chunks))));
+    }).on("error", reject);
+  });
+}
+
+// Generated media lands in public/audio/ and public/images/, which no app
+// user can read or delete directly: every account is in a Cognito group, and
+// the group roles have no access to public/*. Remove the test's object with the AWS
+// credentials the sandbox was deployed with, through the AWS CLI.
+function removeWithAwsCli(path: string): void {
+  const { bucket_name: bucket } = (amplifyOutputs as any).storage;
+  try {
+    execFileSync("aws", ["s3", "rm", `s3://${bucket}/${path}`, "--only-show-errors"], {
+      stdio: "pipe",
+    });
+  } catch (error: any) {
+    console.warn(
+      `Could not remove s3://${bucket}/${path} (needs the AWS CLI): ${error.message}`,
+    );
+  }
+}
+
 // Helper: Clean up test data after each test
 async function cleanup() {
   await signOut();
 }
+
+// The block-insertion tools /suggest-blocks can call (amplify/functions/shared/blockTools.ts)
+const BLOCK_TOOL_NAMES = [
+  "insert_heading",
+  "insert_paragraph",
+  "insert_markdown",
+  "insert_quiz",
+  "insert_answer",
+  "insert_custom_answer",
+  "insert_meaning_association",
+  "insert_playlist",
+  "insert_image",
+  "insert_pdf_viewer",
+  "insert_table",
+  "insert_excalidraw",
+  "insert_file_metadata",
+  "insert_layout",
+];
 
 describe("C. Lambda Handler Integration Tests", () => {
   // ========================================================================
@@ -139,60 +193,63 @@ describe("C. Lambda Handler Integration Tests", () => {
     test("Send chat message with streaming response", async () => {
       await signInAs("student1");
 
-      const restOperation = post({
-        apiName: "homeworkSupplyStreamApi",
-        path: "/chat",
-        options: {
-          body: {
-            messages: [
+      async function sendChat(messages: unknown[]) {
+        const response = await post({
+          apiName: "homeworkSupplyStreamApi",
+          path: "/chat",
+          options: { body: { messages } as any },
+        }).response;
+        expect(response.statusCode).toBe(200);
+        return response.body.text();
+      }
+
+      const question = {
+        id: "user-1",
+        role: "user",
+        parts: [{ type: "text", text: "What are the basic hiragana characters?" }],
+      };
+      let sseText = await sendChat([question]);
+      let events = parseSSEStream(sseText);
+      expect(events[events.length - 1]?.type).toBe("finish");
+
+      // Kai often looks the topic up first with search_content, a tool the
+      // browser runs (it has no server-side execute). Answer it the way the
+      // chat sidebar does, then expect the written reply.
+      const search = events.find(
+        (e) =>
+          e.type === "tool-input-available" && e.toolName === "search_content",
+      );
+      if (search) {
+        sseText = await sendChat([
+          question,
+          {
+            id: "assistant-1",
+            role: "assistant",
+            parts: [
               {
-                role: "user",
-                content: "What are the basic hiragana characters?",
+                type: "tool-search_content",
+                toolCallId: search.toolCallId,
+                state: "output-available",
+                input: search.input,
+                output: {
+                  results: [
+                    {
+                      title: "Hiragana basics",
+                      content:
+                        "Hiragana has 46 basic characters, starting with the vowels あ い う え お.",
+                    },
+                  ],
+                },
               },
             ],
           },
-        },
-      });
-
-      try {
-        const response = await restOperation.response;
-        console.log("Chat response status:", response.statusCode);
-        console.log(
-          "Chat response headers:",
-          JSON.stringify(response.headers, null, 2),
-        );
-
-        const { body } = response;
-        const sseText = await body.text();
-        console.log(
-          "Chat Stream Response (first 500 chars):",
-          sseText.substring(0, 500),
-        );
-        console.log("Chat Stream Response length:", sseText.length);
-
-        expect(sseText).toBeDefined();
-        expect(sseText.length).toBeGreaterThan(0);
-
-        // Parse SSE events
-        const events = parseSSEStream(sseText);
-        console.log("Parsed SSE events:", events.length);
-        expect(events.length).toBeGreaterThan(0);
-
-        // Extract text content
-        const textContent = extractTextFromSSE(sseText);
-        console.log("Extracted text:", textContent.substring(0, 100));
-        expect(textContent.length).toBeGreaterThan(0);
-      } catch (error: any) {
-        console.error("Chat stream error:", {
-          name: error.name,
-          message: error.message,
-          statusCode: error.response?.statusCode,
-          body: error.response?.body,
-          stack: error.stack,
-        });
-        throw error;
+        ]);
+        events = parseSSEStream(sseText);
       }
-    }, 30000);
+
+      expect(events.find((e) => e.type === "error")).toBeUndefined();
+      expect(extractTextFromSSE(sseText).length).toBeGreaterThan(0);
+    }, 60000);
 
     test("Chat with context awareness", async () => {
       await signInAs("instructor1");
@@ -251,11 +308,13 @@ describe("C. Lambda Handler Integration Tests", () => {
         },
       });
 
-      const { body } = await restOperation.response;
-      const text = await body.text();
-
-      // Should handle gracefully (empty or error response)
-      expect(text).toBeDefined();
+      // The handler rejects an empty conversation with 400 rather than
+      // calling the model.
+      const error: any = await restOperation.response.then(
+        () => null,
+        (e) => e,
+      );
+      expect(error?.response?.statusCode).toBe(400);
     }, 30000);
   });
 
@@ -440,113 +499,118 @@ describe("C. Lambda Handler Integration Tests", () => {
   describe("C3. Suggest Blocks Handler", () => {
     afterEach(cleanup);
 
+    // /suggest-blocks streams AI SDK UI message chunks over SSE. Each
+    // suggested block is one insert_* tool call: its arguments arrive in a
+    // tool-input-available chunk and the tool's result in tool-output-available.
+    async function suggestBlocks(body: Record<string, unknown>) {
+      const response = await post({
+        apiName: "homeworkSupplyStreamApi",
+        path: "/suggest-blocks",
+        options: { body: body as any },
+      }).response;
+      expect(response.statusCode).toBe(200);
+
+      const events = parseSSEStream(await response.body.text());
+      const failure = events.find((e) => e.type === "error");
+      if (failure) {
+        throw new Error(
+          `suggest-blocks stream error: ${failure.errorText ?? failure.error}`,
+        );
+      }
+      const outputs = new Map(
+        events
+          .filter((e) => e.type === "tool-output-available")
+          .map((e) => [e.toolCallId, e.output]),
+      );
+      return events
+        .filter((e) => e.type === "tool-input-available")
+        .map((e) => ({
+          toolName: e.toolName as string,
+          input: e.input,
+          output: outputs.get(e.toolCallId),
+        }));
+    }
+
+    function expectBlockSuggestions(
+      suggestions: Awaited<ReturnType<typeof suggestBlocks>>,
+    ) {
+      expect(suggestions.length).toBeGreaterThan(0);
+      for (const { toolName } of suggestions) {
+        expect(BLOCK_TOOL_NAMES).toContain(toolName);
+      }
+    }
+
     test("Suggest quiz blocks for unit", async () => {
       await signInAs("instructor1");
 
-      const restOperation = post({
-        apiName: "homeworkSupplyStreamApi",
-        path: "/suggest-blocks",
-        options: {
-          body: {
-            unitStructure: {
-              title: "Japanese Hiragana",
-              content: "Learn the basic hiragana characters",
-            },
-            currentContext: { language: "Japanese", level: "beginner" },
-            userHistory: { previousBlocks: ["text", "image"] },
-          },
+      const suggestions = await suggestBlocks({
+        unitStructure: {
+          title: "Japanese Hiragana",
+          content: "Learn the basic hiragana characters",
         },
+        currentContext: { language: "Japanese", level: "beginner" },
+        userHistory: { previousBlocks: ["text", "image"] },
       });
 
-      const { body } = await restOperation.response;
-      const result = (await body.json()) as any;
-
-      expect(result).toBeDefined();
-      expect(result.suggestions).toBeDefined();
-      expect(Array.isArray(result.suggestions)).toBe(true);
-      expect(result.overallAssessment).toBeDefined();
-    }, 30000);
+      expectBlockSuggestions(suggestions);
+    }, 60000);
 
     test("Suggest meaning-association blocks", async () => {
       await signInAs("instructor1");
 
-      const restOperation = post({
-        apiName: "homeworkSupplyStreamApi",
-        path: "/suggest-blocks",
-        options: {
-          body: {
-            unitStructure: {
-              title: "Vocabulary Matching",
-              content: "Match words to definitions",
-            },
-            currentContext: {
-              blockTypes: ["meaning-association"],
-            },
-          },
+      const suggestions = await suggestBlocks({
+        unitStructure: {
+          title: "Vocabulary Matching",
+          content: "Match words to definitions",
+        },
+        currentContext: {
+          blockTypes: ["meaning-association"],
         },
       });
 
-      const { body } = await restOperation.response;
-      const result = (await body.json()) as any;
-
-      expect(result).toBeDefined();
-      expect(result.suggestions).toBeDefined();
-    }, 30000);
+      expectBlockSuggestions(suggestions);
+    }, 60000);
 
     test("Suggest custom-answer blocks", async () => {
       await signInAs("instructor1");
 
-      const restOperation = post({
-        apiName: "homeworkSupplyStreamApi",
-        path: "/suggest-blocks",
-        options: {
-          body: {
-            unitStructure: {
-              title: "Free Response Practice",
-            },
-            currentContext: {
-              blockTypes: ["custom-answer"],
-            },
-          },
+      const suggestions = await suggestBlocks({
+        unitStructure: {
+          title: "Free Response Practice",
+        },
+        currentContext: {
+          blockTypes: ["custom-answer"],
         },
       });
 
-      const { body } = await restOperation.response;
-      const result = (await body.json()) as any;
-
-      expect(result).toBeDefined();
-      expect(result.suggestions).toBeDefined();
-    }, 30000);
+      expectBlockSuggestions(suggestions);
+    }, 60000);
 
     test("Validate block structure matches schema", async () => {
       await signInAs("instructor1");
 
-      const restOperation = post({
-        apiName: "homeworkSupplyStreamApi",
-        path: "/suggest-blocks",
-        options: {
-          body: {
-            unitStructure: {
-              title: "Test Unit",
-              content: "Test content",
-            },
-          },
+      const suggestions = await suggestBlocks({
+        unitStructure: {
+          title: "Test Unit",
+          content: "Test content",
         },
       });
 
-      const { body } = await restOperation.response;
-      const result = (await body.json()) as any;
-
-      expect(result).toBeDefined();
-      expect(result.suggestions).toBeDefined();
-      // Each suggestion should have required fields
-      if (result && result.suggestions && result.suggestions.length > 0) {
-        expect(result.suggestions[0]).toHaveProperty("type");
-        expect(result.suggestions[0]).toHaveProperty("label");
-        expect(result.suggestions[0]).toHaveProperty("reasoning");
-        expect(result.suggestions[0]).toHaveProperty("priority");
+      expectBlockSuggestions(suggestions);
+      for (const { input, output } of suggestions) {
+        // Every insert_* tool takes a pedagogical reason for the block...
+        expect(typeof input.reasoning).toBe("string");
+        expect(input.reasoning.length).toBeGreaterThan(0);
+        // ...and its result tells the editor which block to insert.
+        if (output) {
+          expect(output).toMatchObject({
+            success: true,
+            action: "insert_editor_block",
+            blockType: expect.any(String),
+          });
+        }
       }
-    }, 30000);
+    }, 60000);
   });
 
   // ========================================================================
@@ -668,22 +732,7 @@ describe("C. Lambda Handler Integration Tests", () => {
       assertTrueStreaming(result);
 
       // Verify tool call events for block insertion tools
-      const blockToolNames = [
-        "insert_heading",
-        "insert_paragraph",
-        "insert_markdown",
-        "insert_quiz",
-        "insert_answer",
-        "insert_custom_answer",
-        "insert_meaning_association",
-        "insert_playlist",
-        "insert_image",
-        "insert_pdf_viewer",
-        "insert_table",
-        "insert_excalidraw",
-        "insert_file_metadata",
-        "insert_layout",
-      ];
+      const blockToolNames = BLOCK_TOOL_NAMES;
       const toolEvents = result.events.filter(
         (e) =>
           (e.type === "tool-call" ||
@@ -750,9 +799,25 @@ describe("C. Lambda Handler Integration Tests", () => {
       });
 
       expect(errors).toBeUndefined();
-      expect(data).toBeDefined();
       expect(typeof data).toBe("string");
-    }, 30000);
+      const { sectionId } = JSON.parse(data as string);
+      expect(sectionId).toBeDefined();
+
+      // Sections can only be removed through the recycle bin
+      await client.mutations.softDelete({ modelName: "Section", id: sectionId });
+      const { data: deleted, errors: deleteErrors } =
+        await client.mutations.permanentDelete({
+          modelName: "Section",
+          id: sectionId,
+        });
+      expect(deleteErrors).toBeUndefined();
+      const outcome =
+        typeof deleted === "string" ? JSON.parse(deleted) : (deleted as any);
+      expect(outcome?.success).toBe(true);
+      // Its Cognito groups go with it; the creator was the one instructor
+      expect(outcome?.groupsRemoved).toBe(true);
+      expect(outcome?.roster).toEqual({ instructors: 1, learners: 0 });
+    }, 60000);
 
     test("Add self to section via join code", async () => {
       await signInAs("student1");
@@ -920,10 +985,7 @@ describe("C. Lambda Handler Integration Tests", () => {
         );
         path = generated.path;
         completed = true;
-        const stored = await downloadData({ path }).result;
-        const bytes = new Uint8Array(
-          await (await stored.body.blob()).arrayBuffer(),
-        );
+        const bytes = await downloadPublicMedia(path);
 
         expect(bytes.byteLength).toBeGreaterThan(1000);
         const hasId3Header =
@@ -947,6 +1009,8 @@ describe("C. Lambda Handler Integration Tests", () => {
       try {
         const { data, errors } = await client.mutations.generateImageFile({
           phrase: "A simple blue circle on a white background for an integration test.",
+          // Retired from the API, but callers still send it: the handler
+          // uses the current GPT image model instead
           model: "dall-e-3",
         });
         expect(errors).toBeUndefined();
@@ -964,10 +1028,7 @@ describe("C. Lambda Handler Integration Tests", () => {
         );
         path = generated.path;
         completed = true;
-        const stored = await downloadData({ path }).result;
-        const bytes = new Uint8Array(
-          await (await stored.body.blob()).arrayBuffer(),
-        );
+        const bytes = await downloadPublicMedia(path);
 
         expect(bytes.byteLength).toBeGreaterThan(1000);
         expect([...bytes.subarray(0, 8)]).toEqual([
@@ -1027,11 +1088,26 @@ describe("C. Lambda Handler Integration Tests", () => {
         answer: "Plants use photosynthesis to make food",
         prompt:
           question?.prompt || "What is the main product of photosynthesis?",
-        model: "gpt-4",
+        model: "gpt-4o",
       });
 
       expect(errors).toBeUndefined();
       expect(data).toBeDefined();
+      expect(typeof data).toBe("string");
+    }, 30000);
+
+    test("Verify short answer with a retired model name uses the default model", async () => {
+      await signInAs("student1");
+
+      // OpenAI retired gpt-4; saved settings and older clients still send it.
+      const { data, errors } = await client.queries.verifyShortAnswer({
+        expected: "Glucose (sugar) and oxygen",
+        answer: "Sugar and oxygen",
+        prompt: "What are the products of photosynthesis?",
+        model: "gpt-4",
+      });
+
+      expect(errors).toBeUndefined();
       expect(typeof data).toBe("string");
     }, 30000);
 
@@ -1044,7 +1120,7 @@ describe("C. Lambda Handler Integration Tests", () => {
         word: word?.pronunciation || "konnichiwa",
         expected: word?.phrase || "こんにちは",
         definition: word?.definition || "Hello (daytime greeting)",
-        model: "gpt-4",
+        model: "gpt-4o",
       });
 
       expect(typeof data === "string" || errors !== undefined).toBe(true);
@@ -1057,7 +1133,7 @@ describe("C. Lambda Handler Integration Tests", () => {
         expected: "Contains greeting in Japanese",
         audioUrl: "https://example.com/audio.mp3",
         model: "whisper-1",
-        chatModel: "gpt-4",
+        chatModel: "gpt-4o",
       });
 
       expect(typeof data === "string" || errors !== undefined).toBe(true);
@@ -1243,7 +1319,7 @@ describe("C. Lambda Handler Integration Tests", () => {
       // Use a publicly accessible safe test image
       const { data, errors } = await client.mutations.moderateImage({
         imageUrl:
-          "https://upload.wikimedia.org/wikipedia/commons/thumb/4/47/PNG_transparency_demonstration_1.png/280px-PNG_transparency_demonstration_1.png",
+          "https://upload.wikimedia.org/wikipedia/commons/4/47/PNG_transparency_demonstration_1.png",
       });
 
       expect(errors).toBeUndefined();
@@ -1352,7 +1428,7 @@ describe("C. Lambda Handler Integration Tests", () => {
         audioUrl:
           "https://upload.wikimedia.org/wikipedia/commons/c/c8/Example.ogg",
         model: "whisper-1",
-        chatModel: "gpt-3.5-turbo",
+        chatModel: "gpt-4o-mini",
         prompt: "Mercury, Beth, Tzaddi",
       });
 
@@ -1397,84 +1473,63 @@ describe("C. Lambda Handler Integration Tests", () => {
 
     // --- Server-authoritative record persistence ---
 
+    // Moderate content against a throwaway Unit and return the moderation
+    // field the backend wrote to it. The Unit is deleted even if a check fails.
+    async function moderateUnit(name: string, content: string) {
+      const { data: unit } = await client.models.Unit.create({
+        name,
+        description: "Unit for testing backend moderation persistence",
+      });
+      if (!unit?.id) throw new Error("Unit.create returned no id");
+      try {
+        // With modelName + recordId the backend writes to Unit.moderation itself
+        const { data: modResult, errors } =
+          await client.mutations.moderateContent({
+            content,
+            modelName: "Unit",
+            recordId: unit.id,
+          });
+        expect(errors).toBeUndefined();
+        expect(modResult).toBeDefined();
+
+        const { data: updatedUnit } = await client.models.Unit.get({
+          id: unit.id,
+        });
+        expect(updatedUnit?.moderation).toBeDefined();
+        const moderation =
+          typeof updatedUnit!.moderation === "string"
+            ? JSON.parse(updatedUnit!.moderation)
+            : updatedUnit!.moderation;
+        return { modResult: modResult!, moderation };
+      } finally {
+        await client.models.Unit.delete({ id: unit.id });
+      }
+    }
+
     test("moderateContent with modelName+recordId persists to Unit.moderation", async () => {
       await signInAs("instructor1");
 
-      // Create a test unit
-      const { data: unit } = await client.models.Unit.create({
-        name: "Moderation Persist Test Unit",
-        description: "Unit for testing backend moderation persistence",
-      });
-      expect(unit).toBeDefined();
-      expect(unit!.id).toBeDefined();
+      const { modResult, moderation } = await moderateUnit(
+        "Moderation Persist Test Unit",
+        "Safe educational content about biology.",
+      );
 
-      // Moderate with modelName + recordId — backend should write to Unit.moderation
-      const { data: modResult, errors } =
-        await client.mutations.moderateContent({
-          content: "Safe educational content about biology.",
-          modelName: "Unit",
-          recordId: unit!.id,
-        });
-
-      expect(errors).toBeUndefined();
-      expect(modResult).toBeDefined();
-      expect(modResult!.flagged).toBe(false);
-
-      // Verify the record was updated by the backend
-      const { data: updatedUnit } = await client.models.Unit.get({
-        id: unit!.id,
-      });
-      expect(updatedUnit).toBeDefined();
-      expect(updatedUnit!.moderation).toBeDefined();
-
-      const moderation =
-        typeof updatedUnit!.moderation === "string"
-          ? JSON.parse(updatedUnit!.moderation)
-          : updatedUnit!.moderation;
+      expect(modResult.flagged).toBe(false);
       expect(moderation.status).toBe("approved");
       expect(moderation.checkedAt).toBeDefined();
-
-      // Cleanup
-      await client.models.Unit.delete({ id: unit!.id });
     }, 60000);
 
     test("moderateContent with modelName+recordId persists flagged status", async () => {
       await signInAs("instructor1");
 
-      // Create a test unit
-      const { data: unit } = await client.models.Unit.create({
-        name: "Moderation Flag Test Unit",
-        description: "Unit for testing flagged content persistence",
-      });
-      expect(unit).toBeDefined();
+      const { moderation } = await moderateUnit(
+        "Moderation Flag Test Unit",
+        "This is a normal sentence for testing.",
+      );
 
-      // Moderate with content that should be checked (mild but testable)
-      const { data: modResult, errors } =
-        await client.mutations.moderateContent({
-          content: "This is a normal sentence for testing.",
-          modelName: "Unit",
-          recordId: unit!.id,
-        });
-
-      expect(errors).toBeUndefined();
-      expect(modResult).toBeDefined();
-
-      // Verify backend wrote the moderation field regardless of flag status
-      const { data: updatedUnit } = await client.models.Unit.get({
-        id: unit!.id,
-      });
-      expect(updatedUnit!.moderation).toBeDefined();
-
-      const moderation =
-        typeof updatedUnit!.moderation === "string"
-          ? JSON.parse(updatedUnit!.moderation)
-          : updatedUnit!.moderation;
-      // Status should be either 'approved' or 'flagged'
+      // The backend writes the field whatever the verdict
       expect(["approved", "flagged"]).toContain(moderation.status);
       expect(moderation.checkedAt).toBeDefined();
-
-      // Cleanup
-      await client.models.Unit.delete({ id: unit!.id });
     }, 60000);
 
     test("moderateContent without modelName+recordId does NOT modify records", async () => {

@@ -5,8 +5,12 @@
  * Supplies:
  *  • A synthetic `unit` whose `data` field contains the drill Lexical JSON
  *    (so WorkbookStatePlugin loads it automatically).
- *  • A local `grade` / `saveGrade` pair backed by React state instead of
- *    DynamoDB, so graded block components function normally.
+ *  • A local `grade.data` / `saveGrade` pair backed by React state, so graded
+ *    block components function normally and show their results at once.
+ *  • The attempt's real practice grade: started by the backend on the first
+ *    answer (startGrade with the practice session), it receives the answers
+ *    with their signed server verdicts, so the stored scores are the
+ *    server's. Each new set of blocks (a new drill or a retry) is a new attempt.
  *  • Disables unit-level completion / workbook collaboration side effects.
  *
  * Wrap the real `<Workbook />` in this adapter and it "just works".
@@ -17,6 +21,8 @@ import UnitContext from '../../context/unitContext'
 import { buildDrillEditorState } from './buildDrillEditorState'
 import type { PracticeDrillBlock } from './buildDrillEditorState'
 import DictionaryContext from '../../context/dictionaryContext'
+import { registerUnitGradingData } from '../../utils/grading/browser'
+import { runGradeAction } from '../../utils/gradeActions'
 
 // ============================================================================
 // Types
@@ -69,6 +75,18 @@ export default function DrillGradeAdapter({
   )
 
   // Synthetic unit object — WorkbookStatePlugin reads unit.data
+  // Drill blocks are graded in the browser first by the shared rules
+  // (utils/grading), against the drill's own content.
+  const parentQuestions = (parentContext as any)?.questionBank
+  React.useEffect(() => {
+    if (!editorStateJSON) return undefined
+    return registerUnitGradingData(`drill-${sessionId}`, {
+      contents: [editorStateJSON],
+      words: (dictionary || {}) as any,
+      questions: parentQuestions || {},
+    })
+  }, [sessionId, editorStateJSON, dictionary, parentQuestions])
+
   const syntheticUnit = useMemo(() => ({
     id: `drill-${sessionId}`,
     name: 'Practice Drill',
@@ -76,14 +94,54 @@ export default function DrillGradeAdapter({
     _version: 1,
   }), [sessionId, editorStateJSON])
 
-  // Synthetic grade — graded components read grade.data[nodeKey]
+  // The attempt's practice grade on the server; null until the first answer.
+  const [serverGrade, setServerGrade] = React.useState<Record<string, any> | null>(null)
+  const serverGradeRef = useRef<Record<string, any> | null>(null)
+  const startingRef = useRef<Promise<Record<string, any>> | null>(null)
+  React.useEffect(() => {
+    serverGradeRef.current = null
+    startingRef.current = null
+    setServerGrade(null)
+  }, [sessionId, blocks])
+
+  const applyServerGrade = useCallback((next: Record<string, any> | null | undefined) => {
+    if (!next?.id) return
+    const current = serverGradeRef.current
+    if (current && current.id !== next.id) return
+    if (current && Number(current._version ?? 0) > Number(next._version ?? 0)) return
+    serverGradeRef.current = next
+    setServerGrade(next)
+  }, [])
+
+  // Answer recorders call this before their first save (useResponseRecorder).
+  const createGrade = useCallback(async () => {
+    if (serverGradeRef.current?.id) return serverGradeRef.current
+    if (!startingRef.current) {
+      const starting = runGradeAction('startGrade', { practiceSessionID: sessionId })
+        .then(({ grade: started }) => {
+          if (!started?.id) throw new Error('Could not start the practice grade')
+          serverGradeRef.current = started
+          setServerGrade(started)
+          return started
+        })
+        .catch((error) => {
+          if (startingRef.current === starting) startingRef.current = null
+          throw error
+        })
+      startingRef.current = starting
+    }
+    return startingRef.current
+  }, [sessionId])
+
+  // Graded components read grade.data[blockKey] (this device's state) and
+  // save answers to grade.id.
   const grade = useMemo(() => ({
-    id: `drill-grade-${sessionId}`,
+    ...(serverGrade ?? {}),
+    id: serverGrade?.id,
     data: gradeData,
     complete: false,
     accuracy: null,
-    _version: 1,
-  }), [sessionId, gradeData])
+  }), [serverGrade, gradeData])
 
   // Stats computation
   const computeStats = useCallback((data: Record<string, any>): DrillStats => {
@@ -119,9 +177,11 @@ export default function DrillGradeAdapter({
     ...parentContext,
     // Synthetic unit with drill content as Lexical JSON
     unit: syntheticUnit,
-    // Local grade state
+    // Local grade state, and the attempt's grade on the server
     grade,
     saveGrade,
+    createGrade,
+    applyServerGrade,
     rubric: new Array(gradedBlockCount).fill(null),
     // Prevent real unit completion logic
     showUnitComplete: false,
@@ -132,7 +192,7 @@ export default function DrillGradeAdapter({
     workbookStats: null,
     // Empty recent grades — no re-take flow for drills
     recentGrades: [],
-  }), [parentContext, syntheticUnit, grade, saveGrade, gradedBlockCount])
+  }), [parentContext, syntheticUnit, grade, saveGrade, createGrade, applyServerGrade, gradedBlockCount])
 
   return (
     <UnitContext.Provider value={contextValue as any}>

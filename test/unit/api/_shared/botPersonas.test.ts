@@ -24,6 +24,7 @@ import {
   resolvePersona,
   filterToolsByPersona,
   buildPersonaSystemMessage,
+  buildPersonaContextMessage,
   resolveAgentConfig,
 } from "../../../../app/api/_shared/botPersonas";
 
@@ -96,19 +97,21 @@ describe("botPersonas", () => {
     });
   });
 
-  describe("buildPersonaSystemMessage", () => {
-    it("includes unit name in system message", () => {
+  describe("persona context", () => {
+    it("keeps unit content out of the system message", () => {
       const persona = resolvePersona(["Learners"]);
-      const msg = buildPersonaSystemMessage(persona, {
+      const context = {
         unit: { id: "u1", name: "Lesson 1", description: "First lesson" },
-      });
+      };
+      const msg = buildPersonaContextMessage(persona, context);
       expect(msg).toContain("Current Unit: Lesson 1");
       expect(msg).toContain("Description: First lesson");
+      expect(buildPersonaSystemMessage(persona)).not.toContain("First lesson");
     });
 
     it("includes course outline with current marker", () => {
       const persona = resolvePersona(["Learners"]);
-      const msg = buildPersonaSystemMessage(persona, {
+      const msg = buildPersonaContextMessage(persona, {
         unit: { id: "u2" },
         courseOutline: [
           { unitId: "u1", name: "Lesson 1", number: 1 },
@@ -122,11 +125,21 @@ describe("botPersonas", () => {
 
     it("includes grade status for Kai", () => {
       const persona = resolvePersona(["Learners"]);
-      const msg = buildPersonaSystemMessage(persona, {
+      const msg = buildPersonaContextMessage(persona, {
         grade: { complete: false, percentComplete: 50 },
       });
       expect(msg).toContain("In Progress");
       expect(msg).toContain("50%");
+    });
+
+    it("keeps memory data lower priority and mastery instructions in the system prompt", () => {
+      const persona = resolvePersona(["Learners"]);
+      const system = buildPersonaSystemMessage(persona);
+      const context = buildPersonaContextMessage(persona, { studentMemory: "private-memory-marker" });
+      expect(system).toContain("Nailed It Evaluation");
+      expect(system).not.toContain("private-memory-marker");
+      expect(context).toContain("private-memory-marker");
+      expect(context).not.toContain("Nailed It Evaluation");
     });
   });
 

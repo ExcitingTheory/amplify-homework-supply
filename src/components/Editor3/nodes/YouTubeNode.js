@@ -32,6 +32,8 @@ export class YouTubeNode extends DecoratorNode {
   exportJSON() {
     return {
       ...super.exportJSON(),
+      // The browser node is a block node, whose JSON carries its alignment.
+      format: this.__format || "",
       type: "youtube",
       version: 1,
       videoID: this.__id,
@@ -88,6 +90,17 @@ export class YouTubeNode extends DecoratorNode {
 
   isKeyboardSelectable() {
     return true;
+  }
+
+  // The browser node is a block node (DecoratorBlockNode): it sits at the
+  // top level and carries an alignment.
+  isInline() {
+    return false;
+  }
+
+  setFormat(format) {
+    const writable = this.getWritable();
+    writable.__format = format;
   }
 
   getId() {

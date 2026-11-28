@@ -18,6 +18,7 @@
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { 
   $addUpdateTag,
+  $createTextNode,
   $getSelection, 
   $isElementNode,
   $isRangeSelection,
@@ -44,11 +45,12 @@ import {
 } from '../components/AIContentSuggestionNode';
 import { $replaceWithMarkdown } from '../utils/insertMarkdown';
 import { limitContentCompletion } from './limitContentCompletion';
-import { spaceCompletion } from './completionSpacing';
+import { removeRepeatedText, spaceCompletion } from './completionSpacing';
 import {
   buildSuggestionReferenceCatalog,
   placeMeaningAfterWordBlocks,
   resolveSuggestionReferences,
+  withoutUnusableBlockLines,
 } from './suggestionReferences';
 import UnitContext from '../../../context/unitContext';
 import SectionContext from '../../../context/sectionContext';
@@ -59,6 +61,13 @@ import SettingsContext from '../../../context/settingsContext';
 const DEBOUNCE_DELAY = 800; // ms - wait for user to stop typing
 const MIN_WORDS = 3; // words in the current block before suggesting
 const ACCEPT_TAG = 'ai-completion-accept';
+
+// Showing, growing or removing the suggestion is not an edit, so it is kept
+// out of collaboration and must not move the page. Without
+// skip-scroll-into-view Lexical scrolls the node after the caret into view on
+// every update, and that node is the suggestion itself: as it streams in and
+// grows past the bottom of the screen the page jumps to show all of it.
+const SUGGESTION_TAGS = ['skip-collab', 'skip-scroll-into-view'];
 
 const wordSegmenter =
   typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
@@ -83,13 +92,17 @@ function countWords(text) {
 
 function $insertInlineSuggestion(selection, node) {
   const anchor = selection.anchor.getNode();
-  if ($isRootOrShadowRoot(anchor)) {
-    selection.insertNodes([node]);
-  } else if ($isElementNode(anchor)) {
+  // Ghost text lives inside the block being written. These updates skip
+  // collaboration, so a paragraph added at the root for it would exist only
+  // here: the shared document would never have it, and later edits would be
+  // spliced into the wrong place. No block under the caret, no ghost text.
+  if ($isRootOrShadowRoot(anchor)) return false;
+  if ($isElementNode(anchor)) {
     anchor.splice(selection.anchor.offset, 0, [node]);
   } else {
     anchor.insertAfter(node);
   }
+  return true;
 }
 
 function $textBeforeNode(node) {
@@ -193,7 +206,7 @@ function AIContentCompletion({ enabled }) {
       suggestionFiles.current = {};
       suggestionQuestions.current = {};
       suggestionPreviewContext.current = null;
-    }, { tag: 'skip-collab' });
+    }, { tag: SUGGESTION_TAGS });
   }, [editor]);
 
   useEffect(() => () => {
@@ -247,12 +260,12 @@ function AIContentCompletion({ enabled }) {
         // Create the inline suggestion at the anchor.
         console.log('Creating new suggestion node');
         const node = $createAIContentSuggestionNode(AI_SUGGESTION_UUID, text, suggestionPreviewContext.current);
+        if (!$insertInlineSuggestion(selection, node)) return;
         suggestionNodeKey.current = node.getKey();
-        $insertInlineSuggestion(selection, node);
       }
       
       currentSuggestion.current = text;
-    }, { tag: 'skip-collab' });
+    }, { tag: SUGGESTION_TAGS });
   }, [editor]);
 
   // Fetch AI suggestion
@@ -280,6 +293,13 @@ function AIContentCompletion({ enabled }) {
     
     const controller = new AbortController();
     abortController.current = controller;
+
+    // A plain continuation may repeat the end of the text (the route asks it
+    // to repeat the final word, so a cut-off word is finished and a new word
+    // gets its space). Prompted completions write a new block instead.
+    const withoutRepeat = (text) => (context?.mode
+      ? { text, pending: false }
+      : removeRepeatedText(text, prompt));
     
     // Show loading indicator
     editor.update(() => {
@@ -296,9 +316,10 @@ function AIContentCompletion({ enabled }) {
       }
       
       const loadingNode = $createAILoadingNode(AI_SUGGESTION_UUID);
-      suggestionNodeKey.current = loadingNode.getKey();
-      $insertInlineSuggestion(selection, loadingNode);
-    }, { tag: 'skip-collab' });
+      if ($insertInlineSuggestion(selection, loadingNode)) {
+        suggestionNodeKey.current = loadingNode.getKey();
+      }
+    }, { tag: SUGGESTION_TAGS });
     
     try {
       // Derive a draft summary from current editor headings
@@ -363,10 +384,17 @@ function AIContentCompletion({ enabled }) {
         
         if (completion) {
           console.log('Streaming chunk, total length:', completion.length);
+          const echo = withoutRepeat(completion);
+          if (echo.pending) continue;
           const bounded = context?.mode === 'prompted-completion'
             ? { text: completion, complete: false }
-            : limitContentCompletion(completion);
-          updateSuggestion(placeMeaningAfterWordBlocks(bounded.text));
+            : limitContentCompletion(echo.text);
+          const usable = withoutUnusableBlockLines(
+            placeMeaningAfterWordBlocks(bounded.text),
+            suggestionPreviewContext.current,
+          );
+          // Keep "Generating..." until there is something Tab could insert.
+          if (usable.trim()) updateSuggestion(usable);
           if (bounded.complete) {
             await reader.cancel();
             controller.abort();
@@ -384,8 +412,16 @@ function AIContentCompletion({ enabled }) {
       console.log('Final completion:', completion);
       const finalCompletion = context?.mode === 'prompted-completion'
         ? completion
-        : limitContentCompletion(completion).text;
-      updateSuggestion(placeMeaningAfterWordBlocks(finalCompletion.trimEnd()));
+        : limitContentCompletion(withoutRepeat(completion).text).text;
+      const usable = withoutUnusableBlockLines(
+        placeMeaningAfterWordBlocks(finalCompletion.trimEnd()),
+        suggestionPreviewContext.current,
+      ).trimEnd();
+      if (!usable.trim()) {
+        clearSuggestion();
+        return;
+      }
+      updateSuggestion(usable);
     } catch (error) {
       if (!controller.signal.aborted && error.name !== 'AbortError') {
         console.error('Error fetching suggestion:', error);
@@ -508,15 +544,43 @@ function AIContentCompletion({ enabled }) {
       return false;
     }
     abortController.current?.abort();
-    
-    editor.update(() => {
-      const node = $getNodeByKey(suggestionNodeKey.current);
-      if (node === null) {
-        return;
-      }
-      
-      // currentSuggestion already includes the separator shown in the ghost text.
-      const suggestion = currentSuggestion.current;
+
+    // currentSuggestion already includes the separator shown in the ghost text.
+    const suggestion = currentSuggestion.current;
+    const references = suggestionReferences.current;
+    const fileById = suggestionFiles.current;
+    const questionById = suggestionQuestions.current;
+    currentSuggestion.current = null;
+
+    // The ghost node was added with skip-collab, so the shared Yjs document
+    // never had it. Removing it in a synced update makes Lexical's Yjs binding
+    // splice a child Yjs does not have ("splice: could not find collab element
+    // node"), and the accepted text then never reaches co-authors or the
+    // saved history. So take it out unsynced and commit that first, then
+    // insert the accepted text as a normal, synced edit. Both run just after
+    // the key command's own update, as separate commits.
+    queueMicrotask(() => {
+      const nodeKey = suggestionNodeKey.current;
+      suggestionNodeKey.current = null;
+      suggestionReferences.current = {};
+      suggestionFiles.current = {};
+      suggestionQuestions.current = {};
+      if (nodeKey === null) return;
+
+      let position = null;
+      editor.update(() => {
+        const node = $getNodeByKey(nodeKey);
+        if (node === null || !node.isAttached()) return;
+        const previous = node.getPreviousSibling();
+        const parent = node.getParent();
+        position = previous
+          ? { afterKey: previous.getKey() }
+          : parent
+            ? { parentKey: parent.getKey(), index: node.getIndexWithinParent() }
+            : null;
+        node.remove();
+      }, { tag: SUGGESTION_TAGS, discrete: true });
+      if (!position) return;
 
       // Render the markdown into real nodes; surrounding whitespace is kept
       // outside the parser because markdown parsing would trim it.
@@ -525,38 +589,33 @@ function AIContentCompletion({ enabled }) {
       try {
         resolvedMarkdown = resolveSuggestionReferences(
           suggestion.slice(leadingWhitespace.length),
-          suggestionReferences.current,
-          suggestionFiles.current,
-          suggestionQuestions.current,
+          references,
+          fileById,
+          questionById,
         );
       } catch (error) {
         console.error("[AIContentCompletionPlugin] Rejected invalid block reference:", error);
-        node.remove();
-        suggestionNodeKey.current = null;
-        currentSuggestion.current = null;
-        suggestionReferences.current = {};
-        suggestionFiles.current = {};
-        suggestionQuestions.current = {};
         return;
       }
-      $replaceWithMarkdown(
-        node,
-        resolvedMarkdown,
-        leadingWhitespace,
-        {
-          fileById: suggestionFiles.current,
-          questionById: suggestionQuestions.current,
-        },
-      );
-      
-      // Clear refs
-      suggestionNodeKey.current = null;
-      currentSuggestion.current = null;
-      suggestionReferences.current = {};
-      suggestionFiles.current = {};
-      suggestionQuestions.current = {};
-    }, { tag: ACCEPT_TAG });
-    
+
+      editor.update(() => {
+        const placeholder = $createTextNode('');
+        const after = position.afterKey ? $getNodeByKey(position.afterKey) : null;
+        const parent = position.parentKey ? $getNodeByKey(position.parentKey) : null;
+        if (after?.isAttached()) {
+          after.insertAfter(placeholder);
+        } else if ($isElementNode(parent) && parent.isAttached()) {
+          parent.splice(Math.min(position.index, parent.getChildrenSize()), 0, [placeholder]);
+        } else {
+          return;
+        }
+        $replaceWithMarkdown(placeholder, resolvedMarkdown, leadingWhitespace, {
+          fileById,
+          questionById,
+        });
+      }, { tag: ACCEPT_TAG, discrete: true });
+    });
+
     return true;
   }, [editor]);
   

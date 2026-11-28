@@ -81,6 +81,7 @@ export const SCHEMA: Record<string, TypeSpec> = {
     ],
   },
   CreateDocumentInput: { inputFields: ["id", "owner", "filename", "deletedAt", "deletedBy"] },
+  CreateSectionInput: { inputFields: ["id", "owner", "name", "deletedAt", "deletedBy"] },
 
   ParsedContent: {
     fields: [

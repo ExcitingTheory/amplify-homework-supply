@@ -11,6 +11,18 @@ vi.mock("aws-amplify/storage", () => ({
   list: (...args: any[]) => mockList(...args),
 }));
 
+const mockFetchAuthSession = vi.fn();
+vi.mock("aws-amplify/auth", () => ({
+  fetchAuthSession: (...args: any[]) => mockFetchAuthSession(...args),
+}));
+
+const mockGetUnitDraftUrl = vi.fn();
+vi.mock("@/utils/amplifyClient", () => ({
+  getAmplifyClient: () => ({
+    queries: { getUnitDraftUrl: (...args: any[]) => mockGetUnitDraftUrl(...args) },
+  }),
+}));
+
 import {
   saveDraftContent,
   publishContent,
@@ -26,16 +38,18 @@ const TEST_UNIT_ID = "unit-456";
 describe("unitContentStorage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
+    mockFetchAuthSession.mockResolvedValue({ identityId: TEST_IDENTITY_ID });
   });
 
   describe("saveDraftContent", () => {
-    it("uploads content to the correct protected path", async () => {
+    it("uploads content to the owner's private path", async () => {
       mockUploadData.mockReturnValue({ result: Promise.resolve({}) });
 
       await saveDraftContent(TEST_IDENTITY_ID, TEST_UNIT_ID, '{"root":{}}');
 
       expect(mockUploadData).toHaveBeenCalledWith({
-        path: `protected/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/draft.json`,
+        path: `private/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/draft.json`,
         data: '{"root":{}}',
         options: { contentType: "application/json" },
       });
@@ -43,7 +57,7 @@ describe("unitContentStorage", () => {
   });
 
   describe("loadContent", () => {
-    it("loads draft from protected path for instructors", async () => {
+    it("loads the owner's draft from their private path", async () => {
       mockDownloadData.mockReturnValue({
         result: Promise.resolve({
           body: { text: () => Promise.resolve('{"root":{}}') },
@@ -54,11 +68,11 @@ describe("unitContentStorage", () => {
 
       expect(result).toBe('{"root":{}}');
       expect(mockDownloadData).toHaveBeenCalledWith({
-        path: `protected/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/draft.json`,
+        path: `private/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/draft.json`,
       });
     });
 
-    it("loads published from protected path for learners", async () => {
+    it("loads published from the protected units path for learners", async () => {
       mockDownloadData.mockReturnValue({
         result: Promise.resolve({
           body: { text: () => Promise.resolve('{"root":{}}') },
@@ -77,13 +91,79 @@ describe("unitContentStorage", () => {
       });
     });
 
-    it("returns null when content does not exist", async () => {
+    it("returns null when the owner's draft does not exist", async () => {
       mockDownloadData.mockReturnValue({
         result: Promise.reject(new Error("NoSuchKey")),
       });
 
       const result = await loadContent(TEST_IDENTITY_ID, TEST_UNIT_ID, "draft");
       expect(result).toBeNull();
+    });
+
+    describe("a draft the caller does not own", () => {
+      const signedUrl = "https://bucket.s3.amazonaws.com/private/x/units/unit-456/draft.json?sig";
+
+      beforeEach(() => {
+        mockFetchAuthSession.mockResolvedValue({ identityId: "us-east-1:coauthor" });
+      });
+
+      it("reads it through the signed URL from getUnitDraftUrl", async () => {
+        mockGetUnitDraftUrl.mockResolvedValue({ data: signedUrl });
+        const fetchMock = vi.fn().mockResolvedValue({
+          ok: true,
+          status: 200,
+          text: () => Promise.resolve('{"shared":true}'),
+        });
+        vi.stubGlobal("fetch", fetchMock);
+
+        const result = await loadContent(TEST_IDENTITY_ID, TEST_UNIT_ID, "draft");
+
+        expect(result).toBe('{"shared":true}');
+        expect(mockGetUnitDraftUrl).toHaveBeenCalledWith({ unitId: TEST_UNIT_ID });
+        expect(fetchMock).toHaveBeenCalledWith(signedUrl);
+        expect(mockDownloadData).not.toHaveBeenCalled();
+      });
+
+      it("shows the published copy when the caller has no access", async () => {
+        mockGetUnitDraftUrl.mockResolvedValue({ data: null });
+        mockDownloadData.mockReturnValue({
+          result: Promise.resolve({
+            body: { text: () => Promise.resolve('{"published":true}') },
+          }),
+        });
+
+        const result = await loadContent(TEST_IDENTITY_ID, TEST_UNIT_ID, "draft");
+
+        expect(result).toBe('{"published":true}');
+        expect(mockDownloadData).toHaveBeenCalledWith({
+          path: `protected/units/${TEST_UNIT_ID}/published.json`,
+        });
+      });
+
+      it("shows the published copy when no draft has been saved", async () => {
+        mockGetUnitDraftUrl.mockResolvedValue({ data: signedUrl });
+        vi.stubGlobal(
+          "fetch",
+          vi.fn().mockResolvedValue({ ok: false, status: 403 }),
+        );
+        mockDownloadData.mockReturnValue({
+          result: Promise.resolve({
+            body: { text: () => Promise.resolve('{"published":true}') },
+          }),
+        });
+
+        const result = await loadContent(TEST_IDENTITY_ID, TEST_UNIT_ID, "draft");
+        expect(result).toBe('{"published":true}');
+      });
+
+      it("returns null when the draft URL cannot be fetched right now", async () => {
+        mockGetUnitDraftUrl.mockResolvedValue({ errors: [{ message: "boom" }] });
+
+        const result = await loadContent(TEST_IDENTITY_ID, TEST_UNIT_ID, "draft");
+
+        expect(result).toBeNull();
+        expect(mockDownloadData).not.toHaveBeenCalled();
+      });
     });
   });
 
@@ -100,14 +180,14 @@ describe("unitContentStorage", () => {
 
       // Should download draft
       expect(mockDownloadData).toHaveBeenCalledWith({
-        path: `protected/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/draft.json`,
+        path: `private/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/draft.json`,
       });
 
-      // Should upload only to history (protected/) — published.json is written by the publishUnit Lambda
+      // Should upload only to history (private/); published.json is written by the publishUnit Lambda
       expect(mockUploadData).toHaveBeenCalledTimes(1);
       expect(mockUploadData).toHaveBeenCalledWith(
         expect.objectContaining({
-          path: `protected/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/history/v5.json`,
+          path: `private/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/history/v5.json`,
           data: '{"root":{"children":[]}}',
         }),
       );
@@ -130,7 +210,7 @@ describe("unitContentStorage", () => {
 
       expect(result).toBe('{"version":3}');
       expect(mockDownloadData).toHaveBeenCalledWith({
-        path: `protected/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/history/v3.json`,
+        path: `private/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/history/v3.json`,
       });
     });
 
@@ -162,7 +242,7 @@ describe("unitContentStorage", () => {
       expect(result).toBe(true);
       // Should upload restored content as draft
       expect(mockUploadData).toHaveBeenCalledWith({
-        path: `protected/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/draft.json`,
+        path: `private/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/draft.json`,
         data: '{"restored":true}',
         options: { contentType: "application/json" },
       });
@@ -184,16 +264,16 @@ describe("unitContentStorage", () => {
       mockList.mockResolvedValue({
         items: [
           {
-            path: `protected/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/history/v1.json`,
+            path: `private/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/history/v1.json`,
           },
           {
-            path: `protected/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/history/v3.json`,
+            path: `private/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/history/v3.json`,
           },
           {
-            path: `protected/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/history/v2.json`,
+            path: `private/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/history/v2.json`,
           },
           {
-            path: `protected/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/history/v10.json`,
+            path: `private/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/history/v10.json`,
           },
         ],
       });
@@ -202,7 +282,7 @@ describe("unitContentStorage", () => {
 
       expect(versions).toEqual([10, 3, 2, 1]);
       expect(mockList).toHaveBeenCalledWith({
-        path: `protected/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/history/`,
+        path: `private/${TEST_IDENTITY_ID}/units/${TEST_UNIT_ID}/history/`,
       });
     });
 

@@ -48,6 +48,8 @@ import {
 } from "lexical";
 import { mergeRegister } from "@lexical/utils";
 import DictionaryContext from "../../../../context/dictionaryContext";
+import UnitContext from "../../../../context/unitContext";
+import { orderQuestionBank } from "../../../../utils/questionBankOrder";
 import { $isCustomAINode } from "../../plugins/CustomAIPlugin";
 import type { CustomAIInputMode } from "../../plugins/CustomAIPlugin";
 import { ExerciseBlockCard } from "../../components/ExerciseBlockCard";
@@ -91,6 +93,10 @@ export default React.memo(function CustomAIEditor({
   >(allowedInput?.length > 0 ? allowedInput : ["text"]);
 
   const { questionBank } = React.useContext(DictionaryContext);
+  // Questions linked to this lesson, listed first in the picker below.
+  const lessonQuestionBank = (
+    React.useContext(UnitContext) as { questionBank?: Record<string, unknown> } | undefined
+  )?.questionBank;
   const questionBankMap = React.useMemo(
     () => (questionBank || {}) as Record<string, any>,
     [questionBank],
@@ -164,8 +170,10 @@ export default React.memo(function CustomAIEditor({
   // Available questions for the autocomplete
   const availableQuestions = React.useMemo(() => {
     const usedIds = new Set(questionIDs || []);
-    return Object.values(questionBankMap)
-      .filter((q: any) => q && !usedIds.has(q.id))
+    return orderQuestionBank(
+      Object.values(questionBankMap).filter((q: any) => q && !usedIds.has(q.id)),
+      Object.keys(lessonQuestionBank || {}),
+    )
       .map((q: any) => ({
         id: q.id,
         prompt:
@@ -173,7 +181,7 @@ export default React.memo(function CustomAIEditor({
           q.question ||
           t("customAIEditor.questionFallback", { id: q.id }),
       }));
-  }, [questionBankMap, questionIDs, t]);
+  }, [questionBankMap, lessonQuestionBank, questionIDs, t]);
 
   const addQuestion = React.useCallback(
     (questionId: string) => {

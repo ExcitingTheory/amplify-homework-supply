@@ -7,6 +7,10 @@ import { uploadData } from "aws-amplify/storage";
 import UnitContext from "../../../context/unitContext";
 import { getAmplifyClient } from "../../../utils/amplifyClient";
 import getCachedUrl from "../../../utils/getCachedUrl";
+import { blockRefs } from "../../../utils/gradedBlocks";
+import { gradeAnswer } from "../../../utils/serverGrading";
+import { useResponseRecorder } from "../../../hooks/useResponseRecorder";
+import { buildResponse, INPUT_METHOD } from "../../../utils/studentResponses";
 import {
   type CallResponseScript,
   type CallResponseResponseCue,
@@ -31,7 +35,6 @@ import {
 } from "../hooks/useCallResponseSession";
 import FrequencyRingVisualizer from "./FrequencyRingVisualizer";
 import CallResponseSlideView from "./CallResponseSlideView";
-import { TRANSCRIPTION_MODEL } from "../../../utils/transcriptionModel";
 import { speechRecorderOptions } from "../../../utils/audioRecordingFormat";
 
 interface CallResponsePlayerProps {
@@ -56,24 +59,24 @@ function readGradeData(value: unknown): Record<string, unknown> {
   return value;
 }
 
-function parseVerifiedTranscript(value: string): string {
-  const parsed: unknown = JSON.parse(value);
-  if (
-    !isRecord(parsed) ||
-    typeof parsed.transcript !== "string" ||
-    parsed.transcript.trim().length === 0
-  ) {
-    throw new Error("Audio verification returned no transcript");
-  }
-  return parsed.transcript;
-}
-
 export default function CallResponsePlayer({
   blockId,
   script,
   preview = false,
 }: CallResponsePlayerProps) {
-  const { unit, grade, saveGrade, session } = React.useContext(UnitContext);
+  const { unit, grade, saveGrade, session, createGrade } =
+    React.useContext(UnitContext);
+  // Grade data and answers are saved under the block's ref from the unit
+  // content, which the server can match; older grades used the node key.
+  const gradeKey = React.useMemo(
+    () => blockRefs.callResponse(script.id),
+    [script.id],
+  );
+  const recordResponse = useResponseRecorder({
+    grade,
+    blockKey: gradeKey,
+    createGrade,
+  });
   const t = useTranslations("common");
   const sessionController = useCallResponseSession(script);
   const advanceCue = sessionController.advance;
@@ -115,7 +118,8 @@ export default function CallResponsePlayer({
       })),
     [responses],
   );
-  const savedBlock = gradeDataRef.current[blockId];
+  const savedBlock =
+    gradeDataRef.current[gradeKey] ?? gradeDataRef.current[blockId];
   const savedCues: Record<string, CueGrade> =
     isRecord(savedBlock) && isRecord(savedBlock.cues)
       ? (savedBlock.cues as Record<string, CueGrade>)
@@ -180,7 +184,7 @@ export default function CallResponsePlayer({
         response.accept,
       );
       const currentData = gradeDataRef.current;
-      const savedBlock = currentData[blockId];
+      const savedBlock = currentData[gradeKey] ?? currentData[blockId];
       const savedCues =
         isRecord(savedBlock) && isRecord(savedBlock.cues)
           ? (savedBlock.cues as Record<string, CueGrade>)
@@ -196,12 +200,12 @@ export default function CallResponsePlayer({
         },
       };
       const gradedBlock = summarizeBlockGrade(gradableResponses, nextCues);
-      const updatedGrade = { ...currentData, [blockId]: gradedBlock };
+      const updatedGrade = { ...currentData, [gradeKey]: gradedBlock };
       gradeDataRef.current = updatedGrade;
       await saveGrade(updatedGrade);
       setSavedGradeCount((count) => count + 1);
     },
-    [blockId, gradableResponses, saveGrade],
+    [blockId, gradeKey, gradableResponses, saveGrade],
   );
 
   const saveSlideGrade = React.useCallback(
@@ -210,7 +214,7 @@ export default function CallResponsePlayer({
       gradingQueueRef.current = gradingQueueRef.current
         .then(async () => {
           const currentData = gradeDataRef.current;
-          const savedBlock = currentData[blockId];
+          const savedBlock = currentData[gradeKey] ?? currentData[blockId];
           const savedCues =
             isRecord(savedBlock) && isRecord(savedBlock.cues)
               ? (savedBlock.cues as Record<string, CueGrade>)
@@ -221,7 +225,7 @@ export default function CallResponsePlayer({
           };
           const updatedGrade = {
             ...currentData,
-            [blockId]: summarizeBlockGrade(gradableResponses, nextCues),
+            [gradeKey]: summarizeBlockGrade(gradableResponses, nextCues),
           };
           gradeDataRef.current = updatedGrade;
           await saveGrade(updatedGrade);
@@ -236,7 +240,7 @@ export default function CallResponsePlayer({
           );
         });
     },
-    [blockId, gradableResponses, preview, saveGrade],
+    [blockId, gradeKey, gradableResponses, preview, saveGrade],
   );
 
   const queueGrading = React.useCallback(
@@ -264,26 +268,30 @@ export default function CallResponsePlayer({
 
           const audioUrl = await getCachedUrl(audioPath);
           if (!audioUrl) throw new Error("Unable to create an audio URL");
-          const expectedTerms = [response.expected, ...response.accept]
-            .filter((term) => term.trim().length >= 3)
-            .join(", ");
-          const client = getAmplifyClient();
-          const verification = await client.queries.verifyAudioUrl({
-            expected: response.expected,
-            audioUrl,
-            model: TRANSCRIPTION_MODEL,
-            chatModel: "gpt-4o-mini",
-            ...(expectedTerms ? { prompt: expectedTerms } : {}),
+          // The server transcribes the recording and scores it against this
+          // cue's answers in the unit; only its verdict is stored.
+          const graded = await gradeAnswer({
+            unitId,
+            blockRef: gradeKey,
+            questionKey: response.id,
+            answer: { inputMethod: "audio", audioPath, audioUrl },
           });
-          if (verification.errors?.length) {
-            throw new Error(
-              `Audio transcription failed: ${JSON.stringify(verification.errors)}`,
-            );
+          if (graded.error) throw new Error(graded.error);
+          const transcript = String(graded.result?.transcript ?? "");
+          if (!graded.pending && !transcript.trim()) {
+            throw new Error("Audio verification returned no transcript");
           }
-          if (typeof verification.data !== "string") {
-            throw new Error("Audio verification returned no result");
-          }
-          const transcript = parseVerifiedTranscript(verification.data);
+          await recordResponse(
+            response.id,
+            buildResponse({
+              inputMethod: INPUT_METHOD.audio,
+              prompt: response.expected,
+              audioPath,
+              transcript,
+              result: graded.pending ? undefined : graded.result,
+            }),
+            { token: graded.token, pending: graded.pending },
+          );
           await saveResponseGrade(response, transcript, audioPath, attempt);
         })
         .catch((gradingError: unknown) => {
@@ -295,7 +303,7 @@ export default function CallResponsePlayer({
           );
         });
     },
-    [blockId, saveResponseGrade, session?.identityId, unit?.id],
+    [blockId, gradeKey, recordResponse, saveResponseGrade, session?.identityId, unit?.id],
   );
 
   const finishResponse = React.useCallback(() => {

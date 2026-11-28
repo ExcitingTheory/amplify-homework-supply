@@ -169,6 +169,20 @@ const UPDATE_MUTATIONS: Record<SupportedModel, string> = {
 };
 
 /**
+ * client.graphql rejects with the whole result ({ data, errors }) when the
+ * response has errors, and that object surfaces to AppSync as
+ * "[object Object]". Hand it back as a result so callers can report it.
+ */
+async function runGraphql(query: string, variables: Record<string, unknown>) {
+  try {
+    return (await getDataClient().graphql({ query, variables })) as any;
+  } catch (error: any) {
+    if (error && Array.isArray(error.errors)) return error;
+    throw error;
+  }
+}
+
+/**
  * Fetch current _version for a record, then write moderation result to its `moderation` field.
  * This is the server-authoritative write — frontend cannot bypass.
  */
@@ -183,14 +197,11 @@ async function persistModerationToRecord(
   },
   caller: { userId: string; username: string; groups: string[] },
 ): Promise<void> {
-  const client = getDataClient();
-
   // Step 1: Get current _version _lastChangedAt _deleted
   const getQuery = GET_QUERIES[modelName];
-  const { data: getData, errors: getErrors } = (await client.graphql({
-    query: getQuery,
-    variables: { id: recordId },
-  })) as any;
+  const { data: getData, errors: getErrors } = await runGraphql(getQuery, {
+    id: recordId,
+  });
 
   if (getErrors?.length) {
     console.error(
@@ -225,16 +236,13 @@ async function persistModerationToRecord(
   const moderationField = buildModerationField(moderationResult);
 
   const updateMutation = UPDATE_MUTATIONS[modelName];
-  const { errors: updateErrors } = (await client.graphql({
-    query: updateMutation,
-    variables: {
-      input: {
-        id: recordId,
-        _version: currentVersion ?? 1,
-        moderation: moderationField,
-      },
+  const { errors: updateErrors } = await runGraphql(updateMutation, {
+    input: {
+      id: recordId,
+      _version: currentVersion ?? 1,
+      moderation: moderationField,
     },
-  })) as any;
+  });
 
   if (updateErrors?.length) {
     console.error(
@@ -329,7 +337,8 @@ export const handler: Handler = async (event: any, context: any) => {
     return result;
   } catch (error) {
     console.error(`[Moderation Handler Error] ${operationName}:`, error);
-    throw error;
+    // Anything that is not an Error reaches AppSync as "[object Object]".
+    throw error instanceof Error ? error : new Error(JSON.stringify(error));
   }
 };
 
@@ -379,6 +388,55 @@ async function handleModerateContent(args: any): Promise<any> {
   }
 }
 
+const MAX_MODERATION_IMAGE_BYTES = 20 * 1024 * 1024;
+
+function sniffImageType(bytes: Buffer): string | null {
+  if (bytes.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) {
+    return "image/png";
+  }
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return "image/jpeg";
+  if (bytes.subarray(0, 3).toString("latin1") === "GIF") return "image/gif";
+  if (
+    bytes.subarray(0, 4).toString("latin1") === "RIFF" &&
+    bytes.subarray(8, 12).toString("latin1") === "WEBP"
+  ) {
+    return "image/webp";
+  }
+  return null;
+}
+
+/**
+ * OpenAI downloads image URLs itself, and some hosts refuse it ("400 Could
+ * not download file from URL provided"). Download the image here, as
+ * moderateAudio does, and send it inline as a data URL.
+ */
+async function imageAsDataUrl(imageUrl: string): Promise<string> {
+  const response = await fetch(imageUrl);
+  if (!response.ok) {
+    throw new Error(
+      `Failed to fetch image: ${response.status} ${response.statusText}`,
+    );
+  }
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.byteLength > MAX_MODERATION_IMAGE_BYTES) {
+    throw new Error("Image is too large to moderate (limit 20 MB)");
+  }
+  // S3 objects uploaded without a content type come back as
+  // binary/octet-stream, so check the bytes before trusting the header.
+  const headerType = (response.headers.get("content-type") || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  const mimeType =
+    sniffImageType(bytes) ?? (headerType.startsWith("image/") ? headerType : null);
+  if (!mimeType) {
+    throw new Error(
+      `URL is not an image (content type: ${headerType || "unknown"})`,
+    );
+  }
+  return `data:${mimeType};base64,${bytes.toString("base64")}`;
+}
+
 /**
  * Moderate image content using omni-moderation-latest multi-modal input
  * Accepts an image URL (S3 presigned URL or public URL)
@@ -406,7 +464,7 @@ async function handleModerateImage(args: any): Promise<any> {
         {
           type: "image_url",
           image_url: {
-            url: imageUrl,
+            url: await imageAsDataUrl(imageUrl),
           },
         },
       ],

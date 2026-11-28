@@ -267,9 +267,76 @@ function questionKey(cardKey: string, field: string): string {
   return `${cardKey}::${field}`;
 }
 
+// Quiz blocks hold their answer options inline ({ id, answer, correct }); the
+// workbook's QuizComponent reads item.answer and item.correct. Lists of question
+// ids rendered as empty, disabled checkboxes.
+const QUIZ_FIELDS_BY_GROUP: Record<string, readonly string[]> = {
+  trump: ["attribution", "hebrewLetter"],
+  ace: ["element", "sephira"],
+  small: ["decanSign", "decanPlanet", "sephira"],
+  court: ["element", "sephira"],
+};
+
+const QUIZ_FIELD_LABELS: Record<string, string> = {
+  attribution: "astrological attribution",
+  hebrewLetter: "Hebrew letter",
+  element: "element",
+  sephira: "sephira",
+  decanSign: "zodiac sign",
+  decanPlanet: "decan planet",
+};
+
+function stableIndex(text: string, modulo: number): number {
+  let hash = 0;
+  for (const character of text) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+  return modulo > 0 ? hash % modulo : 0;
+}
+
+/** A one-question multiple-choice check for a card, with distractors drawn from other cards. */
+export function multipleChoiceForCard(
+  card: ThothCard,
+  pool: readonly ThothCard[],
+): SerializedLexicalNode[] {
+  const fields = QUIZ_FIELDS_BY_GROUP[card.group] ?? [];
+  const fact = fields
+    .map((field) => card.facts.find((candidate) => candidate.field === field && candidate.value))
+    .find((candidate) => candidate !== undefined);
+  if (!fact) return [];
+  const distractors = [
+    ...new Set(
+      pool.flatMap((other) =>
+        other.key === card.key
+          ? []
+          : other.facts
+              .filter((candidate) => candidate.field === fact.field && candidate.value && candidate.value !== fact.value)
+              .map((candidate) => candidate.value),
+      ),
+    ),
+  ];
+  if (distractors.length === 0) return [];
+  const start = stableIndex(card.key, distractors.length);
+  const picked = [...new Set([0, 1, 2].map((offset) => distractors[(start + offset) % distractors.length]))];
+  const options = [
+    { id: `${card.key}::${fact.field}::answer`, answer: fact.value, correct: true },
+    ...picked.map((value, index) => ({
+      id: `${card.key}::${fact.field}::option-${index + 1}`,
+      answer: value,
+      correct: false,
+    })),
+  ];
+  // Rotate so the right answer is not always first.
+  const shift = stableIndex(`${card.key}:${fact.field}`, options.length);
+  const ordered = [...options.slice(shift), ...options.slice(0, shift)];
+  const label = QUIZ_FIELD_LABELS[fact.field] ?? fact.field;
+  return [
+    paragraph(`What is the ${label} of ${card.title}?`),
+    { type: "quiz", version: 1, data: ordered } as unknown as SerializedLexicalNode,
+  ];
+}
+
 function buildCardNodes(
   cards: ThothCard[],
-  questionIDsByCardField: Record<string, string>,
+  pool: readonly ThothCard[],
   callResponseBlock?: (card: ThothCard) => SerializedLexicalNode,
 ): SerializedLexicalNode[] {
   const nodes: SerializedLexicalNode[] = [];
@@ -280,17 +347,7 @@ function buildCardNodes(
     } else {
       nodes.push(heading(card.title, "h2"));
     }
-
-    const cardQuestions = card.facts
-      .map((fact) => questionIDsByCardField[questionKey(card.key, fact.field)])
-      .filter((id): id is string => typeof id === "string" && id.length > 0);
-    if (cardQuestions.length > 0) {
-      nodes.push({
-        type: "quiz",
-        version: 1,
-        data: cardQuestions,
-      });
-    }
+    nodes.push(...multipleChoiceForCard(card, pool));
     if (callResponseBlock) {
       nodes.push(callResponseBlock(card));
     }
@@ -334,35 +391,13 @@ export function buildThothUnits(
     const children: SerializedLexicalNode[] = [
       heading(spec.name, "h1"),
       paragraph(spec.description),
-      ...buildCardNodes(
-        cards,
-        options.questionIDsByCardField ?? {},
-        options.callResponseBlock,
-      ),
+      ...buildCardNodes(cards, groundTruth.cards, options.callResponseBlock),
     ];
 
     for (const wordID of wordIDs) {
       children.push({ type: "word-block", version: 1, wordID, format: "" });
     }
 
-    if (spec.key === "orientation" && questionIDs.length > 0) {
-      children.push({
-        type: "quiz",
-        version: 1,
-        data: questionIDs.filter((_, index) => {
-          const card = cards.find((candidate) =>
-            candidate.facts.some(
-              (fact) =>
-                fact.field.startsWith("sephira") &&
-                options.questionIDsByCardField?.[
-                  questionKey(candidate.key, fact.field)
-                ] === questionIDs[index],
-            ),
-          );
-          return Boolean(card);
-        }),
-      });
-    }
 
     if (spec.key === "courts") {
       const birthdayQuestion = Object.entries(

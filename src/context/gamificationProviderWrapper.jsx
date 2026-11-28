@@ -104,6 +104,7 @@ export function GamificationProviderWrapper({
       studentId={studentId}
       sectionID={sectionID}
       sectionIDs={sectionIDs}
+      explicitSectionID={sectionIDProp}
       sections={sections}
       assignments={assignments}
     >

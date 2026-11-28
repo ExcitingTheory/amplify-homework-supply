@@ -98,27 +98,42 @@ describe("revokeCollabAccess", () => {
 
   it("treats a read-write to read-only downgrade as a revocation", async () => {
     const { calls, dependencies } = setup({
-      records: [connection("learner.tab", "unit:u1", "rw")],
-      readableGroups: ["section-1-learners"],
-      groups: ["section-1-learners"],
+      records: [connection("assistant.tab", "unit:u1", "rw", "assistant")],
+      readableGroups: ["section-1-instructors"],
+      groups: ["section-1-instructors"],
     });
 
     await revokeCollabAccess({ docKeys: ["unit:u1"] }, dependencies);
 
-    expect(calls).toEqual(["publish hs/env/c/learner.tab/i unit:u1", "delete learner.tab"]);
+    expect(calls).toEqual([
+      "publish hs/env/c/assistant.tab/i unit:u1",
+      "delete assistant.tab",
+    ]);
   });
 
   it("leaves connections that are still authorized untouched", async () => {
     const { calls, dependencies } = setup({
-      records: [connection("learner.tab", "unit:u1", "r")],
-      readableGroups: ["section-1-learners"],
-      groups: ["section-1-learners"],
+      records: [connection("assistant.tab", "unit:u1", "r", "assistant")],
+      readableGroups: ["section-1-instructors"],
+      groups: ["section-1-instructors"],
     });
 
-    const result = await revokeCollabAccess({ subs: ["learner"] }, dependencies);
+    const result = await revokeCollabAccess({ subs: ["assistant"] }, dependencies);
 
     expect(result).toEqual({ checked: 1, revoked: [] });
     expect(calls).toEqual([]);
+  });
+
+  it("disconnects a learner reading a unit's live document", async () => {
+    const { calls, dependencies } = setup({
+      records: [connection("learner.tab", "unit:u1", "r")],
+      readableGroups: ["section-1-instructors", "section-1-learners"],
+      groups: ["section-1-learners"],
+    });
+
+    await revokeCollabAccess({ subs: ["learner"] }, dependencies);
+
+    expect(calls).toEqual(["publish hs/env/c/learner.tab/i unit:u1", "delete learner.tab"]);
   });
 
   it("force-revokes all rooms for a disabled user", async () => {

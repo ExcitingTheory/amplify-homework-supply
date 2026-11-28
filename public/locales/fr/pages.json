@@ -14,6 +14,7 @@
     "editUnit": "Modifier l'unité",
     "greetingAfternoon": "Bon après-midi, {name}",
     "greetingEvening": "Bonsoir, {name}",
+    "greetingWithStreak": "{greeting}. Vous êtes sur une série de {count} jours ! 🔥",
     "greetingMorning": "Bonjour, {name}",
     "joinSection": "Rejoindre la section ?",
     "myAssignments": "Mes devoirs",

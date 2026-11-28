@@ -203,24 +203,23 @@ from a private seed, never committed. One-time local setup:
 
 
 ```bash
-node -e "console.log(crypto.randomUUID())"
-```
-
-```bash
-echo "TEST_USER_PASSWORD_SEED='<same-value-you-set-above>'" >> .env.test
-npx ampx sandbox secret set TEST_USER_PASSWORD_SEED    # pick a random value
+node scripts/setup-secrets.mjs                         # password seed + grading signing secret
 npx ampx sandbox                                       # keep running in a terminal
 npx ampx sandbox seed                                  # separate terminal, after sandbox is up
 npm run test:integration
 ```
 
-See [amplify/seed/README.md](./amplify/seed/README.md) for what the seed script creates.
+See [amplify/seed/README.md](./amplify/seed/README.md) for what the seed script creates,
+and [Secrets Setup](./docs/SECRETS_SETUP.md) for both secrets, deployed branches and rotation.
 
 ## Documentation
 
 ### Getting Started
 - [Quick Start](./docs/QUICK_START.md) — Links and communication channels
 - [Onboarding](./docs/ONBOARDING.md) — Developer setup
+- [Secrets Setup](./docs/SECRETS_SETUP.md): the password seed and the grading signing secret
+- [SSR Compute Role](./docs/SSR_COMPUTE_ROLE.md): the AWS access the hosted Next.js server has, per branch
+- [On-device Models](./docs/ON_DEVICE_MODELS.md): the search and offline tutor models, served from our CDN
 - [Storybook Onboarding](./docs/STORYBOOK_ONBOARDING.md) — Adding components
 
 ### Technical Reference

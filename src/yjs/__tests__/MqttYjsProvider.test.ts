@@ -6,6 +6,7 @@ import {
   encodeSyncUpdate,
 } from "../mqttCodec";
 import type { CollabMqttRoomEvents } from "../mqttConnectionManager";
+import { decodeCollabPersistPayload } from "../collabPersist";
 import { ChatCollaborationProvider } from "../ChatCollaborationProvider";
 import { PeerReviewRoomProvider } from "../PeerReviewRoomProvider";
 
@@ -91,7 +92,67 @@ describe("YjsDocProvider MQTT provider", () => {
     );
     expect(published.some(([, channel]) => channel === "u")).toBe(true);
     expect(published.some(([, channel]) => channel === "a")).toBe(true);
-    expect(published.some(([, channel]) => channel === "p")).toBe(true);
+    const persisted = published.find(([, channel]) => channel === "p");
+    expect(persisted).toBeDefined();
+    // The compactor only accepts sync frames carrying a Yjs update.
+    const persistPayload = decodeCollabPersistPayload(persisted?.[2] as Uint8Array);
+    expect(persistPayload.type).toBe("update");
+  });
+
+  it("waits for a reconnecting shard before persisting for publish", async () => {
+    provider = new YjsDocProvider({
+      docName: "unit-unit-1",
+      collabDocKey: "unit:unit-1",
+      connect: true,
+      persistence: false,
+    });
+    const events = mocks.getRoomEvents() as CollabMqttRoomEvents;
+    events.onStatus("connected");
+    await vi.advanceTimersByTimeAsync(0);
+    // A room-set change, ticket refresh or dropped socket reconnects the shard.
+    events.onStatus("connecting");
+    provider.getText("body").insert(0, "publish after reconnect");
+    const targetStateVector = Y.encodeStateVector(provider.getDoc());
+    mocks.manager.publish.mockClear();
+
+    let settled = false;
+    const waiting = provider.waitForPersistence().finally(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(settled).toBe(false);
+    expect(mocks.manager.publish.mock.calls.some(([, channel]) => channel === "p"))
+      .toBe(false);
+
+    events.onStatus("connected");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.manager.publish.mock.calls.some(([, channel]) => channel === "p"))
+      .toBe(true);
+    events.onMessage(
+      "hs/sandbox/d/unit/unit-1/e",
+      encodeControlFrame({ kind: "persisted", stateVector: targetStateVector }),
+    );
+    await expect(waiting).resolves.toBeUndefined();
+  });
+
+  it("refuses to publish when the connection does not come back", async () => {
+    provider = new YjsDocProvider({
+      docName: "unit-unit-1",
+      collabDocKey: "unit:unit-1",
+      connect: true,
+      persistence: false,
+    });
+    const events = mocks.getRoomEvents() as CollabMqttRoomEvents;
+    events.onStatus("connected");
+    await vi.advanceTimersByTimeAsync(0);
+    events.onStatus("disconnected");
+    provider.getText("body").insert(0, "never persisted");
+
+    const assertion = expect(provider.waitForPersistence()).rejects.toThrow(
+      "Cannot publish while collaboration is disconnected",
+    );
+    await vi.advanceTimersByTimeAsync(20_000);
+    await assertion;
   });
 
   it("waits for the persisted acknowledgement covering the current document state", async () => {
@@ -132,6 +193,83 @@ describe("YjsDocProvider MQTT provider", () => {
     );
     await expect(waiting).resolves.toBeUndefined();
     expect(resolved).toBe(true);
+  });
+
+  it("persists a change that only deletes content", async () => {
+    provider = new YjsDocProvider({
+      docName: "unit-unit-1",
+      collabDocKey: "unit:unit-1",
+      connect: true,
+      persistence: false,
+    });
+    const events = mocks.getRoomEvents() as CollabMqttRoomEvents;
+    events.onStatus("connected");
+    await vi.advanceTimersByTimeAsync(0);
+    provider.getText("body").insert(0, "keep this, drop this");
+    await vi.advanceTimersByTimeAsync(2_000);
+    const persistedDoc = new Y.Doc();
+    for (const [, channel, payload] of mocks.manager.publish.mock.calls) {
+      if (channel !== "p") continue;
+      const decoded = decodeCollabPersistPayload(payload as Uint8Array);
+      if (decoded.type === "update") Y.applyUpdate(persistedDoc, decoded.update);
+    }
+    expect(persistedDoc.getText("body").toString()).toBe("keep this, drop this");
+    events.onMessage(
+      "hs/sandbox/d/unit/unit-1/e",
+      encodeControlFrame({ kind: "persisted", stateVector: Y.encodeStateVector(provider.getDoc()) }),
+    );
+    mocks.manager.publish.mockClear();
+
+    // Deleting adds no Yjs items, so the state vector does not move.
+    provider.getText("body").delete(9, 11);
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    const deletion = mocks.manager.publish.mock.calls.find(([, channel]) => channel === "p");
+    expect(deletion).toBeDefined();
+    const decoded = decodeCollabPersistPayload(deletion?.[2] as Uint8Array);
+    if (decoded.type === "update") Y.applyUpdate(persistedDoc, decoded.update);
+    expect(persistedDoc.getText("body").toString()).toBe("keep this");
+
+    // Nothing further to persist until the next change.
+    mocks.manager.publish.mockClear();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(mocks.manager.publish.mock.calls.some(([, channel]) => channel === "p")).toBe(false);
+    persistedDoc.destroy();
+  });
+
+  it("waits for a deletion to persist before publishing", async () => {
+    provider = new YjsDocProvider({
+      docName: "unit-unit-1",
+      collabDocKey: "unit:unit-1",
+      connect: true,
+      persistence: false,
+    });
+    const events = mocks.getRoomEvents() as CollabMqttRoomEvents;
+    events.onStatus("connected");
+    await vi.advanceTimersByTimeAsync(0);
+    provider.getText("body").insert(0, "remove me");
+    await vi.advanceTimersByTimeAsync(2_000);
+    const stateVector = Y.encodeStateVector(provider.getDoc());
+    events.onMessage(
+      "hs/sandbox/d/unit/unit-1/e",
+      encodeControlFrame({ kind: "persisted", stateVector }),
+    );
+    mocks.manager.publish.mockClear();
+
+    provider.getText("body").delete(0, 9);
+    let resolved = false;
+    const waiting = provider.waitForPersistence().then(() => {
+      resolved = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.manager.publish.mock.calls.some(([, channel]) => channel === "p")).toBe(true);
+    expect(resolved).toBe(false);
+
+    events.onMessage(
+      "hs/sandbox/d/unit/unit-1/e",
+      encodeControlFrame({ kind: "persisted", stateVector }),
+    );
+    await expect(waiting).resolves.toBeUndefined();
   });
 
   it("fails the publish barrier when persistence is not acknowledged in time", async () => {

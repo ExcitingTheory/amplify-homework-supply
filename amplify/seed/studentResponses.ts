@@ -9,7 +9,7 @@
  * student's private user-submissions folder and writes one GradeResponse per
  * question with toGradeResponseInput. Grader results use the shapes the real
  * graders return (gradeVocabularyWord, transcribeAudio, verifySketchImage,
- * /api/grade-ai), so needsReview comes out the way it would in production.
+ * gradeCustomAIAnswer), so needsReview comes out the way it would in production.
  *
  * Assets live in test/mocks/student-responses (see its README):
  *  - recordings encoded like the app records speech (16 kbps Opus WebM, or
@@ -305,9 +305,7 @@ export function biologyAIScenario(
 // ---------------------------------------------------------------------------
 
 export interface SeedResponsesContext {
-  /** Amplify data client, signed in as the student who owns the grade */
-  client: any;
-  /** aws-amplify/storage uploadData */
+  /** aws-amplify/storage uploadData, signed in as the student who owns the grade */
   uploadData: (input: { path: string; data: any; options?: { contentType?: string } }) => { result: Promise<unknown> };
   /** The student's Cognito identity ID (private/{identityId}/...) */
   identityId: string;
@@ -316,20 +314,21 @@ export interface SeedResponsesContext {
 }
 
 /**
- * Upload a scenario's recordings and write its GradeResponse items.
- * Must run while signed in as the grade's owner. Returns the items written.
+ * Upload a scenario's recordings to the student's private folder and return
+ * its response records by question key. Must run while signed in as the
+ * grade's owner (only they can write private/{identityId}/).
  */
-export async function seedGradeResponses(
+export async function uploadScenarioResponses(
   ctx: SeedResponsesContext,
-  grade: GradeLike,
+  gradeId: string,
   scenario: Scenario,
   startedAt: number,
-): Promise<number> {
+): Promise<Record<string, ResponseRecord>> {
   const audioPaths: Record<number, string> = {};
   for (const [i, step] of scenario.steps.entries()) {
     if (!step.audio) continue;
     const at = startedAt + step.atMinute * 60_000;
-    const path = submissionPath(ctx.identityId, grade.id, step.audio.nodeKey, at, step.audio.asset);
+    const path = submissionPath(ctx.identityId, gradeId, step.audio.nodeKey, at, step.audio.asset);
     const data = await readFile(resolve(ctx.assetsDir, step.audio.asset));
     const ext = step.audio.asset.split(".").pop() || "";
     await ctx.uploadData({
@@ -339,21 +338,41 @@ export async function seedGradeResponses(
     }).result;
     audioPaths[i] = path;
   }
+  return replayAnswerSteps(scenario.steps, { startedAt, audioPaths });
+}
 
-  const records = replayAnswerSteps(scenario.steps, { startedAt, audioPaths });
+/**
+ * Write a scenario's GradeResponse items. Students cannot write these (the
+ * gradeAction backend stores verdicts only from signed server grading), so
+ * the seed writes them as an admin with the owner set to the student.
+ * Returns the number of items written.
+ */
+export async function writeSeedResponses(
+  client: any,
+  grade: GradeLike & { owner: string },
+  blockKey: string,
+  records: Record<string, ResponseRecord>,
+  /**
+   * Writes the finished item directly. GradeResponse has no writable `owner`
+   * field (owners may only read), so the API cannot set it; the seed passes a
+   * writer that puts the item into the table with admin credentials.
+   */
+  put?: (item: Record<string, unknown>) => Promise<void>,
+): Promise<number> {
   let written = 0;
   for (const [questionKey, record] of Object.entries(records)) {
-    const { data, errors } = await ctx.client.mutations.saveStudentResponse({
-      gradeId: grade.id,
-      blockKey: scenario.blockKey,
-      questionKey,
-      response: toGradeResponseInput(record, {
-        grade,
-        blockKey: scenario.blockKey,
-        questionKey,
-      }),
+    const input = toGradeResponseInput(record, { grade, blockKey, questionKey });
+    if (put) {
+      await put({ ...input, id: `${grade.id}:${blockKey}:${questionKey}`, owner: grade.owner });
+      written++;
+      continue;
+    }
+    const { data, errors } = await client.models.GradeResponse.create({
+      ...input,
+      id: `${grade.id}:${blockKey}:${questionKey}`,
+      owner: grade.owner,
     });
-    if (errors?.length || data !== true) {
+    if (errors?.length || !data?.id) {
       throw new Error(
         `GradeResponse ${questionKey}: ${errors?.[0]?.message ?? "create failed"}`,
       );

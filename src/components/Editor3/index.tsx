@@ -167,6 +167,16 @@ function EditorContent(): React.ReactElement {
   const commentAuthorRef = useRef({ username: "", role: "student", displayName: "" });
   const authorAttributes = authUser?.attributes;
   const authorGroups = authSession?.groups;
+  // The Cognito username is an opaque id; co-authors see this name on the
+  // caret and on comments instead.
+  const authorDisplayName =
+    [authorAttributes?.given_name, authorAttributes?.family_name]
+      .filter(Boolean)
+      .join(" ") ||
+    authorAttributes?.name ||
+    authorAttributes?.email?.split("@")[0] ||
+    session?.username ||
+    "";
   useEffect(() => {
     commentAuthorRef.current = {
       username: session?.username || "",
@@ -175,13 +185,9 @@ function EditorContent(): React.ReactElement {
       )
         ? "instructor"
         : "student",
-      displayName:
-        authorAttributes?.name ||
-        authorAttributes?.email?.split("@")[0] ||
-        session?.username ||
-        "",
+      displayName: authorDisplayName,
     };
-  }, [session?.username, authorAttributes, authorGroups]);
+  }, [session?.username, authorDisplayName, authorGroups]);
   const commentStore = React.useMemo(
     () =>
       unit?.id && provider
@@ -341,15 +347,32 @@ function EditorContent(): React.ReactElement {
     }
   };
 
+  // Decided once per unit, like initialConfig below.
+  const collaborativeLoad = React.useMemo(
+    () => !!unit?.id && (typeof navigator === "undefined" || navigator.onLine !== false),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [unit?.id],
+  );
+  const initialCollabContent = React.useMemo(
+    () => (collaborativeLoad ? sanitizeEditorStateJSON(unit?.data) || null : null),
+    // Only the draft present when the unit opened seeds an empty document.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [unit?.id, collaborativeLoad],
+  );
   const initialConfig: any = React.useMemo(
     () => ({
       namespace: "LanguageEditor",
       nodes: [...EditorNodes],
       theme: LanguageEditorTheme as EditorThemeClasses,
       onError,
-      // Set initial editor state from unit.data so CollaborationPlugin
-      // can bootstrap the Y.Doc with content via shouldBootstrap=true
-      editorState: sanitizeEditorStateJSON(unit?.data) || null,
+      // With collaboration the shared Y.Doc is the source of truth, so the
+      // editor must start empty (Lexical requires editorState: null with
+      // CollaborationPlugin). Loading the saved draft here as well put the
+      // same blocks in twice once the document's history arrived, e.g. after
+      // a reload. The draft is handed to the collaboration plugin instead,
+      // which uses it only if the shared document turns out to be empty.
+      // Offline there is no history to sync, so the draft loads directly.
+      editorState: collaborativeLoad ? null : sanitizeEditorStateJSON(unit?.data) || null,
     }),
     // Re-create only when unit changes; later unit.data edits must not reset the editor (LexicalComposer reads this once on mount)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -546,7 +569,8 @@ function EditorContent(): React.ReactElement {
                 {unit?.id && provider && (
                   <YjsCollaborationPlugin
                     provider={provider}
-                    username={session?.username || t("editor.anonymousUser")}
+                    initialContent={initialCollabContent}
+                    username={authorDisplayName || t("editor.anonymousUser")}
                     color={getUserColor(session?.username)}
                     cursorsContainerRef={cursorsContainerRef}
                   />

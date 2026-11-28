@@ -47,7 +47,14 @@ function client(grade: any = null) {
   };
 }
 
-const ownGrade = { id: "g1", owner: "stu::stu", unitID: "u-from-grade", sectionID: "s-from-grade", accuracy: 72 };
+const ownGrade = {
+  id: "g1",
+  owner: "stu::stu",
+  unitID: "u-from-grade",
+  sectionID: "s-from-grade",
+  accuracy: 72,
+  complete: true,
+};
 
 beforeEach(() => {
   Object.values(engine).forEach((fn) => fn.mockReset());
@@ -73,28 +80,28 @@ describe("flowAwardXP", () => {
     expect(engine.engineAwardXP).toHaveBeenCalledTimes(1);
   });
 
-  it("pays homework XP only for the student's own grade, with the grade's section and unit", async () => {
+  it("pays homework XP only through grade completion, never on request", async () => {
     await expect(
-      flowAwardXP(client(null), student, { studentId: "stu", reason: "HOMEWORK_SUBMITTED", referenceId: "g1" }),
-    ).rejects.toThrow(/Grade not found/);
-    await expect(
-      flowAwardXP(client({ ...ownGrade, owner: "pal::pal" }), student, {
+      flowAwardXP(client(ownGrade), student, {
         studentId: "stu",
         reason: "HOMEWORK_SUBMITTED",
         referenceId: "g1",
+        overrideAmount: 10,
       }),
-    ).rejects.toThrow(/Grade not found/);
+    ).rejects.toThrow(/cannot be awarded directly/);
+    expect(engine.engineAwardXP).not.toHaveBeenCalled();
+  });
 
-    await flowAwardXP(client(ownGrade), student, {
+  it("awards a claimable reason and runs badges, streak and squad XP", async () => {
+    await flowAwardXP(client(), student, {
       studentId: "stu",
-      reason: "HOMEWORK_SUBMITTED",
-      referenceId: "g1",
-      sectionID: "s-from-browser",
-      overrideAmount: 10,
+      reason: "NAILED_IT",
+      referenceId: "g1:block",
+      sectionID: "s1",
     });
     expect(engine.engineAwardXP).toHaveBeenCalledWith(
       expect.anything(),
-      expect.objectContaining({ sectionID: "s-from-grade", unitID: "u-from-grade", overrideAmount: 10 }),
+      expect.objectContaining({ reason: "NAILED_IT", sectionID: "s1" }),
     );
     expect(engine.engineCheckBadges).toHaveBeenCalled();
     expect(engine.engineUpdateSquadXP).toHaveBeenCalledWith(expect.anything(), { studentId: "stu", xpAmount: 50 });
@@ -102,6 +109,29 @@ describe("flowAwardXP", () => {
 });
 
 describe("flowRecordGradeCompletion", () => {
+  it("waits for the backend to mark the grade complete", async () => {
+    await expect(
+      flowRecordGradeCompletion(client({ ...ownGrade, complete: false }), student, {
+        studentId: "stu",
+        unitID: "u1",
+        referenceId: "g1",
+      }),
+    ).rejects.toThrow(/not complete/);
+    expect(engine.engineAwardXP).not.toHaveBeenCalled();
+  });
+
+  it("applies the late policy the backend recorded", async () => {
+    await flowRecordGradeCompletion(
+      client({ ...ownGrade, latePolicy: JSON.stringify({ lateStatus: "DROPPED" }) }),
+      student,
+      { studentId: "stu", unitID: "u1", referenceId: "g1" },
+    );
+    expect(engine.engineAwardXP).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ reason: "HOMEWORK_SUBMITTED", overrideAmount: 0 }),
+    );
+  });
+
   it("uses the saved grade's accuracy, not the number sent with the call", async () => {
     const result = await flowRecordGradeCompletion(client(ownGrade), student, {
       studentId: "stu",

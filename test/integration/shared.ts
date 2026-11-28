@@ -53,6 +53,9 @@ export async function signInAs(user: keyof typeof TEST_USERS) {
 // Helper: Parse SSE (Server-Sent Events) format
 export interface SSEEvent {
   type?: string;
+  /** AI SDK v5+ UI message stream text */
+  delta?: string;
+  /** AI SDK v4 data stream text */
   textDelta?: string;
   toolCallId?: string;
   toolName?: string;
@@ -68,7 +71,8 @@ export function parseSSEStream(sseText: string): SSEEvent[] {
   const lines = sseText.split("\n");
 
   for (const line of lines) {
-    if (line.startsWith("data: ")) {
+    // AI SDK streams may end with a "data: [DONE]" sentinel
+    if (line.startsWith("data: ") && line.trim() !== "data: [DONE]") {
       try {
         const jsonStr = line.substring(6); // Remove 'data: ' prefix
         const event = JSON.parse(jsonStr);
@@ -86,8 +90,8 @@ export function parseSSEStream(sseText: string): SSEEvent[] {
 export function extractTextFromSSE(sseText: string): string {
   const events = parseSSEStream(sseText);
   return events
-    .filter((e) => e.type === "text-delta" && e.textDelta)
-    .map((e) => e.textDelta)
+    .filter((e) => e.type === "text-delta")
+    .map((e) => e.delta ?? e.textDelta ?? "")
     .join("");
 }
 
@@ -95,7 +99,11 @@ export function extractTextFromSSE(sseText: string): string {
 export function isSSEStreamComplete(sseText: string): boolean {
   const events = parseSSEStream(sseText);
   const lastEvent = events[events.length - 1];
-  return lastEvent?.type === "finish" && lastEvent?.finishReason === "stop";
+  // UI message streams end with { type: "finish" }, which may omit finishReason
+  return (
+    lastEvent?.type === "finish" &&
+    (lastEvent.finishReason === undefined || lastEvent.finishReason === "stop")
+  );
 }
 
 // ── Streaming verification helpers ──────────────────────────────────────

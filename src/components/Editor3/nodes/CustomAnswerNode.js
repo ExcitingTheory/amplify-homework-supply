@@ -1,8 +1,14 @@
 /**
  * CustomAnswerNode — Server-safe node class for custom AI-graded answers.
  * No React dependencies. decorate() returns null (only used client-side).
+ *
+ * Mirrors CustomAnswerPlugin's node: the collaboration binding copies `__`
+ * fields by name, and the server projection's JSON is what the browser and
+ * the grader read back (`ids`, `responseBlockId`), so field names, defaults
+ * and JSON keys must match the browser node.
  */
 import { DecoratorNode } from "lexical";
+import { resolveResponseBlockId } from "../../../utils/responseBlockId";
 
 function convertCustomAnswerElement(domNode) {
   const ids = domNode.getAttribute("data-lexical-custom-answer");
@@ -26,6 +32,7 @@ export class CustomAnswerNode extends DecoratorNode {
   __allowedInput;
   __format;
   __direction;
+  __responseBlockId;
 
   static getType() {
     return "custom-answer";
@@ -39,45 +46,59 @@ export class CustomAnswerNode extends DecoratorNode {
       node.__format,
       node.__direction,
       node.__key,
+      node.__responseBlockId,
     );
   }
 
   static importJSON(serializedNode) {
-    return $createCustomAnswerNode(
-      serializedNode.wordIDs,
+    // Older server copies wrote the question IDs as `wordIDs`.
+    const node = new CustomAnswerNode(
+      serializedNode.ids ?? serializedNode.wordIDs,
       serializedNode.promptMethod,
       serializedNode.allowedInput,
       serializedNode.format,
       serializedNode.direction,
+      undefined,
+      resolveResponseBlockId(serializedNode.responseBlockId, "custom-answer", {
+        ids: serializedNode.ids,
+        allowedInput: serializedNode.allowedInput,
+        promptMethod: serializedNode.promptMethod,
+        direction: serializedNode.direction,
+      }),
     );
+    return node.updateFromJSON(serializedNode);
   }
 
   exportJSON() {
     return {
+      ...super.exportJSON(),
       type: "custom-answer",
       version: 1,
-      wordIDs: [...this.__ids],
+      ids: [...(this.__ids ?? [])],
       promptMethod: this.__promptMethod,
       allowedInput: this.__allowedInput,
       format: this.__format,
       direction: this.__direction,
+      responseBlockId: this.__responseBlockId,
     };
   }
 
   constructor(
     ids = [],
-    promptMethod = "word",
-    allowedInput = "text",
-    format = "default",
+    promptMethod = [],
+    allowedInput = [],
+    format = "",
     direction = "question-to-answer",
     key,
+    responseBlockId = "",
   ) {
     super(key);
-    this.__ids = ids;
+    this.__ids = ids ?? [];
     this.__promptMethod = promptMethod;
     this.__allowedInput = allowedInput;
     this.__format = format;
     this.__direction = direction;
+    this.__responseBlockId = responseBlockId;
   }
 
   exportDOM() {

@@ -51,6 +51,7 @@ vi.mock("../section/groupManager", () => ({
     async createInstructorGroup() {}
     async createLearnerGroup() {}
     async addInstructor() {}
+    async addLearner() {}
     listLearnersInSection(sectionId: string) {
       return mockListLearners(sectionId);
     }
@@ -156,7 +157,7 @@ describe("section handler integration tests", () => {
     await handler(
       {
         info: { fieldName: "createSectionGroup" },
-        identity: { sub: "instructor-1", username: "instructor@example.com" },
+        identity: { sub: "instructor-1", username: "instructor@example.com", claims: { "cognito:groups": ["Instructors"] } },
         arguments: { name: "Biology", description: "" },
       },
       {} as any,
@@ -167,6 +168,66 @@ describe("section handler integration tests", () => {
       request.query.includes("mutation CreateSection"),
     );
     expect(createCall?.[0].variables.input.location).toEqual(defaultLocation);
+    // The creator owns the section, so the recycle bin lets them delete it
+    expect(createCall?.[0].variables.input.owner).toBe(
+      "instructor-1::instructor@example.com",
+    );
+  });
+
+  it("gives a joining learner a copy of only the section assignments they lack", async () => {
+    mockGraphql.mockImplementation(async ({ query }) => {
+      if (query.includes("query ListSections")) {
+        return {
+          data: {
+            listSections: {
+              items: [{ id: "section-1", name: "Biology", code: "BIO101" }],
+              nextToken: null,
+            },
+          },
+        };
+      }
+      if (query.includes("query ListAssignments")) {
+        return {
+          data: {
+            listAssignments: {
+              items: [
+                // The section's own assignments
+                { id: "a1", unitID: "unit-1", learner: null },
+                { id: "a2", unitID: "unit-2", learner: null },
+                // This learner joined before and has unit-1 already
+                { id: "c1", unitID: "unit-1", learner: "learner-1" },
+                // Another learner's copies
+                { id: "c2", unitID: "unit-1", learner: "learner-2" },
+                { id: "c3", unitID: "unit-2", learner: "learner-2" },
+              ],
+              nextToken: null,
+            },
+          },
+        };
+      }
+      return { data: { createAssignment: { id: "new" } } };
+    });
+
+    const { handler } = await import("../section/handler");
+    const result = JSON.parse(
+      await handler(
+        {
+          info: { fieldName: "addSelfToSection" },
+          identity: { sub: "learner-1", username: "learner-1", claims: { "cognito:groups": ["Learners"] } },
+          arguments: { code: "BIO101" },
+        },
+        {} as any,
+        vi.fn(),
+      ),
+    );
+
+    const created = mockGraphql.mock.calls
+      .filter(([request]) => request.query.includes("mutation CreateAssignment"))
+      .map(([request]) => request.variables.input);
+    expect(created).toEqual([
+      expect.objectContaining({ unitID: "unit-2", learner: "learner-1" }),
+    ]);
+    expect(result.assignmentsCreated).toBe(1);
   });
 
   it("uses a supplied location without loading platform defaults", async () => {
@@ -190,7 +251,7 @@ describe("section handler integration tests", () => {
     await handler(
       {
         info: { fieldName: "createSectionGroup" },
-        identity: { sub: "instructor-1", username: "instructor@example.com" },
+        identity: { sub: "instructor-1", username: "instructor@example.com", claims: { "cognito:groups": ["Instructors"] } },
         arguments: { name: "Biology", description: "", location },
       },
       {} as any,
@@ -201,6 +262,20 @@ describe("section handler integration tests", () => {
     expect(mockGraphql.mock.calls[0][0].variables.input.location).toEqual(
       location,
     );
+  });
+
+  it("rejects section creation by a learner before any writes", async () => {
+    const { handler } = await import("../section/handler");
+    await expect(handler(
+      {
+        info: { fieldName: "createSectionGroup" },
+        identity: { sub: "learner-1", claims: { "cognito:groups": ["Learners"] } },
+        arguments: { name: "Biology", description: "" },
+      },
+      {} as any,
+      vi.fn(),
+    )).rejects.toThrow("only instructors may create sections");
+    expect(mockGraphql).not.toHaveBeenCalled();
   });
 
   it("should format response with ISO timestamp", () => {

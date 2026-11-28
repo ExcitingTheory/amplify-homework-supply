@@ -133,15 +133,11 @@ export default function SyncStatusIndicator() {
   }) => {
     if (!activeConflict) return;
     try {
-      const { generateClient } = await import("aws-amplify/data");
-      const client = generateClient() as any;
-      await client.models.Grade.update({
-        id: activeConflict.gradeId,
-        data: JSON.stringify(result.mergedData),
-        ...(activeConflict.outsideSectionDateRange !== undefined && {
-          outsideSectionDateRange: activeConflict.outsideSectionDateRange,
-        }),
-        _version: activeConflict.serverVersion,
+      // The backend keeps the block state and decides scores itself.
+      const { runGradeAction } = await import("../utils/gradeActions");
+      await runGradeAction("saveBlockState", {
+        gradeId: activeConflict.gradeId,
+        state: result.mergedData,
       });
 
       // Clear sync operations for this grade
@@ -166,27 +162,8 @@ export default function SyncStatusIndicator() {
     if (!isOnline || syncing) return;
     setSyncing(true);
     try {
-      const { processQueue } = await import("../offline/SyncQueue");
-      await processQueue(async (model, operation, payload) => {
-        const { generateClient } = await import("aws-amplify/data");
-        const client = generateClient() as any;
-        const modelClient = client.models[model];
-        if (!modelClient) {
-          throw new Error(`Unsupported sync model: ${model}`);
-        }
-
-        if (operation === "create") {
-          await modelClient.create(payload);
-        } else if (operation === "update") {
-          await modelClient.update(payload);
-        } else if (operation === "delete") {
-          await modelClient.delete({
-            id: payload.id,
-            _version: payload._version,
-          });
-        }
-      });
-
+      const { flushSyncQueue } = await import("../offline/syncExecutor");
+      await flushSyncQueue();
       await refreshCount();
       const syncedAt = Date.now();
       window.localStorage.setItem(

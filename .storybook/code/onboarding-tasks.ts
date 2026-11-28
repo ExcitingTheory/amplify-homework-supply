@@ -696,7 +696,7 @@ export const ONBOARDING_TASKS: OnboardingTaskWithCriteria[] = [
 /**
  * Get tasks for a specific persona
  */
-export function getTasksForPersona(persona: UserPersona): OnboardingTask[] {
+export function getTasksForPersona(persona: UserPersona): OnboardingTaskWithCriteria[] {
   return ONBOARDING_TASKS.filter(
     (task) => task.persona === persona || task.persona === "all",
   ).sort((a, b) => a.order - b.order);

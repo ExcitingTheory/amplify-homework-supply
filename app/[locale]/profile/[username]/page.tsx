@@ -74,6 +74,24 @@ async function getCachedProfileData(routeUsername: string) {
         totalWorkbooks: p.totalWorkbooks || 0,
         completedWorkbooks: p.completedWorkbooks || 0,
       }));
+      // Rings are per section; show the section's name instead of its id.
+      const sectionNames = await Promise.all(
+        progressModules.map(async (module: any) => {
+          try {
+            const { data } = await (client as any).models.Section.get(
+              { id: module.moduleId },
+              { selectionSet: ["id", "name"] },
+            );
+            return data?.name || null;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      progressModules = progressModules.map((module: any, index: number) => ({
+        ...module,
+        moduleName: sectionNames[index] || module.moduleName,
+      }));
     }
 
     // Fetch the user's Settings for profile visibility preferences

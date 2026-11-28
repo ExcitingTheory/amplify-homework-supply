@@ -17,10 +17,13 @@ import { clearSchemaCache } from "./schemaSelection";
 import { introspectionResult } from "./fakeSchema";
 
 // Use vi.hoisted() so these are available inside hoisted vi.mock factories
-const { mockGraphql, mockS3Send } = vi.hoisted(() => ({
+const { mockGraphql, mockS3Send, mockSectionGroups } = vi.hoisted(() => ({
   mockGraphql: vi.fn(),
   mockS3Send: vi.fn(),
+  mockSectionGroups: { roster: vi.fn(), remove: vi.fn(), restore: vi.fn() },
 }));
+
+vi.mock("./sectionRoster", () => ({ getSectionGroups: () => mockSectionGroups }));
 
 // Mock AWS SDK and Amplify before importing handler
 vi.mock("aws-amplify", () => ({
@@ -503,6 +506,59 @@ describe("recycleBin handler", () => {
       expect(mockGraphql.mock.calls.some(([arg]) => /mutation Delete/.test(arg.query))).toBe(false);
     });
 
+    describe("a section", () => {
+      const roster = { instructors: ["teacher-1"], learners: ["learner-1", "learner-2"] };
+
+      beforeEach(() => {
+        routeGraphql({
+          GetSectionFull: () => ({
+            getSection: { id: "s1", owner: "user-123", name: "Biology", deletedAt: "2026-01-01" },
+          }),
+          DeleteSection: () => ({ deleteSection: { id: "s1" } }),
+        });
+        mockS3Send.mockResolvedValueOnce({});
+        mockSectionGroups.roster.mockResolvedValue(roster);
+      });
+
+      const deleteSection = () =>
+        handler(createEvent("permanentDelete", { modelName: "Section", id: "s1" }), {} as any, vi.fn());
+
+      it("saves who was in its groups in the archive, then deletes the groups", async () => {
+        mockSectionGroups.remove.mockResolvedValue(undefined);
+
+        const result = await deleteSection();
+
+        expect(archivedPayload().roster).toEqual(roster);
+        expect(mockSectionGroups.remove).toHaveBeenCalledWith("s1");
+        expect(result).toMatchObject({
+          success: true,
+          roster: { instructors: 1, learners: 2 },
+          groupsRemoved: true,
+        });
+      });
+
+      it("still deletes the section when its groups cannot be deleted", async () => {
+        mockSectionGroups.remove.mockRejectedValue(new Error("AccessDenied"));
+        vi.spyOn(console, "error").mockImplementation(() => {});
+
+        const result = await deleteSection();
+
+        expect(result).toMatchObject({ success: true, groupsRemoved: false });
+        expect(mockGraphql.mock.calls.some(([arg]) => /mutation DeleteSection/.test(arg.query))).toBe(true);
+      });
+
+      it("deletes nothing when the roster cannot be read", async () => {
+        mockSectionGroups.roster.mockRejectedValue(new Error("AccessDenied"));
+        vi.spyOn(console, "error").mockImplementation(() => {});
+
+        const result = await deleteSection();
+
+        expect(result).toMatchObject({ success: false });
+        expect(mockS3Send).not.toHaveBeenCalled();
+        expect(mockSectionGroups.remove).not.toHaveBeenCalled();
+      });
+    });
+
     it("returns error when bucket not configured", async () => {
       const origBucket = process.env.STORAGE_BUCKET;
       delete process.env.STORAGE_BUCKET;
@@ -590,6 +646,38 @@ describe("recycleBin handler", () => {
         chunkIndex: 0,
         chunkCount: 1,
         questionsJSON: [{ prompt: "Q", answer: "A", page: 1 }],
+      });
+    });
+
+    it("recreates a section's groups with the members saved in its archive", async () => {
+      const roster = { instructors: ["teacher-1"], learners: ["learner-1", "gone"] };
+      mockS3Send.mockResolvedValueOnce(
+        archiveBody({
+          model: "Section",
+          id: "s1",
+          record: { id: "s1", owner: "user-123", name: "Biology" },
+          relatedRecords: {},
+          roster,
+        }),
+      );
+      routeGraphql({
+        GetSection: () => ({ getSection: null }),
+        CreateSection: () => ({ createSection: { id: "s1" } }),
+      });
+      mockSectionGroups.restore.mockResolvedValue({ restored: 2, notRestored: ["gone"] });
+
+      const result = await handler(
+        createEvent("unarchiveRecord", { archiveKey: "private/archives/Section/s1/x.json.gz" }),
+        {} as any,
+        vi.fn(),
+      );
+
+      expect(mockSectionGroups.restore).toHaveBeenCalledWith("s1", "Biology", roster);
+      expect(result).toMatchObject({
+        success: true,
+        groupsRestored: true,
+        restoredMembers: 2,
+        membersNotRestored: ["gone"],
       });
     });
 

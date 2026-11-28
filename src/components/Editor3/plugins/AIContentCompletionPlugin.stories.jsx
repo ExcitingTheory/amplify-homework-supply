@@ -218,7 +218,8 @@ export const AcceptWithTab = {
     const suggestion = "to produce glucose and oxygen.";
     window.fetch = (input, init) => {
       if (String(input).endsWith("/api/content-completion")) {
-        return Promise.resolve(new Response(suggestion));
+        // The reply starts by repeating the word the text ends with.
+        return Promise.resolve(new Response(`sunlight ${suggestion}`));
       }
       return originalFetch.call(window, input, init);
     };
@@ -369,7 +370,7 @@ export const ShortAutomaticCompletion = {
     const originalFetch = window.fetch;
     window.fetch = (input, init) => {
       if (String(input).endsWith("/api/content-completion")) {
-        return Promise.resolve(new Response("to produce glucose. Oxygen is released. This extra sentence should not appear.\n\nNeither should another paragraph."));
+        return Promise.resolve(new Response("sunlight to produce glucose. Oxygen is released. This extra sentence should not appear.\n\nNeither should another paragraph."));
       }
       return originalFetch.call(window, input, init);
     };

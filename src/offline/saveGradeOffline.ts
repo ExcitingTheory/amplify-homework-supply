@@ -2,12 +2,14 @@
  * Offline-aware saveGrade wrapper.
  *
  * Always saves to local IndexedDB first (instant feedback), then attempts
- * to sync to the server. If the network is unavailable, the mutation is
- * enqueued in the SyncQueue and will be retried on reconnection.
+ * to sync to the server. If the network is unavailable, the block state is
+ * queued (as a gradeAction saveBlockState call) and uploaded on reconnection.
+ * Scores in the local copy are provisional: the server decides the stored
+ * grade from verified answers.
  */
 
 import { cacheGrade, getCachedGrade, type CachedGrade } from './OfflineDataStore';
-import { enqueue } from './SyncQueue';
+import { enqueueGradeAction } from './gradeSync';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -70,40 +72,18 @@ export async function saveGradeOfflineAware(
     } catch (err) {
       // Server save failed — enqueue for retry
       const errorMessage = err instanceof Error ? err.message : String(err);
-      await enqueue({
-        model: 'Grade',
-        operation: params.gradeId ? 'update' : 'create',
-        payload: JSON.stringify({
-          id: params.gradeId,
-          unitId: params.unitId,
-          sectionId: params.sectionId,
-          data: dataString,
-          accuracy: params.accuracy,
-          percentComplete: params.percentComplete,
-          complete: params.complete,
-          outsideSectionDateRange: params.outsideSectionDateRange,
-          _version: params.version,
-        }),
+      await enqueueGradeAction('saveBlockState', {
+        gradeId: params.gradeId,
+        state: params.data,
       });
       return { synced: false, offlineQueued: true, error: errorMessage };
     }
   }
 
   // 3. Offline — enqueue for sync
-  await enqueue({
-    model: 'Grade',
-    operation: params.gradeId ? 'update' : 'create',
-    payload: JSON.stringify({
-      id: params.gradeId,
-      unitId: params.unitId,
-      sectionId: params.sectionId,
-      data: dataString,
-      accuracy: params.accuracy,
-      percentComplete: params.percentComplete,
-      complete: params.complete,
-      outsideSectionDateRange: params.outsideSectionDateRange,
-      _version: params.version,
-    }),
+  await enqueueGradeAction('saveBlockState', {
+    gradeId: params.gradeId,
+    state: params.data,
   });
   return { synced: false, offlineQueued: true };
 }

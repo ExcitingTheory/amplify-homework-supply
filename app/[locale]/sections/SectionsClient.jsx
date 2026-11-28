@@ -52,6 +52,7 @@ import { AssignmentComposer } from "@/components/AssignmentComposer";
 import { CadenceCopyDialog } from "@/components/CadenceCopyDialog";
 import UnitContext from "@/context/unitContext";
 import { SectionSettingsNavigation } from "@/components/SectionSettingsNavigation";
+import { teachesSection } from "@/utils/sectionAccess";
 
 function getUserGroups(user) {
   return (
@@ -134,14 +135,12 @@ function Sections({ user }) {
   const ownedSections = React.useMemo(() => {
     if (!userId) return [];
     // Filter out null items explicitly before checking ownership
-    const owned = sections.filter(
-      (section) =>
-        section != null &&
-        section.id != null &&
-        (section.owner === userId || section.instructor === userId),
+    // The owner field is "<sub>::<username>", so compare its sub.
+    const owned = sections.filter((section) =>
+      teachesSection(section, { sub: userId, groups: userGroups }),
     );
     return owned;
-  }, [sections, userId]);
+  }, [sections, userId, userGroups]);
   const canViewInstructorDashboard = isInstructor || ownedSections.length > 0;
 
   const handleClickOpen = () => {

@@ -2,10 +2,13 @@
  * Demo video 3: Admin tours the platform tools.
  *
  * Storyline: admin hub -> analytics -> vocabulary -> questions -> files ->
- * moderation -> settings -> recycle bin. Read-only: nothing is created,
- * edited or deleted.
+ * moderation -> settings -> recycle bin, opening each tool from its card on
+ * the hub. Read-only: nothing is created, edited or deleted.
  *
- * Output: test-results/demos/03-admin-tour.webm
+ * Page loads are cut out of the video, so each Open click lands straight on
+ * the loaded tool.
+ *
+ * Output: test-results/demos/03-admin-tour.mp4
  */
 
 import { test, expect } from "@playwright/test";
@@ -36,22 +39,40 @@ test("Demo 3: Admin tours the platform", async ({ browser }) => {
         "Admin: run the platform",
         "Analytics, content, moderation and settings in one hub",
       );
-      await demo.beat(2500);
+      const hubHeading = page.getByRole("heading", { name: "Admin", exact: true });
+      await expect(hubHeading).toBeVisible();
+      await demo.beat(1500);
 
-      for (const stop of STOPS) {
-        await demo.chapter(stop.title, stop.note, 1800);
-        await page.goto(stop.href, { waitUntil: "domcontentloaded", timeout: 60_000 });
-        await expect(page, `Admin tool ${stop.title} redirected away from ${stop.href}`)
-          .toHaveURL(new RegExp(`${stop.href}/?(?:\\?.*)?$`));
-        await expect(page.getByRole("heading", { name: stop.ready }).first()).toBeVisible({
-          timeout: 60_000,
-        });
+      for (const [index, stop] of STOPS.entries()) {
+        const open = page.locator(`a[href$="${stop.href}"]`).filter({ hasText: /^Open$/ });
+        await expect(open).toBeVisible({ timeout: 30_000 });
+        // Rest on the card's title so its description can be read, then open it.
+        const card = open.locator("xpath=ancestor::*[contains(@class,'MuiPaper-root')][1]");
+        await demo.hover(card.getByRole("heading").first(), { dwellMs: 900 });
+        // Opening a tool loads a new page, which can take a while in dev.
+        await demo.click(open, { label: `Open ${stop.title}`, timeout: 90_000 });
+        await demo.offCamera(async () => {
+          await expect(page, `Admin tool ${stop.title} redirected away from ${stop.href}`)
+            .toHaveURL(new RegExp(`${stop.href}/?(?:\\?.*)?$`), { timeout: 60_000 });
+          await expect(page.getByRole("heading", { name: stop.ready }).first()).toBeVisible({ timeout: 60_000 });
+          await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
+        }, { keepMs: 0 });
         await expect(page.getByText("Access denied", { exact: true })).toHaveCount(0);
 
-        await demo.beat(2500);
+        await demo.beat(2200);
         for (const dy of stop.scroll) {
           await demo.scroll(dy);
           await demo.beat(1800);
+        }
+
+        if (index < STOPS.length - 1) {
+          // Back to the hub for the next tool; the reload is cut as well.
+          await demo.offCamera(async () => {
+            await page.goBack({ waitUntil: "domcontentloaded" });
+            await expect(hubHeading).toBeVisible({ timeout: 60_000 });
+            await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
+          }, { keepMs: 0 });
+          await demo.beat(600);
         }
       }
     },

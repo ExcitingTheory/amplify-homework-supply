@@ -87,7 +87,19 @@ import ToolCallPreview from "./ChatSidebar/ToolCallPreview";
 import ContentPreview from "./ChatSidebar/ContentPreview";
 import EditableBlockPreview from "./ChatSidebar/EditableBlockPreview";
 import RecordingScriptPreview from "./ChatSidebar/RecordingScriptPreview";
-import { $getRoot, $getSelection, $isRangeSelection } from "lexical";
+import AssignmentDueDateProposal from "./ChatSidebar/AssignmentDueDateProposal";
+import {
+  $createParagraphNode,
+  $createRangeSelection,
+  $getNodeByKey,
+  $getRoot,
+  $getSelection,
+  $isElementNode,
+  $isParagraphNode,
+  $isRangeSelection,
+  $isTextNode,
+  $setSelection,
+} from "lexical";
 import {
   $generateNodesFromSerializedNodes,
   $insertGeneratedNodes,
@@ -399,6 +411,58 @@ const ChatSidebarContent = ({ onClose }) => {
     console.log("[ChatSidebar] handleFocusItem called:", type, id);
   };
 
+  // Where the author last had the caret in the lesson. Focus moves to this
+  // sidebar before a block is inserted, and the editor's own selection can be
+  // moved meanwhile (collaboration syncs, the assistant's tools), so blocks go
+  // to this caret, or to the end of the lesson when there is none.
+  const lastCaretRef = React.useRef(null);
+  React.useEffect(() => {
+    let unregister = null;
+    const attach = () => {
+      const editor = editorRef?.current;
+      if (!editor) return false;
+      // Only a caret the author placed counts: the editor can take focus by
+      // itself on load, with the selection at the very start.
+      let authorPlacedCaret = false;
+      const markAuthor = () => {
+        authorPlacedCaret = true;
+      };
+      const unregisterRoot = editor.registerRootListener((root, previousRoot) => {
+        previousRoot?.removeEventListener("pointerdown", markAuthor);
+        previousRoot?.removeEventListener("keydown", markAuthor);
+        root?.addEventListener("pointerdown", markAuthor);
+        root?.addEventListener("keydown", markAuthor);
+      });
+      const unregisterUpdates = editor.registerUpdateListener(({ editorState, tags }) => {
+        if (!authorPlacedCaret) return;
+        if (tags.has("collaboration") || tags.has("historic")) return;
+        const root = editor.getRootElement();
+        const active = typeof document !== "undefined" ? document.activeElement : null;
+        if (!root || !active || !root.contains(active)) return;
+        editorState.read(() => {
+          const selection = $getSelection();
+          if ($isRangeSelection(selection)) {
+            const { key, offset, type } = selection.focus;
+            lastCaretRef.current = { key, offset, type };
+          }
+        });
+      });
+      unregister = () => {
+        unregisterRoot();
+        unregisterUpdates();
+      };
+      return true;
+    };
+    if (attach()) return () => unregister?.();
+    const timer = setInterval(() => {
+      if (attach()) clearInterval(timer);
+    }, 500);
+    return () => {
+      clearInterval(timer);
+      unregister?.();
+    };
+  }, [editorRef]);
+
   // Handle inserting editor blocks from chat
   const handleInsertEditedBlock = useCallback(
     (editorState, blockType) => {
@@ -421,21 +485,113 @@ const ChatSidebarContent = ({ onClose }) => {
       if (meaningful.length === 0) return;
 
       try {
-        editor.update(() => {
-          const nodes = $generateNodesFromSerializedNodes(meaningful);
-          const selection = $getSelection() ?? $getRoot().selectEnd();
-          if ($isRangeSelection(selection)) {
-            $insertGeneratedNodes(editor, nodes, selection);
-          } else {
-            $getRoot().append(...nodes);
-          }
-        });
+        let firstInsertedKey = null;
+        let insertedKeys = [];
+        let existingKeys = [];
+        editor.update(
+          () => {
+            const nodes = $generateNodesFromSerializedNodes(meaningful);
+            const generatedKeys = new Set(nodes.map((node) => node.getKey()));
+            const root = $getRoot();
+            const before = new Set(root.getChildrenKeys());
+            existingKeys = [...before];
+
+            let selection = null;
+            const caret = lastCaretRef.current;
+            const caretNode = caret ? $getNodeByKey(caret.key) : null;
+            if (caretNode?.isAttached()) {
+              const size = $isTextNode(caretNode)
+                ? caretNode.getTextContentSize()
+                : $isElementNode(caretNode)
+                  ? caretNode.getChildrenSize()
+                  : 0;
+              const offset = Math.min(caret.offset, size);
+              selection = $createRangeSelection();
+              selection.anchor.set(caret.key, offset, caret.type);
+              selection.focus.set(caret.key, offset, caret.type);
+              $setSelection(selection);
+            }
+            if ($isRangeSelection(selection)) {
+              $insertGeneratedNodes(editor, nodes, selection);
+            } else {
+              // No caret: the blocks go after the lesson as blocks of their
+              // own (pasting at the end would merge the first into the last
+              // paragraph).
+              root.append(...nodes);
+            }
+
+            // Undo takes out the generated blocks and any empty paragraph
+            // the insert added around them, never text that was there.
+            insertedKeys = root.getChildrenKeys().filter((key) => {
+              if (before.has(key)) return false;
+              if (generatedKeys.has(key)) return true;
+              const node = $getNodeByKey(key);
+              return $isParagraphNode(node) && node.getTextContentSize() === 0;
+            });
+            for (const key of generatedKeys) {
+              if (!insertedKeys.includes(key)) insertedKeys.push(key);
+            }
+            firstInsertedKey =
+              root.getChildrenKeys().find((key) => generatedKeys.has(key)) ??
+              insertedKeys[0] ??
+              null;
+          },
+          {
+            // Lexical would snap the editor to the caret after the inserted
+            // blocks. Glide to the top of the new content instead, clear of
+            // the sticky toolbar, so the author sees what was added.
+            // Its own undo step; and not a typing pause, so no ghost text.
+            tag: ["skip-scroll-into-view", "history-push"],
+            onUpdate: () => {
+              const element = firstInsertedKey
+                ? editor.getElementByKey(firstInsertedKey)
+                : null;
+              if (!element) return;
+              element.style.scrollMarginTop = "120px";
+              element.scrollIntoView({ behavior: "smooth", block: "start" });
+            },
+          },
+        );
         console.log("[ChatSidebar] Inserted edited block:", blockType);
+        return { insertedKeys, existingKeys };
       } catch (e) {
         console.error("[ChatSidebar] Failed to insert edited block:", e);
       }
     },
     [editorRef, assistantChat?.id],
+  );
+
+  // Undo on an inserted block card: take those blocks back out of the lesson.
+  const handleUndoInsertedBlock = useCallback(
+    (inserted) => {
+      const editor = editorRef?.current;
+      if (!editor || !inserted?.insertedKeys?.length) return;
+      const existing = new Set(inserted.existingKeys || []);
+      editor.update(
+        () => {
+          for (const key of inserted.insertedKeys) {
+            const node = $getNodeByKey(key);
+            if (node?.isAttached()) node.remove();
+          }
+          const root = $getRoot();
+          // Empty lines that arrived with the blocks (the editor keeps one
+          // after a block) go too; lines the author already had stay.
+          for (const child of root.getChildren()) {
+            if (
+              !existing.has(child.getKey()) &&
+              $isParagraphNode(child) &&
+              child.getTextContentSize() === 0 &&
+              root.getChildrenSize() > 1
+            ) {
+              child.remove();
+            }
+          }
+          if (root.getChildrenSize() === 0) root.append($createParagraphNode());
+        },
+        { tag: "history-push" },
+      );
+    },
+    [editorRef],
   );
 
   const vectorStoreCtx = React.useContext(VectorStoreContext);
@@ -903,6 +1059,12 @@ const ChatSidebarContent = ({ onClose }) => {
   // Use Vercel AI SDK's useChat hook with memoized transport
   const chatHookResult = useChat({
     transport,
+    // Batch UI updates while a reply streams. Unthrottled, a reply with tool
+    // calls updates the store faster than React allows ("Maximum update
+    // depth exceeded"), which ends the chat with "AI unavailable".
+    // 100ms still reads as live typing and halves the re-renders while a
+    // reply streams, which keeps the rest of the page responsive.
+    experimental_throttle: 100,
 
     // Register client-side tools using experimental_tools
     // These execute in the browser with access to DataStore
@@ -1664,7 +1826,7 @@ const ChatSidebarContent = ({ onClose }) => {
                       // Create new AssistantChat directly
                       const client = getAmplifyClient();
                       const result = await client.models.AssistantChat.create({
-                        model: "gpt-4",
+                        model: "gpt-4o",
                         messages: JSON.stringify([]), // messages field is AWSJSON type (string)
                         threadInstructions: "",
                         additionalInstructions: "",
@@ -2374,6 +2536,19 @@ const ChatSidebarContent = ({ onClose }) => {
                         part.toolName ||
                         t("chatSidebar.unknown");
 
+                      if (
+                        toolName === "update_assignment_due_date" &&
+                        part.state === "output-available" &&
+                        part.output?.action === "confirm_assignment_due_date"
+                      ) {
+                        return (
+                          <AssignmentDueDateProposal
+                            key={callId}
+                            proposal={part.output}
+                          />
+                        );
+                      }
+
                       // Render tool parts based on specific tool names
                       if (toolName === "search_content") {
                         const executionState = toolExecutionStates[callId];
@@ -2693,6 +2868,7 @@ const ChatSidebarContent = ({ onClose }) => {
                                 <EditableBlockPreview
                                   toolOutput={parsedOutput}
                                   onInsert={handleInsertEditedBlock}
+                                  onUndoInsert={handleUndoInsertedBlock}
                                   onReject={() =>
                                     console.log(
                                       "[ChatSidebar] Block insert rejected",

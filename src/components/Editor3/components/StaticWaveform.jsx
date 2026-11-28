@@ -60,8 +60,14 @@ export default function StaticWaveform({
   const [revealed, setRevealed] = useState(false);
   const { mode } = useColorScheme();
 
+  // An empty file object ({}) means there is nothing recorded yet, not an error.
+  const fileKey = file?.path || file?.key;
+
   useEffect(() => {
-    if (!file && !propWaveformData) return;
+    if (!fileKey && !propWaveformData) {
+      setLoading(false);
+      return;
+    }
 
     let cancelled = false;
     setRevealed(false);
@@ -89,9 +95,9 @@ export default function StaticWaveform({
         // Use pre-calculated data if available
         if (propWaveformData) {
           normalizedData = propWaveformData;
-        } else if (file) {
+        } else if (fileKey) {
           // Calculate from audio file
-          const audioUrl = await getCachedUrl(file.path || file.key);
+          const audioUrl = await getCachedUrl(fileKey);
           if (!audioUrl) {
             throw new Error("Could not resolve audio URL from file");
           }
@@ -236,7 +242,7 @@ export default function StaticWaveform({
       cancelled = true;
     };
   }, [
-    file,
+    fileKey,
     propWaveformData,
     width,
     height,

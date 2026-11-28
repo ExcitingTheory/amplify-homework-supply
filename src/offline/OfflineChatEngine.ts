@@ -3,7 +3,8 @@
  *
  * Tiered strategy:
  * 1. Chrome Built-in AI (Gemini Nano) — zero download, pre-installed
- * 2. WebLLM with Phi-3.5-mini-instruct — broader capabilities, ~2.4 GB
+ * 2. WebLLM with Phi-3.5-mini-instruct: broader capabilities, ~2.2 GB, used
+ *    once the student has downloaded it from our CDN
  * 3. Heuristic fallback — embedding similarity + keyword matching, no model needed
  */
 
@@ -12,6 +13,7 @@ import {
   executeOfflineTool,
   OFFLINE_TOOL_DESCRIPTIONS,
 } from "./OfflineSearchTools";
+import { createTutorEngine, isTutorModelCached } from "./modelSources";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -95,16 +97,11 @@ class OfflineChatEngineImpl {
       }
     }
 
-    // 2. WebLLM — check if the module is importable and WebGPU is available
+    // 2. WebLLM: only when WebGPU works and the student already downloaded
+    // the tutor model (Settings, offline storage). Never start a multi-GB
+    // download from here.
     if (typeof navigator !== "undefined" && "gpu" in navigator) {
-      try {
-        // String concatenation prevents Vite from statically analyzing this optional dep
-        const webllmPath = "@mlc-ai/" + "web-llm";
-        await import(/* webpackIgnore: true */ webllmPath);
-        return "webllm";
-      } catch {
-        // WebLLM not installed or not importable
-      }
+      if (await isTutorModelCached()) return "webllm";
     }
 
     // 3. Heuristic fallback always available
@@ -138,17 +135,9 @@ class OfflineChatEngineImpl {
 
     if (this.backend === "webllm") {
       try {
-        const { CreateMLCEngine } = await import(
-          /* webpackIgnore: true */ "@mlc-ai/web-llm"
-        );
-        this.webllmEngine = await CreateMLCEngine(
-          "Phi-3.5-mini-instruct-q4f16_1-MLC",
-          {
-            initProgressCallback: (report: { progress: number }) => {
-              onProgress?.(Math.round(report.progress * 100));
-            },
-          },
-        );
+        this.webllmEngine = await createTutorEngine((report) => {
+          onProgress?.(Math.round(report.progress * 100));
+        });
         this._initialized = true;
         return this.backend;
       } catch (err) {

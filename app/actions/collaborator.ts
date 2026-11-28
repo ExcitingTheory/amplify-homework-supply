@@ -18,7 +18,13 @@ import {
   ListUsersInGroupCommand,
 } from "@aws-sdk/client-cognito-identity-provider";
 
-const cognitoClient = new CognitoIdentityProviderClient({});
+// Created on first use: building it when the module loads breaks every
+// client module (and test) that imports another action from this file.
+let cognitoClient: CognitoIdentityProviderClient | null = null;
+function getCognitoClient(): CognitoIdentityProviderClient {
+  cognitoClient ??= new CognitoIdentityProviderClient({});
+  return cognitoClient;
+}
 
 function getUserPoolId(): string {
   if (process.env.USER_POOL_ID) return process.env.USER_POOL_ID;
@@ -214,27 +220,18 @@ export async function listSharedWithMe(
       return { success: true, data: [] };
     }
 
-    // Fetch unit details for each grant
+    // Fetch unit details for each grant. Co-authors can't read the owner's
+    // unit with their own token, so ask the getSharedUnit query, which checks
+    // the grant was made by the unit's owner and skips recycled units.
     const unitResults = await Promise.all(
       grants.map(async (grant: any) => {
         try {
-          const { data: unit } = await (client as any).models.Unit.get(
-            { id: grant.unitID },
-            {
-              selectionSet: [
-                "id",
-                "name",
-                "description",
-                "owner",
-                "identityId",
-                "status",
-                "featuredImage",
-                "thumbnail",
-              ],
-            },
-          );
-          // Only grants the unit's owner made count (see collaboratorGrants).
-          return unit && isGrantFromUnitOwner(grant.owner, unit.owner)
+          const { data, errors } = await (client as any).queries.getSharedUnit({
+            unitId: grant.unitID,
+          });
+          if (errors?.length) return null;
+          const unit = parseJson(data);
+          return unit?.id
             ? {
                 ...unit,
                 _collaboratorPermission: grant.permission,
@@ -247,7 +244,6 @@ export async function listSharedWithMe(
         }
       }),
     );
-
     return { success: true, data: unitResults.filter(Boolean) };
   } catch (error) {
     console.error("[listSharedWithMe] Error:", error);
@@ -263,44 +259,45 @@ export async function listSharedWithMe(
  * Excludes the current user's own units.
  */
 export async function listCommunityUnits(
-  currentUsername: string,
+  _currentUsername?: string,
 ): Promise<CollaboratorResult> {
-  if (!currentUsername) {
-    return { success: false, error: "Missing username" };
-  }
-
+  // Other owners' units are not readable with the caller's token; the
+  // listCommunityUnits query reads them server-side after checking the caller.
   const client = getServerClient();
-
   try {
-    const { data: units, errors } = await (client as any).models.Unit.list({
-      filter: {
-        status: { eq: "PUBLISHED" },
-      },
-      selectionSet: [
-        "id",
-        "name",
-        "description",
-        "owner",
-        "identityId",
-        "status",
-        "featuredImage",
-        "thumbnail",
-        "publishedAt",
-      ],
-    });
-
+    const { data, errors } = await (client as any).queries.listCommunityUnits();
     if (errors?.length > 0) {
       return { success: false, error: errors[0].message };
     }
-
-    // Client-side filter: exclude own units
-    const communityUnits = (units || []).filter(
-      (u: any) => u.owner !== currentUsername,
-    );
-
-    return { success: true, data: communityUnits };
+    const units = parseJson(data);
+    return { success: true, data: Array.isArray(units) ? units : [] };
   } catch (error) {
     console.error("[listCommunityUnits] Error:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+}
+
+/**
+ * Unit details for a co-author. Units are readable only by their owner (and
+ * admins), so a co-author's editor could not load the name, description or
+ * status and showed "Untitled Unit". This returns them when the signed-in
+ * caller holds a grant made by the unit's owner.
+ */
+export async function getSharedUnit(unitId: string): Promise<CollaboratorResult> {
+  if (!unitId) return { success: false, error: "Missing unitId" };
+  const client = getServerClient();
+  try {
+    const { data, errors } = await (client as any).queries.getSharedUnit({ unitId });
+    if (errors?.length > 0) {
+      return { success: false, error: errors[0].message };
+    }
+    const unit = parseJson(data);
+    return unit?.id ? { success: true, data: unit } : { success: false, error: "Unit not found" };
+  } catch (error) {
+    console.error("[getSharedUnit] Error:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : "Unknown error",
@@ -346,7 +343,7 @@ export async function searchInstructors(
       Limit: 60,
     });
 
-    const response = await cognitoClient.send(command);
+    const response = await getCognitoClient().send(command);
     const users = response.Users || [];
 
     // Filter by query prefix (case-insensitive) and exclude self/owner

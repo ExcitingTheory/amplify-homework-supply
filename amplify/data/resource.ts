@@ -841,6 +841,7 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
+          allow.group("Instructors").to(["create", "read", "delete"]),
           allow.authenticated().to(["read"]),
         ]),
       unitID: a
@@ -849,6 +850,7 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
+          allow.group("Instructors").to(["create", "read", "delete"]),
           allow.authenticated().to(["read"]),
         ]),
       section: a.belongsTo("Section", ["sectionID"]),
@@ -866,6 +868,8 @@ const rawSchemaDefinition = {
         .authorization((allow) => [
           allow.owner().to(["create", "read", "delete"]),
           allow.group("Admins").to(["create", "read", "delete"]),
+          // Any of the class's instructors can remove an assignment.
+          allow.group("Instructors").to(["read", "delete"]),
           allow.authenticated().to(["read"]),
         ]),
       // Lambda-maintained rollup of this assignment's grades, keyed by studentId —
@@ -876,11 +880,14 @@ const rawSchemaDefinition = {
       // Instructor/Admin read-only — no owner()/Learners()/authenticated() so the
       // assigned student can never see classmates' scores through this field.
       // Written only by the rollup Lambda via the schema-level allow.resource() grant.
+      // "delete" lets staff remove the assignment itself: a record can only be
+      // deleted by a role allowed to delete every restricted field on it
+      // (sectionID, unitID, owner, gradeSummary, classStats).
       gradeSummary: a
         .json()
         .authorization((allow) => [
-          allow.group("Admins").to(["read"]),
-          allow.group("Instructors").to(["read"]),
+          allow.group("Admins").to(["read", "delete"]),
+          allow.group("Instructors").to(["read", "delete"]),
         ]),
       // Anonymous class-wide aggregate derived from the same gradeSummary.perStudentBest
       // .effective values — { avg, min, max, count }, no studentId keys. The one rollup
@@ -889,8 +896,8 @@ const rawSchemaDefinition = {
       classStats: a
         .json()
         .authorization((allow) => [
-          allow.group("Admins").to(["read"]),
-          allow.group("Instructors").to(["read"]),
+          allow.group("Admins").to(["read", "delete"]),
+          allow.group("Instructors").to(["read", "delete"]),
           allow.group("Learners").to(["read"]),
         ]),
     })
@@ -948,6 +955,12 @@ const rawSchemaDefinition = {
       // Metadata
       identityId: a.string(),
       moderation: ModerationInfo,
+      // Graded blocks in the unit, from signed grading verdicts; the grade is
+      // complete once that many blocks are.
+      gradedBlockCount: a.integer(),
+      // Late policy applied when the grade completed:
+      // { lateStatus, scorePenaltyPercent, xpPenaltyPercent }.
+      latePolicy: a.json(),
     })
     .secondaryIndexes((index) => [
       index("practiceSessionID").name("byPracticeSession"),
@@ -958,8 +971,9 @@ const rawSchemaDefinition = {
       index("owner").sortKeys(["sectionID"]).name("byOwnerAndSection"),
     ])
     .authorization((allow) => [
-      // Student owns their grade
-      allow.owner(),
+      // Students read their own grades. Every student write goes through the
+      // gradeAction mutation, which decides scores from signed verdicts.
+      allow.owner().to(["read"]),
       // Admins have full access
       allow.group("Admins").to(["create", "read", "update", "delete"]),
       // Dynamic group authorization: only instructors of the section can read/update
@@ -1030,6 +1044,19 @@ const rawSchemaDefinition = {
       questionKey: a.string().required(), // question or word within the block
       unitID: a.id(),
       sectionID: a.id(),
+      // The student's owner value, copied from the grade. Declared so the
+      // gradeAction backend can set it: with only allow.owner().to(["read"])
+      // the generated create input had no owner field, every saveResponse
+      // failed, and no block could be completed from verified answers.
+      // Students may only read it (written through the section Lambda's
+      // schema-level allow.resource() grant, or by admins in the seed).
+      owner: a
+        .string()
+        .authorization((allow) => [
+          allow.owner().to(["read"]),
+          allow.group("Admins").to(["create", "read", "update", "delete"]),
+          allow.groupDefinedIn("instructorGroup").to(["read"]),
+        ]),
       // Copied from the grade so the section's instructors can read it
       instructorGroup: a.string(),
       inputMethod: a.ref("ResponseInputMethod").required(),
@@ -1048,13 +1075,27 @@ const rawSchemaDefinition = {
       attempts: a.integer(),
       history: a.ref("ResponseAttempt").array(), // up to 3 earlier attempts
       submittedAt: a.datetime(),
+      // Written by gradeAction from the signed verdict:
+      blockRef: a.string(), // block ID from the unit content
+      parentBlockRef: a.string(), // call-response block, for blocks on its slides
+      parentQuestionKey: a.string(), // the cue whose slide holds the block
+      slideBlockCount: a.integer(), // graded blocks on a cue's slide
+      blockType: a.string(),
+      questionCount: a.integer(), // questions in the block
+      mode: a.string(), // meaning association mode
+      blockModes: a.string().array(), // meaning association modes on the block
+      selected: a.boolean(), // quiz option currently ticked
+      verdictNonce: a.string(), // makes a resent verdict count once
+      gradedAt: a.datetime(),
     })
     .secondaryIndexes((index) => [
       index("gradeID").sortKeys(["blockKey"]).name("byGrade"),
     ])
     .authorization((allow) => [
+      // Written by the gradeAction backend; admins may also write them (the
+      // seed script does).
       allow.owner().to(["read"]),
-      allow.group("Admins").to(["read", "delete"]),
+      allow.group("Admins").to(["create", "read", "update", "delete"]),
       allow.groupDefinedIn("instructorGroup").to(["read"]),
     ]),
 
@@ -3187,6 +3228,9 @@ const rawSchemaDefinition = {
       complete: a.boolean().default(false),
       xpAwarded: a.integer().default(0),
       generatedContent: a.json(), // PracticeDrillBlock[] for replay/review
+      // Signed by the server that generated generatedContent; server grading
+      // only grades drills whose content matches it (gradingSignature.ts).
+      contentToken: a.string(),
       sourcesEnabled: a.ref("SourcesEnabled"),
       coverageSnapshot: a.ref("CoverageSnapshot").array(),
       // Collaborative practice
@@ -3706,6 +3750,24 @@ const rawSchemaDefinition = {
     .authorization((allow) => [allow.authenticated()])
     .handler(a.handler.function(sectionHandler)),
 
+  // Other people's published units for the Units page's Community tab.
+  // Units are readable only by their owner and admins, so the section Lambda
+  // reads them with IAM after checking the caller is an instructor or admin.
+  listCommunityUnits: a
+    .query()
+    .returns(a.json())
+    .authorization((allow) => [allow.authenticated()])
+    .handler(a.handler.function(sectionHandler)),
+
+  // A unit's details for a co-author holding a grant from the unit's owner
+  // (the editor showed "Untitled Unit" without them).
+  getSharedUnit: a
+    .query()
+    .arguments({ unitId: a.id().required() })
+    .returns(a.json())
+    .authorization((allow) => [allow.authenticated()])
+    .handler(a.handler.function(sectionHandler)),
+
   // Squads in the caller's sections (or one of them), for choosing a squad
   // to join: names, crests and members' avatars, no posts or team XP.
   listSectionSquads: a
@@ -3762,6 +3824,17 @@ const rawSchemaDefinition = {
     .authorization((allow) => [allow.authenticated()])
     .handler(a.handler.function(collabHistoryHandler)),
 
+  // Unit drafts live in the owner's private folder. Co-authors, the unit's
+  // instructor groups and admins get a short-lived signed URL here after the
+  // same live access check as the collaboration document; learners and
+  // anyone else get null and read the published copy.
+  getUnitDraftUrl: a
+    .query()
+    .arguments({ unitId: a.id().required() })
+    .returns(a.string())
+    .authorization((allow) => [allow.authenticated()])
+    .handler(a.handler.function(collabHistoryHandler)),
+
   getStudentSubmissionUrl: a
     .query()
     .arguments({
@@ -3790,15 +3863,17 @@ const rawSchemaDefinition = {
     ])
     .handler(a.handler.function(sectionHandler)),
 
-  saveStudentResponse: a
+  // The only write path for a student's Grade and GradeResponse items (see
+  // amplify/functions/section/gradeWrites.ts): creates grades, stores answers
+  // with verdicts signed by server-side grading, and decides accuracy,
+  // completion and late policy. Replaces saveStudentResponse.
+  gradeAction: a
     .mutation()
     .arguments({
-      gradeId: a.id().required(),
-      blockKey: a.string().required(),
-      questionKey: a.string().required(),
-      response: a.json().required(),
+      action: a.string().required(),
+      args: a.json(),
     })
-    .returns(a.boolean().required())
+    .returns(a.json())
     .authorization((allow) => [allow.authenticated()])
     .handler(a.handler.function(sectionHandler)),
 

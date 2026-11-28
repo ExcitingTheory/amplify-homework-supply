@@ -38,7 +38,9 @@ function StatPill({
           display: "flex",
           alignItems: "center",
           gap: 0.5,
-          color: `${color}.main`,
+          // On the hero's gradient the pill takes the hero's ink colour;
+          // theme colours there can sink into the background.
+          color: color === "inherit" ? "inherit" : `${color}.main`,
         }}
       >
         {icon}
@@ -46,7 +48,14 @@ function StatPill({
           {value}
         </Typography>
       </Box>
-      <Typography variant="caption" color="text.secondary" sx={{ mt: 0.25 }}>
+      <Typography
+        variant="caption"
+        sx={{
+          mt: 0.25,
+          color: color === "inherit" ? "inherit" : "text.secondary",
+          opacity: color === "inherit" ? 0.8 : 1,
+        }}
+      >
         {label}
       </Typography>
     </Box>
@@ -102,7 +111,9 @@ export function DashboardHeroView({
         data-tour="dashboard-hero"
         elevation={0}
         sx={{
-          mb: hasSecondaryContent ? DASHBOARD_TOKENS.spacing.itemGap : 3,
+          // The token is in pixels; a bare number would be read as theme
+          // spacing units (16 → 128px).
+          mb: hasSecondaryContent ? `${DASHBOARD_TOKENS.spacing.itemGap}px` : 3,
           borderRadius: `${DASHBOARD_TOKENS.radius.card}px`,
           border: "1px solid",
           borderColor: "divider",
@@ -159,7 +170,7 @@ export function DashboardHeroView({
                 icon={<SchoolIcon sx={{ fontSize: "1rem" }} />}
                 label={t("dashboardHero.badges")}
                 value={badgesCount}
-                color="success"
+                color="inherit"
               />
             </Box>
           )}

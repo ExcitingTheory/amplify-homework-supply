@@ -41,6 +41,8 @@
     "node_modules",
     "amplify",
     "scripts",
+    "bench",
+    "test-results",
     ".storybook",
     ".github",
     "**/*.stories.ts",

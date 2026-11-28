@@ -11,27 +11,30 @@ export async function executeSyncOperation(
   operation: string,
   payload: Record<string, unknown>,
 ): Promise<void> {
-  const { generateClient } = await import("aws-amplify/data");
-  const client = generateClient() as any;
+  const { executeGradeSync } = await import("./gradeSync");
+  if (await executeGradeSync(model, payload)) return;
 
   if (model === "Grade" && operation === "update" && payload.id) {
-    const { syncGradeWithConflictResolution } = await import(
-      "./conflictResolution"
-    );
+    // Queued before grades became server-written: upload the block state;
+    // the backend re-decides scores from verified answers.
+    const { runGradeAction } = await import("../utils/gradeActions");
     const gradeData = payload.data
       ? typeof payload.data === "string"
         ? JSON.parse(payload.data)
         : payload.data
       : {};
-    await syncGradeWithConflictResolution(
-      client,
-      payload.id as string,
-      gradeData,
-      payload._version as number | undefined,
-      payload.outsideSectionDateRange as boolean | undefined,
-    );
+    await runGradeAction("saveBlockState", {
+      gradeId: payload.id as string,
+      state: gradeData,
+    });
     return;
   }
+  if (model === "Grade") {
+    throw new Error("Grades are written by the server; this change cannot be uploaded");
+  }
+
+  const { generateClient } = await import("aws-amplify/data");
+  const client = generateClient() as any;
 
   const modelClient = client.models[model];
   if (!modelClient) throw new Error(`Unsupported sync model: ${model}`);
@@ -40,7 +43,7 @@ export async function executeSyncOperation(
   } else if (operation === "create") {
     await modelClient.create(payload);
   } else if (operation === "delete") {
-    await modelClient.delete({ id: payload.id, _version: payload._version });
+    await modelClient.delete({ id: payload.id });
   }
 }
 

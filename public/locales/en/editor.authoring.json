@@ -26,6 +26,7 @@
     "meetingDayHint": "Dots mark section meeting days.",
     "newSectionName": "New Section Name",
     "noDueDateSet": "No due date set",
+    "removeAssignment": "Remove the assignment for {section}",
     "noSectionSet": "No section set",
     "publishAndAssignButton": "Publish And Assign Button",
     "publishFirst": "Publish First",

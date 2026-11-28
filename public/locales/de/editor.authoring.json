@@ -12,6 +12,7 @@
     "meetingCalendar": "Fälligkeitsdatum",
     "meetingDayHint": "Punkte markieren die Treffen der Section.",
     "noDueDateSet": "Kein Fälligkeitsdatum festgelegt",
+    "removeAssignment": "Zuweisung für {section} entfernen",
     "noSectionSet": "Kein Abschnitt festgelegt",
     "retryEnabled": "Studierenden erlauben, nach Abschluss erneut zu versuchen",
     "retryEnabledDescription": "Wenn aktiviert, sehen Schüler eine Schaltfläche „Erneut versuchen\" auf dem Abschlussbildschirm.",

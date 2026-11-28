@@ -15,6 +15,7 @@
     "editUnit": "Einheit bearbeiten",
     "greetingAfternoon": "Guten Tag, {name}",
     "greetingEvening": "Guten Abend, {name}",
+    "greetingWithStreak": "{greeting}. Du bist seit {count} Tagen am Ball! 🔥",
     "greetingMorning": "Guten Morgen, {name}",
     "joinSection": "Abschnitt beitreten?",
     "learningPathway": "Kompetenzbaum",

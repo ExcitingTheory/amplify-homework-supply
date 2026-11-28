@@ -69,10 +69,10 @@ const SettingsProvider = ({ children }) => {
           await client.models.Settings.create({
             _version: 1,
             autoAnalyzeDocuments: true,
-            documentAnalysisModel: "gpt-4",
+            documentAnalysisModel: "gpt-4o",
             editorTheme: "auto",
             editorFontSize: 14,
-            defaultAIModel: "gpt-4",
+            defaultAIModel: "gpt-4o",
             assistantVoice: "shimmer",
             emailNotifications: true,
             webhookNotifications: false,

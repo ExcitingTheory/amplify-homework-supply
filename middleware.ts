@@ -103,7 +103,9 @@ export function middleware(request: NextRequest) {
 
   const cspHeader = [
     `default-src 'self'`,
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${unsafeEval}`,
+    // 'wasm-unsafe-eval' lets WebAssembly compile (the on-device models' ONNX
+    // and WebLLM runtimes) without allowing JavaScript eval.
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' 'wasm-unsafe-eval'${unsafeEval}`,
     `style-src 'self' 'unsafe-inline'`,
     `img-src 'self' blob: data: https://*.amazonaws.com https://*.cloudfront.net`,
     `media-src 'self' blob: https://*.amazonaws.com https://*.cloudfront.net`,

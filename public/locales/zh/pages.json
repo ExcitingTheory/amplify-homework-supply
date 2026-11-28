@@ -15,6 +15,7 @@
     "editUnit": "编辑单元",
     "greetingAfternoon": "下午好，{name}",
     "greetingEvening": "晚上好，{name}",
+    "greetingWithStreak": "{greeting}！你已连续学习 {count} 天！🔥",
     "greetingMorning": "早上好，{name}",
     "joinSection": "加入课程部分？",
     "learningPathway": "技能树",

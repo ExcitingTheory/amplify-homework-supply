@@ -2,6 +2,7 @@
 import React, { use } from "react";
 import { useTranslations } from "next-intl";
 import { getAmplifyClient } from "../../../utils/amplifyClient";
+import { listSectionStudents } from "../../../../app/actions/section";
 import TextField from "@mui/material/TextField";
 import DeleteIcon from "@mui/icons-material/Delete";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
@@ -122,12 +123,17 @@ export default function AssignmentConfiguration() {
   const t = useTranslations("editor.authoring");
   const { showToast } = useEditorToast();
 
-  const { sections, sectionMap, assignments } =
+  // Only the user's own sections can be assigned to; every signed-in user
+  // can read every section.
+  const { teachingSections: sections, sectionMap, assignments } =
     React.useContext(SectionContext);
 
   const { unit } = React.useContext(UnitContext);
 
   const [selectedSections, setSelectedSections] = React.useState([]);
+  // Learners of each picked section, keyed by section id. Membership lives in
+  // the section's Cognito group, so it is read through the roster query.
+  const [rosterBySection, setRosterBySection] = React.useState({});
   const [sectionDueDates, setSectionDueDates] = React.useState({});
   const [dueDate, setDueDate] = React.useState(() => {
     const date = new Date();
@@ -148,6 +154,11 @@ export default function AssignmentConfiguration() {
     [],
   );
   const [createdSection, setCreatedSection] = React.useState(null);
+  const [deleteError, setDeleteError] = React.useState("");
+  // Assignments created here, as the create mutation returned them. The live
+  // list can deliver a new assignment before all its fields (due date
+  // included), which showed "No due date set" right after assigning.
+  const [createdAssignments, setCreatedAssignments] = React.useState({});
   const [selectedStudentId, setSelectedStudentId] = React.useState(null);
   const [timingPattern, setTimingPattern] = React.useState(
     BUILT_IN_TIMING_PATTERNS[0],
@@ -254,10 +265,33 @@ export default function AssignmentConfiguration() {
     [t],
   );
 
-  const studentOptions = React.useMemo(() => {
-    const students = selectedSections.flatMap((section) =>
-      Array.isArray(section?.students) ? section.students : [],
+  React.useEffect(() => {
+    const missing = selectedSections.filter(
+      (section) => section?.id && section?.code && !(section.id in rosterBySection),
     );
+    if (missing.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const entries = await Promise.all(
+        missing.map(async (section) => {
+          const result = await listSectionStudents(section.code).catch(() => null);
+          return [section.id, result?.success ? result.students || [] : []];
+        }),
+      );
+      if (!cancelled) {
+        setRosterBySection((previous) => ({ ...previous, ...Object.fromEntries(entries) }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedSections, rosterBySection]);
+
+  const studentOptions = React.useMemo(() => {
+    const students = selectedSections.flatMap((section) => [
+      ...(Array.isArray(section?.students) ? section.students : []),
+      ...(rosterBySection[section?.id] || []),
+    ]);
     return Array.from(
       new Map(
         students
@@ -268,7 +302,7 @@ export default function AssignmentConfiguration() {
           ]),
       ).values(),
     );
-  }, [selectedSections]);
+  }, [selectedSections, rosterBySection]);
 
   const handleCreateSection = async () => {
     const name = newSectionName.trim();
@@ -312,10 +346,9 @@ export default function AssignmentConfiguration() {
         for (const assignmentId of assignmentIds) {
           const assignment = assignments?.find((a) => a.id === assignmentId);
           if (assignment) {
-            await client.models.Assignment.delete({
-              id: assignment.id,
-              _version: assignment._version,
-            });
+            // DeleteAssignmentInput only takes the id; an extra _version
+            // makes the request fail validation.
+            await client.models.Assignment.delete({ id: assignment.id });
           }
         }
       } catch (err) {
@@ -383,6 +416,14 @@ export default function AssignmentConfiguration() {
           const { data } = await client.models.Assignment.create(assignment);
           if (data?.id) {
             createdIds.push(data.id);
+            // The create response can come back with dueDate null although
+            // the record has it, and the list below (fed by the same
+            // subscription event) then said "No due date set" right after
+            // assigning. Keep the due date that was just sent.
+            setCreatedAssignments((previous) => ({
+              ...previous,
+              [data.id]: { ...data, dueDate: data.dueDate ?? assignment.dueDate },
+            }));
           }
 
           // add to the dynamic group list if it doesn't exist
@@ -459,12 +500,16 @@ export default function AssignmentConfiguration() {
   );
 
   const deleteAssignment = async (assignment) => {
-    console.log("deleteAssignment", assignment);
+    setDeleteError("");
     const client = getAmplifyClient();
-    await client.models.Assignment.delete({
-      id: assignment.id,
-      _version: assignment._version,
-    });
+    // DeleteAssignmentInput only takes the id. Passing _version made every
+    // delete fail validation, and the error was dropped, so the button did
+    // nothing.
+    const { errors } = await client.models.Assignment.delete({ id: assignment.id });
+    if (errors?.length) {
+      console.error("[AssignmentConfiguration] Delete failed:", errors);
+      setDeleteError(errors[0]?.message || "Could not remove the assignment.");
+    }
   };
 
   // Quick due-date options
@@ -1025,9 +1070,18 @@ export default function AssignmentConfiguration() {
           <Box component="h4" sx={{ margin: "1rem" }}>
             {t("assignmentConfiguration.assignedToSectionsHeading")}
           </Box>
+          {deleteError && (
+            <Alert severity="error" sx={{ mx: 2, mb: 2 }} onClose={() => setDeleteError("")}>
+              {deleteError}
+            </Alert>
+          )}
           {assignments?.length > 0 && (
             <List>
-              {assignments.map((_assignment, index) => {
+              {assignments.map((listedAssignment, index) => {
+                const created = createdAssignments[listedAssignment?.id];
+                const _assignment = created
+                  ? { ...listedAssignment, dueDate: listedAssignment?.dueDate ?? created.dueDate }
+                  : listedAssignment;
                 const description = _assignment?.dueDate
                   ? new Date(_assignment?.dueDate).toLocaleString()
                   : t("assignmentConfiguration.noDueDateSet");
@@ -1056,6 +1110,9 @@ export default function AssignmentConfiguration() {
                     <IconButton
                       onClick={() => deleteAssignment(_assignment)}
                       color="inherit"
+                      aria-label={t("assignmentConfiguration.removeAssignment", {
+                        section: name,
+                      })}
                     >
                       <DeleteIcon />
                     </IconButton>

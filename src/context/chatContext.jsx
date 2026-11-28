@@ -308,7 +308,7 @@ export function ChatContextProvider({ children }) {
       try {
         // Gen 2 API
         const result = await client.models.AssistantChat.create({
-          model: "gpt-4",
+          model: "gpt-4o",
           archived: false,
         });
 

@@ -60,6 +60,7 @@ const dataStores = {
   GradeResponse: new Map(),
   AgentJob: new Map(),
   AnalyticsSummary: new Map(),
+  SectionProgress: new Map(),
 };
 
 /**
@@ -757,10 +758,58 @@ const mockClient = {
     GradeResponse: createMockModel("GradeResponse"),
     AgentJob: createMockModel("AgentJob"),
     AnalyticsSummary: createMockModel("AnalyticsSummary"),
+    SectionProgress: createMockModel("SectionProgress"),
   },
 
   // Mock mutations for custom server-side operations
   mutations: {
+    // The gradeAction backend (runGradeAction). Storybook has no grader:
+    // answers are stored as GradeResponse records and grades keep the block
+    // state they are sent, so components can save as they do in a workbook.
+    gradeAction: async ({ action, args }) => {
+      const input = typeof args === "string" ? JSON.parse(args || "{}") : args || {};
+      const parseData = (data) =>
+        typeof data === "string" ? JSON.parse(data || "{}") : data || {};
+      if (action === "startGrade") {
+        const id = `mock-grade-${Date.now()}`;
+        const grade = {
+          id,
+          unitID: input.unitId ?? null,
+          sectionID: input.sectionId ?? null,
+          data: "{}",
+          complete: false,
+          _version: 1,
+        };
+        dataStores.Grade.set(id, grade);
+        return { data: JSON.stringify({ grade }), errors: null };
+      }
+      if (action === "saveResponse") {
+        const id = `${input.gradeId}:${input.blockKey}:${input.questionKey}`;
+        dataStores.GradeResponse.set(id, {
+          id,
+          gradeID: input.gradeId,
+          blockKey: input.blockKey,
+          questionKey: input.questionKey,
+          ...input.response,
+        });
+        return {
+          data: JSON.stringify({ grade: dataStores.Grade.get(input.gradeId) ?? null }),
+          errors: null,
+        };
+      }
+      if (action === "saveBlockState") {
+        const current = dataStores.Grade.get(input.gradeId);
+        if (!current) return { data: JSON.stringify({ grade: null }), errors: null };
+        const next = {
+          ...current,
+          data: JSON.stringify({ ...parseData(current.data), ...input.state }),
+          _version: (current._version ?? 0) + 1,
+        };
+        dataStores.Grade.set(current.id, next);
+        return { data: JSON.stringify({ grade: next }), errors: null };
+      }
+      return { data: JSON.stringify({ grade: null }), errors: null };
+    },
     saveStudentResponse: async ({
       gradeId,
       blockKey,

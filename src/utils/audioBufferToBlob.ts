@@ -108,6 +108,15 @@ async function encodeViaMediaRecorder(
   const dest = ctx.createMediaStreamDestination();
   source.connect(dest);
 
+  // A context created outside a user gesture can start suspended; then the
+  // buffer never plays and the recording comes out empty. Resume it, and
+  // refuse rather than return an empty file.
+  await ctx.resume().catch(() => {});
+  if (ctx.state !== 'running') {
+    await ctx.close().catch(() => {});
+    throw new Error(`Cannot re-encode audio: the audio context is ${ctx.state}`);
+  }
+
   const recorder = new MediaRecorder(dest.stream, { mimeType });
   const chunks: Blob[] = [];
 

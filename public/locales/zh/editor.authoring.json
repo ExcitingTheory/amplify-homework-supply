@@ -12,6 +12,7 @@
     "meetingCalendar": "截止日期",
     "meetingDayHint": "圆点标记课程分组的会议日期。",
     "noDueDateSet": "未设置截止日期",
+    "removeAssignment": "移除 {section} 的作业",
     "noSectionSet": "未设置章节",
     "retryEnabled": "允许学生在完成后重新尝试",
     "retryEnabledDescription": "启用后，学生将在完成页面看到\"重新尝试\"按钮。",

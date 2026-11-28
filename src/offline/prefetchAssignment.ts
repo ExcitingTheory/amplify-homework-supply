@@ -52,6 +52,33 @@ interface AssignmentInfo {
   identityId?: string;
 }
 
+/** Starts the learner's grade for a unit, unless they already have one. */
+async function startGradeIfNone(client: any, unitId: string, sectionId: string) {
+  if (!client?.models?.Grade || !client?.mutations?.gradeAction) return;
+  const { getCurrentUser, fetchAuthSession } = await import("aws-amplify/auth");
+  const [{ userId }, session] = await Promise.all([getCurrentUser(), fetchAuthSession()]);
+  let nextToken: string | null | undefined;
+  do {
+    const page = await client.models.Grade.list({
+      filter: { unitID: { eq: unitId } },
+      selectionSet: ["id", "owner"],
+      limit: 1000,
+      nextToken,
+    });
+    const mine = (page.data || []).some(
+      (grade: any) => String(grade?.owner || "").split("::")[0] === userId,
+    );
+    if (mine) return;
+    nextToken = page.nextToken;
+  } while (nextToken);
+  const { runGradeAction } = await import("../utils/gradeActions");
+  await runGradeAction(
+    "startGrade",
+    { unitId, sectionId, identityId: session.identityId || undefined },
+    client,
+  );
+}
+
 // ── Main prefetch ─────────────────────────────────────────────────────────────
 
 /**
@@ -242,6 +269,19 @@ export async function prefetchAssignment(
       console.warn("[Prefetch] Could not cache student memory");
     }
     await update({ progress: 90 });
+
+    // A grade for offline answers to go to. The first answer normally creates
+    // the grade, which needs the server, so a learner who goes offline before
+    // answering anything would lose that work. Only for a lesson they have
+    // never started: a finished lesson saved for review gets no new attempt.
+    const gradeSectionId = context?.section?.id || context?.assignment?.sectionID;
+    if (gradeSectionId) {
+      try {
+        await startGradeIfNone(client as any, unitId, gradeSectionId);
+      } catch {
+        console.warn("[Prefetch] Could not start a grade for offline answers");
+      }
+    }
 
     // 6. Pre-cache search bundle for offline semantic search (93%)
     try {

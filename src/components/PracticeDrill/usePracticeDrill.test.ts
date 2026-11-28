@@ -5,18 +5,18 @@ const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
   createSession: vi.fn(),
   updateSession: vi.fn(),
-  listGrades: vi.fn(),
-  createGrade: vi.fn(),
+  runGradeAction: vi.fn(),
 }));
 
 vi.mock("../../utils/amplifyClient", () => ({
   getAmplifyClient: () => ({
     models: {
       PracticeSession: { create: mocks.createSession, update: mocks.updateSession },
-      Grade: { listGradeByPracticeSessionID: mocks.listGrades, create: mocks.createGrade },
     },
   }),
 }));
+// Practice grades are written by the backend from the saved session.
+vi.mock("../../utils/gradeActions", () => ({ runGradeAction: mocks.runGradeAction }));
 vi.mock("../../../app/actions/drill", () => ({ generatePracticeDrill: mocks.generate }));
 vi.mock("../../../app/actions/gamification", () => ({ updateLearningMemory: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../../utils/analytics", () => ({
@@ -36,8 +36,7 @@ describe("practice drill answers", () => {
     mocks.generate.mockResolvedValue({ blocks: [{ type: "quiz" }] });
     mocks.createSession.mockResolvedValue({ data: { id: "session-1" } });
     mocks.updateSession.mockResolvedValue({ data: {} });
-    mocks.listGrades.mockResolvedValue({ data: [] });
-    mocks.createGrade.mockResolvedValue({ data: { id: "grade-1" } });
+    mocks.runGradeAction.mockResolvedValue({ grade: { id: "grade-1", data: {} } });
   });
 
   it("persists the latest answers and accuracy when completed immediately", async () => {
@@ -58,16 +57,46 @@ describe("practice drill answers", () => {
       await result.current.completeDrill();
     });
 
-    expect(mocks.createGrade).toHaveBeenCalledWith(
+    expect(mocks.updateSession).toHaveBeenCalledWith(
       expect.objectContaining({
-        practiceSessionID: "session-1",
+        id: "session-1",
+        complete: true,
         accuracy: 100,
         data: JSON.stringify({ block: { complete: true, accuracy: 1, userAnswer: "answer" } }),
       }),
     );
-    expect(mocks.updateSession).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "session-1", complete: true, accuracy: 100 }),
+    expect(mocks.runGradeAction).toHaveBeenCalledWith("recordPracticeGrade", {
+      practiceSessionId: "session-1",
+    });
+  });
+
+  it("stores the drill's content signature and records the server's accuracy", async () => {
+    mocks.generate.mockResolvedValue({ blocks: [{ type: "quiz" }], contentToken: "signed-drill" });
+    mocks.runGradeAction.mockResolvedValue({ grade: { id: "grade-1", complete: true, accuracy: 40, data: {} } });
+    const { result } = renderHook(() => usePracticeDrill());
+    await act(async () => {
+      await result.current.generateDrill("unit-1", {
+        drillType: "mixed",
+        count: 1,
+        sources: { vocabulary: true, questions: false, text: false, documents: false },
+      });
+    });
+    expect(mocks.createSession).toHaveBeenCalledWith(
+      expect.objectContaining({ contentToken: "signed-drill" }),
     );
+
+    await act(async () => {
+      result.current.saveAnswers(
+        { block: { complete: true, accuracy: 1, userAnswer: "answer" } },
+        { blocksCompleted: 1, accuracy: 100, complete: true },
+      );
+      await result.current.completeDrill();
+    });
+    // The browser estimated 100%; the backend verified 40%.
+    expect(mocks.updateSession).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "session-1", complete: true, accuracy: 40 }),
+    );
+    expect(result.current.session.accuracy).toBe(40);
   });
 
   it("reports a rejected grade creation without marking local state complete", async () => {
@@ -79,7 +108,7 @@ describe("practice drill answers", () => {
         sources: { vocabulary: true, questions: false, text: false, documents: false },
       });
     });
-    mocks.createGrade.mockResolvedValue({ errors: [{ message: "Grade save failed" }] });
+    mocks.runGradeAction.mockRejectedValue(new Error("Grade save failed"));
     await act(async () => result.current.completeDrill());
     expect(result.current.error).toBe("Grade save failed");
     expect(result.current.session.complete).toBe(false);
@@ -102,8 +131,8 @@ describe("practice drill answers", () => {
     });
     act(() => result.current.retryMissed());
     await act(async () => result.current.completeDrill());
-    expect(mocks.createGrade).toHaveBeenCalledWith(
-      expect.objectContaining({ data: "{}", accuracy: 0 }),
+    expect(mocks.updateSession).toHaveBeenCalledWith(
+      expect.objectContaining({ complete: true, data: "{}", accuracy: 0 }),
     );
   });
 

@@ -270,14 +270,14 @@ On every `publishContent()` call in `unitContentStorage.ts`, also write plain te
 
 ```
 protected/{identityId}/units/{unitId}/published.json   ← Lexical JSON (existing)
-protected/{identityId}/units/{unitId}/plain.txt        ← NEW: plain text for embeddings/search
+private/{identityId}/units/{unitId}/plain.txt        ← NEW: plain text for embeddings/search
 ```
 
 **Full pipeline for unit embeddings:**
 
 ```
 publishContent()
-  → writes plain.txt to protected/{identityId}/units/{unitId}/plain.txt
+  → writes plain.txt to private/{identityId}/units/{unitId}/plain.txt
   → triggers rebuildSearchBundle Lambda (fire-and-forget)
 
 rebuildSearchBundle Lambda
@@ -311,7 +311,7 @@ FileManager reads `useSearchParams().get('q')` as its initial search term. The f
 
 ```
 # Unit plain text — written on every publish, used to populate bundles
-protected/{identityId}/units/{unitId}/plain.txt
+private/{identityId}/units/{unitId}/plain.txt
 
 # Per-item embeddings — already implemented, source of truth for vectors
 private/{identityId}/embeddings/unit/{unitId}.json
@@ -439,7 +439,7 @@ export async function publishContent(
 }
 
 function plainTextKey(identityId: string, unitId: string): string {
-  return `protected/${identityId}/units/${unitId}/plain.txt`;
+  return `private/${identityId}/units/${unitId}/plain.txt`;
 }
 ```
 

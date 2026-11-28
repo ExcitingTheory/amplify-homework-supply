@@ -60,6 +60,7 @@ import VolumeUpIcon from "@mui/icons-material/VolumeUp";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import Divider from "@mui/material/Divider";
 import UnitContext from "../../../../context/unitContext";
+import { orderQuestionBank } from "../../../../utils/questionBankOrder";
 
 import { getAmplifyClient } from "../../../../utils/amplifyClient";
 import { $isCustomAnswerNode } from "../../plugins/CustomAnswerPlugin";
@@ -275,7 +276,8 @@ export default React.memo(function CustomAnswerEditor({
 
   const { questionBank } = React.useContext(DictionaryContext);
 
-  const { unit } = React.useContext(UnitContext);
+  // questionBank here holds only the questions linked to this lesson.
+  const { unit, questionBank: lessonQuestionBank } = React.useContext(UnitContext);
 
   const baseColumns = useColumns(t);
 
@@ -709,7 +711,15 @@ export default React.memo(function CustomAnswerEditor({
     setSelected,
   ]);
 
-  const _questionBank = Object.values(questionBank || []);
+  // This lesson's questions first, then the newest, so the picker does not
+  // open on another course's questions.
+  const _questionBank = React.useMemo(
+    () => orderQuestionBank(
+      Object.values(questionBank || {}),
+      Object.keys(lessonQuestionBank || {}),
+    ),
+    [questionBank, lessonQuestionBank],
+  );
 
   return (
     <div ref={customAnswerRef} style={{ cursor: "pointer" }}>
@@ -806,7 +816,14 @@ export default React.memo(function CustomAnswerEditor({
             handleHomeEndKeys
             renderOption={(props, option) => {
               const { key, ...otherProps } = props;
-              const phrase = `${option?.prompt} (${option?.answer}) ${option?.hint}`;
+              // Questions without an answer or hint printed "undefined".
+              const phrase = [
+                option?.prompt,
+                option?.answer ? `(${option.answer})` : "",
+                option?.hint || "",
+              ]
+                .filter(Boolean)
+                .join(" ");
               const uniqueKey = option?.id || key;
               return (
                 <li key={uniqueKey} {...otherProps}>

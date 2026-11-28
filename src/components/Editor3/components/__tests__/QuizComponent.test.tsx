@@ -10,6 +10,13 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 import QuestionBlockRo from '../QuizComponent';
 import UnitContext from '../../../../context/unitContext';
+import { blockRefs } from '../../../../utils/gradedBlocks';
+
+// Answers are graded in the browser and then on the server; neither is
+// under test here.
+vi.mock('../../../../utils/serverGrading', () => ({
+  gradeAnswer: vi.fn(async () => ({ result: { pending: true } })),
+}));
 
 // Mock next-intl
 vi.mock('next-intl', () => ({
@@ -111,8 +118,9 @@ describe('QuestionBlockRo (QuizComponent)', () => {
       await waitFor(() => {
         expect(saveGrade).toHaveBeenCalled();
         const savedData = saveGrade.mock.calls[0][0];
-        expect(savedData['quiz-1'].accuracy).toBe(100);
-        expect(savedData['quiz-1'].complete).toBe(true);
+        // Saved under the block's ref from the unit content.
+        expect(savedData[blockRefs.quiz(sampleQuiz)].accuracy).toBe(100);
+        expect(savedData[blockRefs.quiz(sampleQuiz)].complete).toBe(true);
       });
     });
 
@@ -125,8 +133,8 @@ describe('QuestionBlockRo (QuizComponent)', () => {
       await waitFor(() => {
         expect(saveGrade).toHaveBeenCalled();
         const savedData = saveGrade.mock.calls[0][0];
-        expect(savedData['quiz-1'].accuracy).toBe(0);
-        expect(savedData['quiz-1'].complete).toBe(true);
+        expect(savedData[blockRefs.quiz(sampleQuiz)].accuracy).toBe(0);
+        expect(savedData[blockRefs.quiz(sampleQuiz)].complete).toBe(true);
       });
     });
   });
@@ -183,9 +191,10 @@ describe('QuestionBlockRo (QuizComponent)', () => {
         expect(saveGrade).toHaveBeenCalled();
         const savedData = saveGrade.mock.calls[0][0];
         // 1 correct out of 2 total correct = 50%
-        expect(savedData['quiz-1'].accuracy).toBe(50);
+        const key = blockRefs.quiz(multiCorrectQuiz);
+        expect(savedData[key].accuracy).toBe(50);
         // Not complete yet — need 2 attempts for 2 correct answers
-        expect(savedData['quiz-1'].complete).toBe(false);
+        expect(savedData[key].complete).toBe(false);
       });
     });
   });

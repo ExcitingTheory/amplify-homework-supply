@@ -20,12 +20,18 @@
 
 import React from "react";
 import { CollaborationPlugin } from "@lexical/react/LexicalCollaborationPlugin";
+import { $createParagraphNode, $getRoot, type LexicalEditor } from "lexical";
 import { LexicalCollaboration } from "@lexical/react/LexicalCollaborationContext";
 import type { Provider } from "@lexical/yjs";
 import type { YjsDocProvider } from "@/yjs/YjsProvider";
 import type { Doc } from "yjs";
 
 export interface YjsCollaborationPluginProps {
+  /**
+   * Saved Lexical JSON to fill the shared document with if it is still empty
+   * once its history has synced (e.g. a unit written before collaboration).
+   */
+  initialContent?: string | null;
   provider: YjsDocProvider | null;
   username: string;
   color?: string;
@@ -110,12 +116,28 @@ class LexicalYjsProviderAdapter implements Provider {
 }
 
 /**
+ * Creates the first paragraph of an empty shared document. Lexical's default
+ * bootstrap also selects that paragraph whenever the editor still holds a
+ * selection, which moves focus into the editor the moment the collaboration
+ * history arrives, even while someone is typing in the unit's title or
+ * description. Select it only when the editor already has focus.
+ */
+function bootstrapEmptyDocument(editor: LexicalEditor): void {
+  const root = $getRoot();
+  if (!root.isEmpty()) return;
+  const paragraph = $createParagraphNode();
+  root.append(paragraph);
+  if (document.activeElement === editor.getRootElement()) paragraph.select();
+}
+
+/**
  * Collaboration plugin for real-time editing with Yjs
  *
  * Uses official Lexical CollaborationPlugin with LexicalCollaboration context provider
  */
 export default function YjsCollaborationPlugin({
   provider,
+  initialContent = null,
   username,
   color = "#3b82f6",
   shouldBootstrap = true,
@@ -142,6 +164,15 @@ export default function YjsCollaborationPlugin({
     [provider],
   );
 
+  // Lexical's provider effect depends on this object: a new one each render
+  // disconnected and reconnected the collaboration room whenever the editor
+  // re-rendered (an autosave, a unit refresh), which refused publishes and
+  // reset the caret to the top of the document.
+  const awarenessData = React.useMemo(
+    () => ({ user: { name: username, color } }),
+    [username, color],
+  );
+
   // Offline mode - no collaboration
   if (!provider) {
     return null;
@@ -153,12 +184,13 @@ export default function YjsCollaborationPlugin({
         id="yjs-collaboration"
         providerFactory={providerFactory}
         shouldBootstrap={shouldBootstrap}
+        initialEditorState={initialContent || bootstrapEmptyDocument}
         username={username}
         cursorColor={color}
         cursorsContainerRef={
           cursorsContainerRef as React.RefObject<HTMLElement>
         }
-        awarenessData={{ user: { name: username, color } }}
+        awarenessData={awarenessData}
       />
     </LexicalCollaboration>
   );

@@ -179,6 +179,7 @@ global.fetch = mockFetch;
 // ============================================================================
 
 import { generateSpeech, generateImage } from "../../app/actions/generate";
+import { IMAGE_MODEL } from "../../src/utils/imageGeneration";
 import { generateEmbedding } from "../../app/actions/embeddings";
 import { moderateContent, moderateImage } from "../../app/actions/moderate";
 import {
@@ -363,17 +364,19 @@ describe("Server Actions Integration Tests", () => {
           size: "1024x1024",
         });
 
-        // Verify DALL-E API call
+        // Verify the image API call. dall-e-3 is gone from the API, so the
+        // request names the current GPT image model, which takes no
+        // response_format.
         expect(mockFetch).toHaveBeenCalledWith(
           "https://api.openai.com/v1/images/generations",
           expect.objectContaining({ method: "POST" }),
         );
 
         const fetchBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-        expect(fetchBody.model).toBe("dall-e-3");
+        expect(fetchBody.model).toBe(IMAGE_MODEL);
         expect(fetchBody.prompt).toBe("A serene Japanese garden");
         expect(fetchBody.size).toBe("1024x1024");
-        expect(fetchBody.response_format).toBe("b64_json");
+        expect(fetchBody).not.toHaveProperty("response_format");
 
         // Verify S3 upload
         expect(mockS3Send).toHaveBeenCalledOnce();
@@ -408,7 +411,7 @@ describe("Server Actions Integration Tests", () => {
         await generateImage({ phrase: "A cat" });
 
         const fetchBody = JSON.parse(mockFetch.mock.calls[0][1].body);
-        expect(fetchBody.model).toBe("dall-e-3");
+        expect(fetchBody.model).toBe(IMAGE_MODEL);
         expect(fetchBody.size).toBe("1024x1024");
       });
 
@@ -637,6 +640,8 @@ describe("Server Actions Integration Tests", () => {
         // First fetch: download the audio file
         mockFetch.mockResolvedValueOnce({
           ok: true,
+          // A real download carries its type; the upload is named after it.
+          headers: new Headers({ "content-type": "audio/mpeg" }),
           blob: () => Promise.resolve(new Blob(["audio data"])),
         });
         // Second fetch: Whisper transcription
@@ -678,6 +683,7 @@ describe("Server Actions Integration Tests", () => {
       it("returns transcript only when no expected answer", async () => {
         mockFetch.mockResolvedValueOnce({
           ok: true,
+          headers: new Headers({ "content-type": "audio/mpeg" }),
           blob: () => Promise.resolve(new Blob(["audio"])),
         });
         mockFetch.mockResolvedValueOnce({
@@ -918,11 +924,13 @@ describe("Server Actions Integration Tests", () => {
   describe("SA8. Gamification", () => {
     const client = { models: mockModels, mutations: mockMutations };
     const student = { privileged: false };
+    // Completed and scored by the gradeAction backend.
     const ownGrade = {
       id: "grade-ref-1",
       owner: "student-1::student-1",
       unitID: "unit-1",
       accuracy: 85,
+      complete: true,
     };
 
     beforeEach(() => {

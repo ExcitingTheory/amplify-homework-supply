@@ -36,6 +36,13 @@ import { Hard } from "./Hard";
 import { Learn } from "./Learn";
 import { DndWrapper } from "./DndWrapper";
 import UnitContext from "../../context/unitContext";
+import {
+  blockRefs,
+  meaningAssociationQuestionKey,
+} from "../../utils/gradedBlocks";
+import { gradeAnswer } from "../../utils/serverGrading";
+import { useResponseRecorder } from "../../hooks/useResponseRecorder";
+import { buildResponse, INPUT_METHOD } from "../../utils/studentResponses";
 import getCachedUrl from "../../utils/getCachedUrl";
 import { ExerciseBlockCard } from "../Editor3/components/ExerciseBlockCard";
 import { ExerciseProgressMeters } from "../Editor3/components/ExerciseProgressMeters";
@@ -624,8 +631,44 @@ const MeaningAssociationTabs = ({
     grade,
     saveGrade,
     unit,
+    createGrade,
     retryEnabled: retrySetting,
   } = React.useContext(UnitContext);
+  // Grade data and answers are saved under the block's ref from the unit
+  // content, which the server can match to this block.
+  const gradeKey = React.useMemo(
+    () => blockRefs.meaningAssociation({ wordIDs, enabledModes }),
+    [wordIDs, enabledModes],
+  );
+  const recordResponse = useResponseRecorder({
+    grade,
+    blockKey: gradeKey,
+    createGrade,
+  });
+  // Every drop is graded in the browser and on the server by the same rules;
+  // only the server's verdict is stored.
+  const recordAttempt = React.useCallback(
+    async (mode, draggedWordId, targetWordId) => {
+      const questionKey = meaningAssociationQuestionKey(mode, targetWordId);
+      const graded = await gradeAnswer({
+        unitId: unit?.id,
+        blockRef: gradeKey,
+        questionKey,
+        mode,
+        answer: { inputMethod: "choice", choice: draggedWordId },
+      });
+      return recordResponse(
+        questionKey,
+        buildResponse({
+          inputMethod: INPUT_METHOD.choice,
+          text: draggedWordId,
+          result: graded.result,
+        }),
+        { token: graded.token, pending: graded.pending },
+      );
+    },
+    [unit?.id, gradeKey, recordResponse],
+  );
   const retryEnabled = retrySetting ?? (unit?.retryEnabled !== false);
   const [liveModeProgress, setLiveModeProgress] = React.useState({});
   const [resetVersion, setResetVersion] = React.useState(0);
@@ -643,13 +686,38 @@ const MeaningAssociationTabs = ({
     }
     return grade.data;
   }, [grade?.data]);
-  const inProgress = gradeData[nodeKey] || {};
+  const inProgress = gradeData[gradeKey] || gradeData[nodeKey] || {};
 
+  // A different grade (a retry, or saved progress arriving) starts the modes
+  // over from what it holds. The grade a learner's first answer creates does
+  // not: the exercise keeps the match just made instead of resetting under
+  // the pointer.
+  const [gradeGeneration, setGradeGeneration] = React.useState(0);
+  const gradeIdRef = React.useRef(grade?.id);
+  const liveModeProgressRef = React.useRef(liveModeProgress);
+  liveModeProgressRef.current = liveModeProgress;
+  // Once the learner picks a mode or answers in this session, their screen
+  // decides the mode. Grades the server sends back can still carry the tab an
+  // earlier answer saved (they arrive after the next answer's optimistic
+  // update), and following them flipped the exercise back a mode while the
+  // learner was dragging in the next one. A saved tab still applies when the
+  // grade first loads, or when a different grade starts the modes over.
+  const learnerDrivenRef = React.useRef(false);
+  React.useEffect(() => {
+    const previous = gradeIdRef.current;
+    gradeIdRef.current = grade?.id;
+    if (previous === grade?.id) return;
+    if (!previous && Object.keys(liveModeProgressRef.current).length > 0) return;
+    learnerDrivenRef.current = false;
+    setLiveModeProgress({});
+    setGradeGeneration((generation) => generation + 1);
+  }, [grade?.id]);
   React.useEffect(() => {
     setLiveModeProgress({});
-  }, [grade?.id, nodeKey]);
+  }, [nodeKey]);
 
   const handleModeProgressChange = React.useCallback((mode, progress) => {
+    learnerDrivenRef.current = true;
     setLiveModeProgress((current) => ({
       ...current,
       [mode]: progress,
@@ -671,12 +739,19 @@ const MeaningAssociationTabs = ({
     resolveSavedMode(inProgress?.tabIndex),
   );
 
-  // Update tab index when grade data changes (e.g., from another component)
+  // Restore the saved tab when the grade arrives, until the learner takes
+  // over (see learnerDrivenRef).
   React.useEffect(() => {
+    if (learnerDrivenRef.current) return;
     if (inProgress?.tabIndex !== undefined) {
       setActiveMode(resolveSavedMode(inProgress.tabIndex));
     }
   }, [inProgress?.tabIndex, resolveSavedMode]);
+
+  const chooseMode = React.useCallback((mode) => {
+    learnerDrivenRef.current = true;
+    setActiveMode(mode);
+  }, []);
 
   React.useEffect(() => {
     setActiveMode((currentMode) =>
@@ -686,7 +761,7 @@ const MeaningAssociationTabs = ({
 
   const handleTabChange = (event, newValue) => {
     if (availableModes.includes(newValue)) {
-      setActiveMode(newValue);
+      chooseMode(newValue);
     }
   };
 
@@ -740,7 +815,7 @@ const MeaningAssociationTabs = ({
     setIsResetting(true);
     setReplayError(false);
     try {
-      await saveGrade({ [nodeKey]: { tabIndex: availableModes[0] } });
+      await saveGrade({ [gradeKey]: { tabIndex: availableModes[0] } });
       setLiveModeProgress({});
       setActiveMode(availableModes[0]);
       setResetVersion((version) => version + 1);
@@ -859,9 +934,11 @@ const MeaningAssociationTabs = ({
           return (
             <TabPanel key={mode} value={activeMode} index={mode}>
               <ModeComponent
-                key={`${mode}-${grade?.id || "new"}-${resetVersion}`}
+                key={`${mode}-${gradeGeneration}-${resetVersion}`}
                 nodeKey={nodeKey}
-                setTabIndex={setActiveMode}
+                gradeKey={gradeKey}
+                recordAttempt={recordAttempt}
+                setTabIndex={chooseMode}
                 tabIndex={activeMode}
                 wordIDs={wordIDs}
                 enabledModes={availableModes}

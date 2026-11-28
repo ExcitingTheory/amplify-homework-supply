@@ -83,6 +83,10 @@ const mockModels = {
     observeQuery: vi.fn(() => ({
       subscribe: vi.fn(() => ({ unsubscribe: vi.fn() })),
     })),
+    // ParsedContentChunkSync loads the chunks, then follows changes to them.
+    onCreate: vi.fn(() => ({ subscribe: vi.fn(() => ({ unsubscribe: vi.fn() })) })),
+    onUpdate: vi.fn(() => ({ subscribe: vi.fn(() => ({ unsubscribe: vi.fn() })) })),
+    onDelete: vi.fn(() => ({ subscribe: vi.fn(() => ({ unsubscribe: vi.fn() })) })),
   },
   Document: {
     get: vi.fn().mockResolvedValue({
@@ -232,6 +236,8 @@ describe("QuestionEditor2 Integration Tests", () => {
   });
 
   it("shows empty state when no questions found", async () => {
+    // Chunk 0 is read by id first; the list is the fallback for older saves.
+    mockModels.ParsedContent.get.mockResolvedValue({ data: null });
     mockModels.ParsedContent.list.mockResolvedValue({ data: [] });
 
     renderQuestionEditor();
@@ -623,15 +629,13 @@ describe("QuestionEditor2 Integration Tests", () => {
       questionType: "short_answer",
     }));
 
-    mockModels.ParsedContent.list.mockResolvedValue({
-      data: [
-        {
-          id: "parsed-1",
-          documentID: "doc-1",
-          questionsJSON: JSON.stringify(largeQuestionList),
-        },
-      ],
-    });
+    const largeChunk = {
+      id: "parsed-1",
+      documentID: "doc-1",
+      questionsJSON: JSON.stringify(largeQuestionList),
+    };
+    mockModels.ParsedContent.get.mockResolvedValue({ data: largeChunk });
+    mockModels.ParsedContent.list.mockResolvedValue({ data: [largeChunk] });
 
     renderQuestionEditor();
 
@@ -664,21 +668,20 @@ describe("QuestionEditor2 Integration Tests", () => {
   });
 
   it("shows page numbers for questions from PDFs", async () => {
-    mockModels.ParsedContent.list.mockResolvedValue({
-      data: [
+    const pagedChunk = {
+      id: "parsed-1",
+      documentID: "doc-1",
+      questionsJSON: JSON.stringify([
         {
-          id: "parsed-1",
-          documentID: "doc-1",
-          questionsJSON: JSON.stringify([
-            {
-              prompt: "What is kanji?",
-              answer: "Chinese characters",
-              page: 5,
-            },
-          ]),
+          prompt: "What is kanji?",
+          answer: "Chinese characters",
+          // Questions record every page they draw on; the chip shows the first.
+          pages: [5, 7],
         },
-      ],
-    });
+      ]),
+    };
+    mockModels.ParsedContent.get.mockResolvedValue({ data: pagedChunk });
+    mockModels.ParsedContent.list.mockResolvedValue({ data: [pagedChunk] });
 
     renderQuestionEditor();
 

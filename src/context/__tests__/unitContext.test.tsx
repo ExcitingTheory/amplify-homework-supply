@@ -23,6 +23,18 @@ const mocks = vi.hoisted(() => ({
   fileGet: vi.fn(),
   questionGet: vi.fn(),
   publishUnit: vi.fn(),
+  gradeAction: vi.fn(),
+}));
+
+/**
+ * A stand-in for the gradeAction backend: startGrade goes through
+ * mocks.gradeCreate, saveBlockState merges the block state, records it with
+ * mocks.gradeUpdate and decides completion itself (every block in
+ * serverRubric complete), as the real backend does from verified answers.
+ */
+const server = vi.hoisted(() => ({
+  rubric: ["block-1"] as string[],
+  grades: new Map<string, any>(),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -47,6 +59,10 @@ vi.mock("../../../app/actions/gamification", () => ({
 }));
 vi.mock("../../../app/actions/feedback", () => ({
   summarizeFeedback: mocks.summarize,
+  summarizeGradeForSave: async () => ({
+    feedback: await mocks.summarize(),
+    token: "signed-summary",
+  }),
 }));
 vi.mock("../../offline/saveGradeOffline", () => ({
   saveGradeOfflineAware: vi.fn(async (params, persist) => {
@@ -81,6 +97,7 @@ vi.mock("../../utils/amplifyClient", () => ({
     mutations: {
       evaluateSkillsForUnit: mocks.evaluateSkills,
       publishUnit: mocks.publishUnit,
+      gradeAction: mocks.gradeAction,
     },
   }),
 }));
@@ -112,15 +129,24 @@ function wrapper({ children }: { children: React.ReactNode }) {
   );
 }
 
-function emitGrades(items: Record<string, unknown>[]) {
+function emitGrades(items: Record<string, unknown>[], isSynced = true) {
   act(() =>
-    mocks.gradeSubscribe.mock.calls.at(-1)?.[0].next({ items, isSynced: true }),
+    mocks.gradeSubscribe.mock.calls.at(-1)?.[0].next({ items, isSynced }),
   );
 }
 
-async function setup() {
+/**
+ * Renders the provider. Like observeQuery, the grade subscription first
+ * reports the learner's existing grades (none), unless `gradesLoaded` is
+ * false.
+ */
+async function setup({ gradesLoaded = true } = {}) {
   const hook = renderHook(() => React.useContext(UnitContext), { wrapper });
   await waitFor(() => expect(hook.result.current.rubric).toEqual(["block-1"]));
+  if (gradesLoaded) {
+    await waitFor(() => expect(mocks.gradeSubscribe).toHaveBeenCalled());
+    emitGrades([]);
+  }
   return hook;
 }
 
@@ -134,6 +160,32 @@ describe("UnitProvider attempt lifecycle", () => {
     mocks.gradeSubscribe.mockReturnValue({ unsubscribe: vi.fn() });
     mocks.gradeCreate.mockResolvedValue({ data: grade });
     mocks.gradeUpdate.mockResolvedValue({ data: grade });
+    server.rubric = ["block-1"];
+    server.grades.clear();
+    mocks.gradeAction.mockImplementation(async ({ action, args }) => {
+      const input = JSON.parse(args);
+      if (action === "startGrade") {
+        const { data } = await mocks.gradeCreate(input);
+        server.grades.set(data.id, { ...data, data: JSON.parse(data.data || "{}") });
+        return { data: JSON.stringify({ grade: data }) };
+      }
+      if (action === "saveBlockState") {
+        const current = server.grades.get(input.gradeId) ?? { ...grade, id: input.gradeId, data: {} };
+        const data = { ...current.data, ...input.state };
+        const complete = server.rubric.every((key) => data[key]?.complete === true);
+        const next = {
+          ...current,
+          data,
+          complete,
+          accuracy: complete ? 100 : null,
+          _version: (current._version ?? 0) + 1,
+        };
+        server.grades.set(input.gradeId, next);
+        await mocks.gradeUpdate({ id: input.gradeId, data: JSON.stringify(data) });
+        return { data: JSON.stringify({ grade: { ...next, data: JSON.stringify(data) } }) };
+      }
+      return { data: JSON.stringify({ grade: null }) };
+    });
     mocks.evaluateSkills.mockResolvedValue({ data: {} });
     mocks.publishUnit.mockResolvedValue({ data: { success: true } });
     mocks.recordCompletion.mockResolvedValue({});
@@ -367,6 +419,7 @@ describe("UnitProvider attempt lifecycle", () => {
           ] } }),
         },
       });
+      server.rubric = ["block-1", "audio-1", "drawing-1"];
       const { result } = renderHook(() => React.useContext(UnitContext), { wrapper });
       await waitFor(() => expect(result.current.rubric).toEqual(["block-1", "audio-1", "drawing-1"]));
       emitGrades([grade]);
@@ -399,6 +452,24 @@ describe("UnitProvider attempt lifecycle", () => {
     expect(result.current.grade.id).toBe("grade-1");
     expect(mocks.recordCompletion).toHaveBeenCalledTimes(1);
     expect(mocks.evaluateSkills).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves an answer given while grades load to the unfinished attempt", async () => {
+    const { result } = await setup({ gradesLoaded: false });
+    await waitFor(() => expect(mocks.gradeSubscribe).toHaveBeenCalled());
+    let save!: Promise<unknown>;
+    await act(async () => {
+      save = result.current.saveGrade({ "block-1": { answer: "early" } });
+      await Promise.resolve();
+    });
+    // First page: nothing yet. The last page has the attempt in progress.
+    emitGrades([], false);
+    emitGrades([{ ...grade, data: JSON.stringify({ "block-0": { complete: true } }) }]);
+    await act(async () => {
+      await save;
+    });
+    expect(mocks.gradeCreate).not.toHaveBeenCalled();
+    expect(mocks.gradeUpdate).toHaveBeenCalledWith(expect.objectContaining({ id: "grade-1" }));
   });
 
   it("retains the completed attempt and its answers after the subscription echo", async () => {

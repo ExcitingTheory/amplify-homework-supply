@@ -1,4 +1,5 @@
 "use strict";
+import { runGradeAction } from "../utils/gradeActions";
 import React from "react";
 import FilesContext from "../context/fileContext";
 import { calculateWaveformData } from "../utils/calculateWaveformData";
@@ -11,7 +12,6 @@ import { uploadStudentSubmission } from "../utils/userSubmissionStorage";
 
 import { getCurrentUser } from "aws-amplify/auth";
 import { getAmplifyClient } from "../utils/amplifyClient";
-import { transcribeAudio } from "../../app/actions/grading";
 import RecordingStudio2View from "./RecordingStudio2View";
 
 export function RecordingStudio2({
@@ -25,6 +25,10 @@ export function RecordingStudio2({
   isCorrect,
   onRecordingComplete,
   embedded,
+  // (audioPath, audioUrl) => serverGrading.gradeAnswer(...) result. The
+  // recording is graded against the unit's own word there; without it the
+  // recording is saved ungraded.
+  gradeRecording,
 }) {
   // TODO: add a way to delete the recording
   // TODO: add a way to list multiple recordings
@@ -172,26 +176,27 @@ export function RecordingStudio2({
           setError(fileErrors?.[0]?.message || "Failed to create File record");
           return;
         }
-        if (grade && grade.id) {
-          const existingFiles = grade.files || [];
-          await client.models.Grade.update({
-            id: grade.id,
-            files: [...existingFiles, uploadResult.path],
-            identityId: grade.identityId || identityId,
+        if (gradeID) {
+          // Grades are written by the backend, which checks the file is one
+          // of the student's own uploads.
+          await runGradeAction("addFiles", {
+            gradeId: gradeID,
+            files: [uploadResult.path],
+            identityId,
           });
         }
+        if (!gradeRecording) return;
         const url = await getCachedUrl(uploadResult.path);
         let feedbackData;
         try {
-          feedbackData = await transcribeAudio({
-            audioUrl: url,
-            expectedAnswer: requestDefinition ? definition : phrase,
-          });
+          const graded = await gradeRecording(uploadResult.path, url);
+          if (graded?.error) throw new Error(graded.error);
+          feedbackData = graded?.result;
         } catch (err) {
           setError(err?.message || "Audio transcription failed");
           return;
         }
-        if (!cancelled) {
+        if (!cancelled && feedbackData) {
           setFeedback(feedbackData);
         }
       } catch (err) {

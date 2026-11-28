@@ -38,10 +38,11 @@ export interface FlowCaller {
 /**
  * Reasons the app may ask to award directly. The rest (streaks, personal
  * bests, easter eggs, on-time and challenge bonuses, perfect scores) are only
- * awarded by the engine itself.
+ * awarded by the engine itself. HOMEWORK_SUBMITTED is paid only by
+ * flowRecordGradeCompletion, once the backend has marked the grade complete,
+ * so the late policy decided at completion applies to it.
  */
 export const CLAIMABLE_XP_REASONS = new Set([
-  "HOMEWORK_SUBMITTED",
   "AI_FEEDBACK_REVISED",
   "ALL_BLOCKS_COMPLETED",
   "PEER_REVIEW_GIVEN",
@@ -69,6 +70,29 @@ async function requireStudentGrade(client: any, gradeId: unknown, studentId: str
     throw new Error("Grade not found for this student");
   }
   return grade;
+}
+
+/**
+ * Submission XP after the late policy the backend applied at completion
+ * (Grade.latePolicy): none for dropped work, less for a configured penalty.
+ */
+function latePolicyXP(value: unknown): number | undefined {
+  let policy: any = value;
+  if (typeof value === "string") {
+    try {
+      policy = JSON.parse(value);
+    } catch {
+      return undefined;
+    }
+  }
+  if (!policy || typeof policy !== "object") return undefined;
+  if (policy.lateStatus === "DROPPED") return 0;
+  const penalty = Number(policy.xpPenaltyPercent);
+  if (policy.lateStatus === "KEPT" && Number.isFinite(penalty)) {
+    const base = XP_AMOUNTS.HOMEWORK_SUBMITTED ?? 0;
+    return Math.max(0, Math.round(base * (1 - Math.min(100, Math.max(0, penalty)) / 100)));
+  }
+  return undefined;
 }
 
 function clampAccuracy(value: unknown): number | undefined {
@@ -113,14 +137,7 @@ export async function flowAwardXP(
     throw new Error(`XP reason ${reason} cannot be awarded directly`);
   }
 
-  let { sectionID, unitID } = args;
-  if (reason === "HOMEWORK_SUBMITTED") {
-    // Paid once per grade, and only for the student's own grade.
-    const grade = await requireStudentGrade(client, args.referenceId, studentId);
-    sectionID = grade.sectionID || sectionID;
-    unitID = grade.unitID || unitID;
-  }
-
+  const { sectionID, unitID } = args;
   const xpResult = await engineAwardXP(client, {
     studentId,
     reason,
@@ -149,11 +166,20 @@ export async function flowRecordGradeCompletion(
 ) {
   const { studentId, submissionText } = args;
   const grade = await requireStudentGrade(client, args.referenceId, studentId);
+  // Only the backend marks a grade complete (gradeAction), so completion
+  // rewards wait for that and use its accuracy and late policy.
+  if (grade.complete !== true) {
+    throw new Error("The grade is not complete");
+  }
   const referenceId = grade.id as string;
   const unitID: string = grade.unitID || args.unitID;
   const sectionID: string | undefined = grade.sectionID || args.sectionID || undefined;
-  // The saved grade's accuracy, not a number sent with the call.
-  const accuracy = clampAccuracy(grade.accuracy) ?? clampAccuracy(args.accuracy) ?? 0;
+  const accuracy = clampAccuracy(grade.accuracy) ?? 0;
+  const lateXP = latePolicyXP(grade.latePolicy);
+  const xpOverrideAmount =
+    lateXP === undefined
+      ? args.xpOverrideAmount
+      : Math.min(lateXP, args.xpOverrideAmount ?? lateXP);
 
   // 1. Award XP (blocking: the core operation)
   let xpResult: any = null;
@@ -165,7 +191,7 @@ export async function flowRecordGradeCompletion(
       sectionID,
       unitID,
       accuracy,
-      overrideAmount: args.xpOverrideAmount,
+      overrideAmount: xpOverrideAmount,
     });
   } catch (err) {
     console.error("[gamification flow] awardXP error:", err);

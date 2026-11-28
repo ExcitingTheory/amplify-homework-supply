@@ -56,7 +56,8 @@ interface ChapterReference {
 export default function CampaignPanel() {
   const t = useTranslations("editor.authoring");
   const { unit } = React.useContext(UnitContext);
-  const { sections } = React.useContext(SectionContext);
+  // A campaign goes to one of the user's own sections.
+  const { teachingSections: sections } = React.useContext(SectionContext);
   const client = getAmplifyClient();
 
   const [loading, setLoading] = useState(true);

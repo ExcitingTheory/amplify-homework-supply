@@ -22,6 +22,10 @@ export const Learn = ({
   tabIndex,
   setTabIndex,
   nodeKey,
+  // Grade data key: the block's ref from the unit content (gradedBlocks.ts).
+  gradeKey = nodeKey,
+  // (mode, draggedWordId, targetWordId) => graded on the server and saved.
+  recordAttempt,
   wordIDs,
   enabledModes = ["learn", "easy", "hard"],
   nextMode = "easy",
@@ -86,8 +90,8 @@ export const Learn = ({
     return grade.data;
   }, [grade?.data]);
   const inProgress = React.useMemo(
-    () => gradeData[nodeKey] || {},
-    [gradeData, nodeKey],
+    () => gradeData[gradeKey] || gradeData[nodeKey] || {},
+    [gradeData, gradeKey, nodeKey],
   );
 
   // Show completion screen once when exercise completes — don't re-show after dismiss
@@ -99,10 +103,19 @@ export const Learn = ({
     }
   }, [inProgress?.learn?.complete]);
 
+  // Matches made here stay matched while the server catches up: block state
+  // is saved before the answer is verified, so a grade the server returns in
+  // between can lack the newest match.
+  const localVerifiedRef = React.useRef([]);
   // Update progress state when grade data changes
   useEffect(() => {
     if (inProgress && Object.keys(inProgress).length > 0) {
-      const verified = inProgress?.learn?.verifiedAnswers || [];
+      const verified = [
+        ...new Set([
+          ...(inProgress?.learn?.verifiedAnswers || []),
+          ...localVerifiedRef.current,
+        ]),
+      ];
       const pairs = inProgress?.learn?.droppedPairs || {};
 
       setFilterLearn(verified);
@@ -220,13 +233,13 @@ export const Learn = ({
     }
     let savedGradeCopy = JSON.parse(JSON.stringify(gradeData));
 
-    if (!savedGradeCopy[nodeKey]) {
-      savedGradeCopy[nodeKey] = {
+    if (!savedGradeCopy[gradeKey]) {
+      savedGradeCopy[gradeKey] = {
         learn: {},
       };
     }
 
-    savedGradeCopy[nodeKey]["learn"] = {
+    savedGradeCopy[gradeKey]["learn"] = {
       verifiedAnswers: _verified,
       attemptedAnswers: _attemptedAnswers,
       attemptsCount: attempts,
@@ -237,18 +250,20 @@ export const Learn = ({
     };
 
     if (allTabsComplete) {
-      savedGradeCopy[nodeKey].complete = true;
+      savedGradeCopy[gradeKey].complete = true;
     }
 
-    savedGradeCopy[nodeKey].tabIndex = newTab;
+    savedGradeCopy[gradeKey].tabIndex = newTab;
 
     // Update local state immediately before saving to prevent reset
+    localVerifiedRef.current = _verified;
     setFilterLearn(_verified);
     setStartPositionLearn(_verified.length);
     setDroppedPairs(_droppedPairs);
-    onProgressChange?.("learn", savedGradeCopy[nodeKey]["learn"]);
+    onProgressChange?.("learn", savedGradeCopy[gradeKey]["learn"]);
 
-    await saveGrade(savedGradeCopy);
+    await saveGrade({ [gradeKey]: savedGradeCopy[gradeKey] });
+    recordAttempt?.("learn", draggedWordID, targetWordID);
 
     // Show completion screen if exercise is complete
     if (thisExerciseComplete) {
@@ -284,14 +299,14 @@ export const Learn = ({
     }
     let savedGradeCopy = JSON.parse(JSON.stringify(gradeData));
 
-    if (!savedGradeCopy[nodeKey]) {
-      savedGradeCopy[nodeKey] = {
+    if (!savedGradeCopy[gradeKey]) {
+      savedGradeCopy[gradeKey] = {
         learn: {},
       };
     }
 
-    savedGradeCopy[nodeKey]["learn"] = {
-      ...savedGradeCopy[nodeKey]["learn"],
+    savedGradeCopy[gradeKey]["learn"] = {
+      ...savedGradeCopy[gradeKey]["learn"],
       attemptedAnswers: _attemptedAnswers,
       attemptsCount: attempts,
       accuracy: verifiedAnswers.length / attempts,
@@ -300,11 +315,12 @@ export const Learn = ({
       tabIndex,
     };
 
-    savedGradeCopy[nodeKey].tabIndex = tabIndex;
+    savedGradeCopy[gradeKey].tabIndex = tabIndex;
 
     console.log("Learn savedGradeCopy", savedGradeCopy);
-    onProgressChange?.("learn", savedGradeCopy[nodeKey]["learn"]);
-    await saveGrade(savedGradeCopy);
+    onProgressChange?.("learn", savedGradeCopy[gradeKey]["learn"]);
+    await saveGrade({ [gradeKey]: savedGradeCopy[gradeKey] });
+    recordAttempt?.("learn", draggedWordID, targetWordID);
   }
 
   function sendPass() {

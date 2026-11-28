@@ -16,6 +16,10 @@ export const Easy = ({
   tabIndex,
   setTabIndex,
   nodeKey,
+  // Grade data key: the block's ref from the unit content (gradedBlocks.ts).
+  gradeKey = nodeKey,
+  // (mode, draggedWordId, targetWordId) => graded on the server and saved.
+  recordAttempt,
   wordIDs,
   enabledModes = ["learn", "easy", "hard"],
   nextMode = "hard",
@@ -79,8 +83,8 @@ export const Easy = ({
   }, [grade?.data]);
 
   const inProgress = React.useMemo(
-    () => gradeData[nodeKey] || {},
-    [gradeData, nodeKey],
+    () => gradeData[gradeKey] || gradeData[nodeKey] || {},
+    [gradeData, gradeKey, nodeKey],
   );
 
   // Show completion screen once when exercise completes — don't re-show after dismiss
@@ -103,10 +107,19 @@ export const Easy = ({
   console.log("Easy.grade.data[nodeKey]:", grade?.data?.[nodeKey]);
   console.log("Easy.inProgress", inProgress);
 
+  // Matches made here stay matched while the server catches up: block state
+  // is saved before the answer is verified, so a grade the server returns in
+  // between can lack the newest match.
+  const localVerifiedRef = React.useRef([]);
   // Update progress state when grade data changes
   useEffect(() => {
     if (inProgress && Object.keys(inProgress).length > 0) {
-      const verified = inProgress?.easy?.verifiedAnswers || [];
+      const verified = [
+        ...new Set([
+          ...(inProgress?.easy?.verifiedAnswers || []),
+          ...localVerifiedRef.current,
+        ]),
+      ];
 
       setFilterEasy(verified);
       setVerifiedAnswers(verified);
@@ -235,14 +248,14 @@ export const Easy = ({
 
     let savedGradeCopy = JSON.parse(JSON.stringify(gradeData));
 
-    if (!savedGradeCopy[nodeKey]) {
-      savedGradeCopy[nodeKey] = {
+    if (!savedGradeCopy[gradeKey]) {
+      savedGradeCopy[gradeKey] = {
         easy: {},
       };
     }
 
     // console.log('easy _verified.length / length,', _verified.length, totalWords)
-    savedGradeCopy[nodeKey]["easy"] = {
+    savedGradeCopy[gradeKey]["easy"] = {
       verifiedAnswers: _verified,
       attemptedAnswers: _attemptedAnswers,
       attemptsCount: attempts,
@@ -252,18 +265,20 @@ export const Easy = ({
     };
 
     if (allTabsComplete) {
-      savedGradeCopy[nodeKey].complete = true;
+      savedGradeCopy[gradeKey].complete = true;
     }
 
-    savedGradeCopy[nodeKey].tabIndex = newTab;
+    savedGradeCopy[gradeKey].tabIndex = newTab;
 
     // Update local state immediately before saving to prevent reset
+    localVerifiedRef.current = _verified;
     setFilterEasy(_verified);
     setVerifiedAnswers(_verified);
     setStartPositionEasy(_verified.length);
-    onProgressChange?.("easy", savedGradeCopy[nodeKey]["easy"]);
+    onProgressChange?.("easy", savedGradeCopy[gradeKey]["easy"]);
 
-    await saveGrade(savedGradeCopy);
+    await saveGrade({ [gradeKey]: savedGradeCopy[gradeKey] });
+    recordAttempt?.("easy", draggedWordID, targetWordID);
 
     // Show completion screen if exercise is complete
     if (thisExerciseComplete) {
@@ -296,16 +311,16 @@ export const Easy = ({
 
     let savedGradeCopy = JSON.parse(JSON.stringify(gradeData));
 
-    if (!savedGradeCopy[nodeKey]) {
-      savedGradeCopy[nodeKey] = {
+    if (!savedGradeCopy[gradeKey]) {
+      savedGradeCopy[gradeKey] = {
         easy: {},
       };
     }
 
     // console.log('easy verifiedAnswers.length / length,', verifiedAnswers.length, totalWords)
     // console.log('easy currentQuestion+1 / length', currentQuestion + 1, totalWords)
-    savedGradeCopy[nodeKey]["easy"] = {
-      ...savedGradeCopy[nodeKey]["easy"],
+    savedGradeCopy[gradeKey]["easy"] = {
+      ...savedGradeCopy[gradeKey]["easy"],
       attemptedAnswers: _attemptedAnswers,
       attemptsCount: attempts,
       accuracy: verifiedAnswers.length / attempts,
@@ -313,10 +328,11 @@ export const Easy = ({
       complete: false,
     };
 
-    savedGradeCopy[nodeKey].tabIndex = tabIndex;
+    savedGradeCopy[gradeKey].tabIndex = tabIndex;
 
-    onProgressChange?.("easy", savedGradeCopy[nodeKey]["easy"]);
-    await saveGrade(savedGradeCopy);
+    onProgressChange?.("easy", savedGradeCopy[gradeKey]["easy"]);
+    await saveGrade({ [gradeKey]: savedGradeCopy[gradeKey] });
+    recordAttempt?.("easy", draggedWordID, targetWordID);
   }
 
   function sendPass() {

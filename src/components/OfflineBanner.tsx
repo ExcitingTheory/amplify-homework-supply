@@ -24,35 +24,8 @@ export default function OfflineBanner() {
       }
       if (event.data?.type === "PROCESS_SYNC_QUEUE") {
         try {
-          const { processQueue } = await import("../offline/SyncQueue");
-          const { syncGradeWithConflictResolution } =
-            await import("../offline/conflictResolution");
-          const result = await processQueue(
-            async (model, operation, payload) => {
-              const { generateClient } = await import("aws-amplify/data");
-              const client = generateClient() as any;
-              if (model === "Grade" && operation === "update" && payload.id) {
-                const gradeData = payload.data
-                  ? typeof payload.data === "string"
-                    ? JSON.parse(payload.data)
-                    : payload.data
-                  : {};
-                await syncGradeWithConflictResolution(
-                  client,
-                  payload.id as string,
-                  gradeData,
-                  payload._version as number | undefined,
-                  payload.outsideSectionDateRange as boolean | undefined,
-                );
-              } else if (operation === "update") {
-                await client.models[model].update(payload);
-              } else if (operation === "create") {
-                await client.models[model].create(payload);
-              } else if (operation === "delete") {
-                await client.models[model].delete(payload);
-              }
-            },
-          );
+          const { flushSyncQueue } = await import("../offline/syncExecutor");
+          const result = await flushSyncQueue();
           setPendingCount(result.remaining);
           // Notify SW that sync is complete
           navigator.serviceWorker?.controller?.postMessage({
@@ -73,38 +46,33 @@ export default function OfflineBanner() {
 
   const handleManualSync = useCallback(async () => {
     try {
-      const { processQueue } = await import("../offline/SyncQueue");
-      const { syncGradeWithConflictResolution } =
-        await import("../offline/conflictResolution");
-      const result = await processQueue(async (model, operation, payload) => {
-        const { generateClient } = await import("aws-amplify/data");
-        const client = generateClient() as any;
-        if (model === "Grade" && operation === "update" && payload.id) {
-          const gradeData = payload.data
-            ? typeof payload.data === "string"
-              ? JSON.parse(payload.data)
-              : payload.data
-            : {};
-          await syncGradeWithConflictResolution(
-            client,
-            payload.id as string,
-            gradeData,
-            payload._version as number | undefined,
-            payload.outsideSectionDateRange as boolean | undefined,
-          );
-        } else if (operation === "update") {
-          await client.models[model].update(payload);
-        } else if (operation === "create") {
-          await client.models[model].create(payload);
-        } else if (operation === "delete") {
-          await client.models[model].delete(payload);
-        }
-      });
+      // The shared executor knows every queued kind, including grading
+      // (gradeAction calls and answers graded on this device).
+      const { flushSyncQueue } = await import("../offline/syncExecutor");
+      const result = await flushSyncQueue();
       setPendingCount(result.remaining);
     } catch {
       // Sync failed — will retry
     }
   }, []);
+
+  // Work queued in an earlier visit (a reload, a closed tab) is uploaded as
+  // soon as the app starts online, not only on an offline → online change.
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.onLine) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { countUnsyncedChanges } = await import("../offline/syncExecutor");
+        if (!cancelled && (await countUnsyncedChanges()) > 0) handleManualSync();
+      } catch {
+        // Nothing queued, or no offline store yet.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [handleManualSync]);
 
   // Track offline → online transitions and AUTO-SYNC
   useEffect(() => {

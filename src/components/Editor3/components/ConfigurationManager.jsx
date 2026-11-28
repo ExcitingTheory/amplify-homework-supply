@@ -22,6 +22,8 @@ import getCachedUrl from "../../../utils/getCachedUrl";
 import { getResponsiveImageUrls } from "../../../utils/getResponsiveImageUrls";
 import FilesContext from "../../../context/fileContext";
 import { useTranslations } from "next-intl";
+import AuthContext from "../../../context/authContext";
+import CollaboratorManager from "../../CollaboratorManager";
 
 function FeaturedImage({ style, s3Key, identityId }) {
   const [url, setUrl] = React.useState(null);
@@ -128,6 +130,15 @@ export default function ConfigurationManager() {
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val);
 
   const { unit, files } = React.useContext(UnitContext);
+  // Who may add or remove co-authors: the unit's owner, or an admin.
+  const { session, user } = React.useContext(AuthContext) || {};
+  const currentUsername =
+    session?.idToken?.payload?.["cognito:username"] || user?.attributes?.sub || "";
+  const isOwnerOrAdmin =
+    (session?.groups || []).includes("Admins") ||
+    (!!currentUsername &&
+      typeof unit?.owner === "string" &&
+      unit.owner.split("::").includes(currentUsername));
 
   const {
     session: { identityId },
@@ -773,6 +784,19 @@ export default function ConfigurationManager() {
           </Button>
         </Box>
       </div>
+
+      {/* Co-authors: the CollaboratorManager was built but never mounted, so
+          there was no way to share a unit from the editor. */}
+      {unit?.id && currentUsername && (
+        <Box sx={{ mt: 3, mx: -2 }}>
+          <CollaboratorManager
+            unitId={unit.id}
+            unitOwner={unit.owner || ""}
+            currentUsername={currentUsername}
+            isOwnerOrAdmin={isOwnerOrAdmin}
+          />
+        </Box>
+      )}
     </Box>
   );
 }

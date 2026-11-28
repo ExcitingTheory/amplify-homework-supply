@@ -21,6 +21,8 @@ interface SharedUnitCardProps {
     name?: string;
     description?: string;
     owner?: string;
+    /** Display name of the owner, from the getSharedUnit query. */
+    ownerName?: string | null;
     identityId?: string;
     featuredImage?: string;
     thumbnail?: string;
@@ -109,7 +111,7 @@ export default function SharedUnitCard({ unit, onOpen }: SharedUnitCardProps) {
             {unit.description || t("sharedUnitCard.noDescription")}
           </Typography>
           <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
-            {t("sharedUnitCard.sharedBy", { owner: unit.owner || "Unknown" })}
+            {t("sharedUnitCard.sharedBy", { owner: unit.ownerName || "Unknown" })}
           </Typography>
         </CardContent>
         <Box

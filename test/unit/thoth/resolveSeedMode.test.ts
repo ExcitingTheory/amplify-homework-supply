@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { resolveThothSeedMode } from "../../../scripts/thoth/resolveSeedMode";
 
 describe("resolveThothSeedMode", () => {
-  it("defaults to a snapshot when one exists and live otherwise", () => {
-    expect(resolveThothSeedMode(undefined, true)).toBe("snapshot");
-    expect(resolveThothSeedMode(undefined, false)).toBe("live");
-    expect(resolveThothSeedMode("", false)).toBe("live");
+  it("leaves Thoth out unless a mode is asked for", () => {
+    expect(resolveThothSeedMode(undefined, true)).toBe("off");
+    expect(resolveThothSeedMode(undefined, false)).toBe("off");
+    expect(resolveThothSeedMode("", true)).toBe("off");
   });
 
   it("accepts explicit modes and rejects unknown values", () => {

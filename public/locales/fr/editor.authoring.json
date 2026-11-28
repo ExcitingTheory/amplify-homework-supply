@@ -12,6 +12,7 @@
     "meetingCalendar": "Date d’échéance",
     "meetingDayHint": "Les points indiquent les jours de réunion de la section.",
     "noDueDateSet": "Aucune date d'échéance définie",
+    "removeAssignment": "Retirer le devoir pour {section}",
     "noSectionSet": "Aucune section définie",
     "retryEnabled": "Permettre aux étudiants de réessayer après avoir terminé",
     "retryEnabledDescription": "Lorsqu'elle est activée, les étudiants voient un bouton « Réessayer » sur l'écran de fin.",

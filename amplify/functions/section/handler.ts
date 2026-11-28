@@ -32,12 +32,17 @@ import {
   type SquadStore,
 } from "./squadMembership";
 import { SQUAD_FIELDS } from "../shared/squadSelection";
-import { InvokeCommand, LambdaClient } from "@aws-sdk/client-lambda";
 import {
-  gradeOwnerIdentifiers,
-  gradeResponseAssociations,
-  isGradeOwnedByCaller,
-} from "./gradeResponseOwnership";
+  getSharedUnit,
+  listCommunityUnits,
+  SHARED_UNIT_FIELDS,
+  type SharedUnit,
+  type UnitSharingStore,
+} from "./unitSharing";
+import { revokeCollabAccessForSubs } from "./collabRevoke";
+import { gradeOwnerIdentifiers } from "./gradeResponseOwnership";
+import { runGradeAction, type GradeCaller } from "./gradeWrites";
+import { createGradeStore } from "./gradeStore";
 import {
   createNotification,
   createNotificationsForRecipients,
@@ -352,8 +357,12 @@ const LIST_SECTIONS_BY_CODE = /* GraphQL */ `
 `;
 
 const LIST_ASSIGNMENTS = /* GraphQL */ `
-  query ListAssignments($filter: ModelAssignmentFilterInput) {
-    listAssignments(filter: $filter) {
+  query ListAssignments(
+    $filter: ModelAssignmentFilterInput
+    $limit: Int
+    $nextToken: String
+  ) {
+    listAssignments(filter: $filter, limit: $limit, nextToken: $nextToken) {
       items {
         id
         _version
@@ -361,7 +370,9 @@ const LIST_ASSIGNMENTS = /* GraphQL */ `
         _deleted
         unitID
         sectionID
+        learner
       }
+      nextToken
     }
   }
 `;
@@ -546,32 +557,6 @@ const GET_GRADE_WITH_IDENTITY = /* GraphQL */ `
   }
 `;
 
-const GET_GRADE_RESPONSE_FOR_WRITE = /* GraphQL */ `
-  query GetGradeResponseForWrite($id: ID!) {
-    getGradeResponse(id: $id) {
-      id
-      gradeID
-      owner
-    }
-  }
-`;
-
-const CREATE_GRADE_RESPONSE = /* GraphQL */ `
-  mutation CreateGradeResponse($input: CreateGradeResponseInput!) {
-    createGradeResponse(input: $input) {
-      id
-    }
-  }
-`;
-
-const UPDATE_GRADE_RESPONSE = /* GraphQL */ `
-  mutation UpdateGradeResponse($input: UpdateGradeResponseInput!) {
-    updateGradeResponse(input: $input) {
-      id
-    }
-  }
-`;
-
 // Query used by getStudentSubmissionUrl — includes instructor for section ownership check
 const GET_SECTION_INSTRUCTOR = /* GraphQL */ `
   query GetSectionInstructor($id: ID!) {
@@ -598,31 +583,6 @@ function getClient() {
     client = generateClient();
   }
   return client;
-}
-
-let lambdaClient: LambdaClient | undefined;
-
-/**
- * Synchronously runs collabRevoker so removed members lose live collaboration
- * access before this mutation returns (plan §4.5).
- */
-async function revokeCollabAccessForSubs(subs: string[]): Promise<void> {
-  const functionName = process.env.COLLAB_REVOKER_FUNCTION_NAME;
-  if (!functionName) {
-    throw new Error("Missing required environment variable: COLLAB_REVOKER_FUNCTION_NAME");
-  }
-  lambdaClient ??= new LambdaClient({ region: process.env.AWS_REGION });
-  const response = await lambdaClient.send(
-    new InvokeCommand({
-      FunctionName: functionName,
-      InvocationType: "RequestResponse",
-      Payload: new TextEncoder().encode(JSON.stringify({ action: "revoke", subs })),
-    }),
-  );
-  if (response.FunctionError) {
-    const detail = response.Payload ? new TextDecoder().decode(response.Payload) : "";
-    throw new Error(`Collaboration revocation failed: ${response.FunctionError} ${detail}`);
-  }
 }
 
 // ============================================================================
@@ -664,6 +624,41 @@ const DELETE_GRANT = /* GraphQL */ `
     deleteCollaboratorAccess(input: $input) { id }
   }
 `;
+
+const LIST_PUBLISHED_UNITS = /* GraphQL */ `
+  query ListPublishedUnits($nextToken: String) {
+    listUnits(filter: { status: { eq: PUBLISHED } }, limit: 200, nextToken: $nextToken) {
+      items { ${SHARED_UNIT_FIELDS} }
+      nextToken
+    }
+  }
+`;
+const GET_SHARED_UNIT = /* GraphQL */ `
+  query GetSharedUnit($id: ID!) {
+    getUnit(id: $id) { ${SHARED_UNIT_FIELDS} }
+  }
+`;
+
+function createUnitSharingStore(groupManager: GroupManager): UnitSharingStore {
+  const grants = createGrantStore(groupManager);
+  return {
+    async listPublishedUnits() {
+      const units: SharedUnit[] = [];
+      let nextToken: string | null | undefined;
+      do {
+        const data = await grantQuery(LIST_PUBLISHED_UNITS, { nextToken });
+        units.push(...(data?.listUnits?.items || []).filter(Boolean));
+        nextToken = data?.listUnits?.nextToken;
+      } while (nextToken);
+      return units;
+    },
+    async getUnit(id) {
+      const data = await grantQuery(GET_SHARED_UNIT, { id });
+      return data?.getUnit ?? null;
+    },
+    listGrantsForUnit: (unitId) => grants.listGrantsForUnit(unitId),
+  };
+}
 
 async function grantQuery(query: string, variables: Record<string, unknown>) {
   const { data, errors }: any = await getClient().graphql({ query, variables });
@@ -835,15 +830,18 @@ export const handler: Handler = async (event: any, context: any) => {
     );
     throw new Error("Unauthorized: User ID not found in event context");
   }
+  if (
+    operationName === "createSectionGroup" &&
+    !grantCaller(userId, username, claims).groups.some(
+      (group) => group === "Instructors" || group === "Admins",
+    )
+  ) {
+    throw new Error("Unauthorized: only instructors may create sections");
+  }
 
+  // gradeAction carries student answers; log only which action ran.
   const loggedArgs =
-    operationName === "saveStudentResponse"
-      ? {
-          gradeId: args.gradeId,
-          blockKey: args.blockKey,
-          questionKey: args.questionKey,
-        }
-      : args;
+    operationName === "gradeAction" ? { action: args.action } : args;
   console.log(`[Section Handler] ${operationName}`, {
     userId,
     username,
@@ -920,8 +918,12 @@ export const handler: Handler = async (event: any, context: any) => {
         return await handleGetStudentSubmissionUrl(args, userId, claims);
       case "getStudentSubmissionUrls":
         return await handleGetStudentSubmissionUrls(args, userId, claims);
-      case "saveStudentResponse":
-        return await handleSaveStudentResponse(args, userId, username, claims);
+      case "gradeAction":
+        return await runGradeAction(
+          createGradeStore((request) => getClient().graphql(request)),
+          gradeActionCaller(userId, username, claims),
+          { action: args.action, args: args.args },
+        );
       case "getUnitsCdnCookie":
         return await handleGetUnitsCdnCookie();
       case "grantCollaboratorAccess":
@@ -940,6 +942,32 @@ export const handler: Handler = async (event: any, context: any) => {
         return await runSquadAction(createSquadStore(), squadCaller, args);
       case "listSectionSquads":
         return await listSectionSquads(createSquadStore(), squadCaller, args);
+      case "listCommunityUnits": {
+        const units = await listCommunityUnits(
+          createUnitSharingStore(groupManager),
+          { ...grantCaller(userId, username, claims), userId, username: username || userId },
+        );
+        // Show who made each unit by name rather than by owner id.
+        const names = new Map<string, string | null>();
+        for (const unit of units) {
+          const ownerUsername = String(unit.owner || "").split("::").pop() || "";
+          if (ownerUsername && !names.has(ownerUsername)) {
+            names.set(ownerUsername, await groupManager.getDisplayName(ownerUsername));
+          }
+          unit.ownerName = names.get(ownerUsername) ?? null;
+        }
+        return units;
+      }
+      case "getSharedUnit": {
+        const unit = await getSharedUnit(
+          createUnitSharingStore(groupManager),
+          { ...grantCaller(userId, username, claims), userId, username: username || userId },
+          args,
+        );
+        const ownerUsername = String(unit.owner || "").split("::").pop() || "";
+        unit.ownerName = ownerUsername ? await groupManager.getDisplayName(ownerUsername) : null;
+        return unit;
+      }
       default:
         throw new Error(`Unknown operation: ${operationName}`);
     }
@@ -1009,6 +1037,9 @@ async function handleCreateSectionGroup(
           description: description || "",
           code,
           instructor: userId,
+          // Same owner format AppSync writes for an instructor's own creates,
+          // so the creator can move the section to the recycle bin.
+          owner: `${userId}::${username}`,
           status: "PUBLISHED",
           location,
           readableGroups,
@@ -1106,6 +1137,44 @@ async function findSectionByCode(code: string): Promise<any | null> {
   return null;
 }
 
+/** Every Assignment in a section: its own (no learner) and each learner's copies. */
+async function listSectionAssignments(sectionId: string): Promise<any[]> {
+  const client = getClient();
+  const items: any[] = [];
+  let nextToken: string | null | undefined;
+  do {
+    const { data }: any = await client.graphql({
+      query: LIST_ASSIGNMENTS,
+      variables: { filter: { sectionID: { eq: sectionId } }, limit: 1000, nextToken },
+    });
+    items.push(
+      ...(data?.listAssignments?.items || []).filter(
+        (a: any) => a != null && a.id != null && !a._deleted,
+      ),
+    );
+    nextToken = data?.listAssignments?.nextToken;
+  } while (nextToken);
+  return items;
+}
+
+/**
+ * Units a learner still needs a copy of. The section's own assignments have
+ * no learner; copying every Assignment in the section gave a new learner a
+ * copy of each other learner's copies, and joining again doubled their own.
+ */
+function unitsToAssign(assignments: any[], learner: string): string[] {
+  const assigned = new Set(
+    assignments.filter((a) => a.learner === learner).map((a) => a.unitID),
+  );
+  return [
+    ...new Set(
+      assignments
+        .filter((a) => !a.learner && a.unitID && !assigned.has(a.unitID))
+        .map((a) => a.unitID as string),
+    ),
+  ];
+}
+
 async function handleAddSelfToSection(
   args: any,
   userId: string,
@@ -1130,33 +1199,24 @@ async function handleAddSelfToSection(
       `[Section] Added ${username} to learner group for section ${sectionId}`,
     );
 
-    // Get all assignments for this section to create student copies
-    const { data: assignmentsData } = await client.graphql({
-      query: LIST_ASSIGNMENTS,
-      variables: {
-        filter: { sectionID: { eq: sectionId } },
-      },
-    });
+    // Give this student a copy of each of the section's assignments they
+    // do not have yet
+    const unitIds = unitsToAssign(
+      await listSectionAssignments(sectionId),
+      userId,
+    );
 
-    const sectionAssignments = assignmentsData?.listAssignments?.items || [];
-
-    // Create assignments for this student
     // Must match GroupManager's naming pattern: section-{id}-{role}
     const readableGroups = [`section-${sectionId}-learners`];
     const writableGroups = [`section-${sectionId}-learners`];
 
-    // Filter out null items that can appear in subscription arrays
-    const validAssignments = sectionAssignments.filter(
-      (a: any) => a != null && a.id != null,
-    );
-
-    for (const assignment of validAssignments) {
+    for (const unitID of unitIds) {
       await client.graphql({
         query: CREATE_ASSIGNMENT,
         variables: {
           input: {
             sectionID: sectionId,
-            unitID: assignment.unitID,
+            unitID,
             learner: userId,
             readableGroups,
             writableGroups,
@@ -1170,7 +1230,7 @@ async function handleAddSelfToSection(
       success: true,
       sectionId,
       sectionName: section.name,
-      assignmentsCreated: sectionAssignments?.length || 0,
+      assignmentsCreated: unitIds.length,
       message: `Successfully joined section "${section.name}"`,
     });
   } catch (error) {
@@ -1250,13 +1310,7 @@ async function handleAddStudentsToSection(
   const notFound: string[] = [];
 
   // Load section assignments once so we can replicate them for each new learner
-  const { data: assignmentsData } = await client.graphql({
-    query: LIST_ASSIGNMENTS,
-    variables: { filter: { sectionID: { eq: sectionId } } },
-  });
-  const sectionAssignments = (
-    assignmentsData?.listAssignments?.items || []
-  ).filter((a: any) => a != null && a.id != null);
+  const sectionAssignments = await listSectionAssignments(sectionId);
 
   const readableGroups = [`section-${sectionId}-learners`];
   const writableGroups = [`section-${sectionId}-learners`];
@@ -1276,13 +1330,13 @@ async function handleAddStudentsToSection(
 
       await groupManager.addLearner(resolvedUsername, sectionId);
 
-      for (const assignment of sectionAssignments) {
+      for (const unitID of unitsToAssign(sectionAssignments, resolvedUsername)) {
         await client.graphql({
           query: CREATE_ASSIGNMENT,
           variables: {
             input: {
               sectionID: sectionId,
-              unitID: assignment.unitID,
+              unitID,
               learner: resolvedUsername,
               readableGroups,
               writableGroups,
@@ -1862,111 +1916,22 @@ async function isUserInSection(
 // STUDENT SUBMISSION URL (instructor cross-user file access)
 // ========================================================================
 
-async function handleSaveStudentResponse(
-  args: Record<string, any>,
+/** The caller as gradeAction sees it: who they are and their groups. */
+function gradeActionCaller(
   userId: string,
   username: string | undefined,
   claims: Record<string, any>,
-): Promise<boolean> {
-  const { gradeId, blockKey, questionKey } = args;
-  if (
-    typeof gradeId !== "string" ||
-    typeof blockKey !== "string" ||
-    !blockKey ||
-    blockKey.length > 200 ||
-    blockKey.includes(":") ||
-    typeof questionKey !== "string" ||
-    !questionKey ||
-    questionKey.length > 200 ||
-    questionKey.includes(":")
-  ) {
-    throw new Error("Invalid student response identifiers");
-  }
-
-  const response =
-    typeof args.response === "string"
-      ? JSON.parse(args.response)
-      : args.response;
-  if (!response || typeof response !== "object" || Array.isArray(response)) {
-    throw new Error("Invalid student response payload");
-  }
-
-  const client = getClient();
-  const { data: gradeResult, errors: gradeErrors } = await client.graphql({
-    query: GET_GRADE_WITH_IDENTITY,
-    variables: { id: gradeId },
-  });
-  if (gradeErrors?.length || !gradeResult?.getGrade) {
-    throw new Error("Grade not found");
-  }
-
-  const grade = gradeResult.getGrade;
-  const ownerIds = gradeOwnerIdentifiers(userId, username, claims);
-  if (!isGradeOwnedByCaller(grade, ownerIds)) {
-    throw new Error("Unauthorized: grade is not owned by the current user");
-  }
-
-  const id = `${grade.id}:${blockKey}:${questionKey}`;
-  const { data: existingResult, errors: existingErrors } =
-    await client.graphql({
-      query: GET_GRADE_RESPONSE_FOR_WRITE,
-      variables: { id },
-    });
-  if (existingErrors?.length) {
-    throw new Error(
-      existingErrors[0]?.message || "Could not load the saved response",
-    );
-  }
-  const existing = existingResult?.getGradeResponse;
-  if (
-    existing &&
-    (existing.gradeID !== grade.id || existing.owner !== grade.owner)
-  ) {
-    throw new Error("Unauthorized: response does not belong to this grade");
-  }
-
-  const responseFields = [
-    "inputMethod",
-    "prompt",
-    "text",
-    "transcript",
-    "audioPath",
-    "imagePath",
-    "strokes",
-    "verdict",
-    "correct",
-    "score",
-    "confidence",
-    "reason",
-    "needsReview",
-    "attempts",
-    "history",
-    "submittedAt",
-  ];
-  const responseInput = Object.fromEntries(
-    responseFields
-      .filter((field) => Object.hasOwn(response, field))
-      .map((field) => [field, response[field]]),
-  );
-  const input = {
-    id,
-    blockKey,
-    questionKey,
-    ...gradeResponseAssociations(grade),
-    ...responseInput,
+): GradeCaller {
+  const rawGroups = claims["cognito:groups"];
+  return {
+    userId,
+    username:
+      (typeof claims["cognito:username"] === "string" && claims["cognito:username"]) ||
+      username ||
+      userId,
+    groups: Array.isArray(rawGroups) ? rawGroups.map(String) : [],
+    ownerIds: gradeOwnerIdentifiers(userId, username, claims),
   };
-  const mutation = existing ? UPDATE_GRADE_RESPONSE : CREATE_GRADE_RESPONSE;
-  const mutationName = existing ? "updateGradeResponse" : "createGradeResponse";
-  const { data: writeData, errors: writeErrors } = await client.graphql({
-    query: mutation,
-    variables: { input },
-  });
-  if (writeErrors?.length || !writeData?.[mutationName]?.id) {
-    throw new Error(
-      writeErrors?.[0]?.message || `Could not ${mutationName}`,
-    );
-  }
-  return true;
 }
 
 /**

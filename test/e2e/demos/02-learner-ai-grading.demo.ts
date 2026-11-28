@@ -8,7 +8,10 @@
  * handoff, Biology 101 enrollment, and a working grading backend.
  * Never falls back to a seeded workbook.
  *
- * Output: test-results/demos/02-learner-ai-graded-exercise.webm
+ * Every pointer action goes through the demo kit, so the pointer glides and
+ * clicks once; waits for grading are trimmed out of the video.
+ *
+ * Output: test-results/demos/02-learner-ai-graded-exercise.mp4
  */
 
 import { test, expect } from "@playwright/test";
@@ -29,7 +32,7 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
       page.on("console", (message) => {
         const text = message.text();
         if (
-          message.type() === "error" &&
+          (message.type() === "error" || message.type() === "warning") &&
           /UnitContext|UserSubmission|AudioWaveformPlayer|CustomAIComponent|Transcribe URL Error/i.test(
             text,
           )
@@ -47,7 +50,29 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
         "Answer in your own words and get instant, personalised feedback",
       );
 
-      await page.goto(`/workbook/${lesson.unitId}`);
+      // Open the lesson from its card on the dashboard, the way a learner
+      // would; fall back to its address if the card is not shown.
+      const card = page.getByRole("article", { name: /^Cell Biology and Photosynthesis/ }).first();
+      if (await card.isVisible().catch(() => false)) {
+        await demo.hover(card, { dwellMs: 900 });
+        // The card's Start link (it also has Save offline, Practice and others).
+        const open = card.getByRole("link", { name: /^(Start|Review|Continue|Resume)$/ }).first();
+        await demo.click(open, { label: "Open the lesson" });
+        // Keep the lesson loading off camera: until the unit arrives the page
+        // is blank under an "Untitled Unit" header.
+        await demo.offCamera(async () => {
+          await page.waitForURL(/\/workbook\//, { timeout: 60_000 });
+          await expect(
+            page.getByRole("button", { name: /^start$/i })
+              .or(page.getByRole("button", { name: /try again/i }))
+              .or(page.locator('[data-testid="custom-ai-input"]'))
+              .first(),
+          ).toBeVisible({ timeout: 90_000 });
+          await expect(page.getByText("Untitled Unit", { exact: true })).toHaveCount(0, { timeout: 30_000 });
+        }, { keepMs: 300 });
+      } else {
+        await demo.offCamera(() => demo.goto(`/workbook/${lesson.unitId}`), { keepMs: 0 });
+      }
       await page.waitForURL(/\/workbook\//, { timeout: 20_000 });
       expect(new URL(page.url()).pathname).toBe(`/workbook/${lesson.unitId}`);
 
@@ -61,13 +86,13 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
       ).toBeVisible({ timeout: 60_000 });
       if (await startButton.isVisible()) {
         await demo.beat(1000);
-        await startButton.click();
+        await demo.click(startButton);
         await expect(tryAgain.or(inputs.first()).first()).toBeVisible({
           timeout: 60_000,
         });
       }
       if (await tryAgain.isVisible()) {
-        await tryAgain.click();
+        await demo.click(tryAgain);
       }
 
       await expect(page.locator('[data-tour="workbook"]')).toBeVisible({
@@ -81,11 +106,11 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
         "Complete each practice mode for the lesson vocabulary",
       );
       const meaning = page.locator('[data-block-type="meaning-association"]').first();
-      await meaning.scrollIntoViewIfNeeded();
+      await demo.reveal(meaning, { block: "start" });
       const progress = meaning.getByRole("progressbar", { name: /^Progress:/ });
       for (const mode of ["Learn", "Easy", "Hard"] as const) {
         const tab = meaning.getByRole("tab", { name: new RegExp(`^${mode}`) });
-        if (await tab.getAttribute("aria-selected") !== "true") await tab.click();
+        if (await tab.getAttribute("aria-selected") !== "true") await demo.click(tab);
         await expect(tab).toHaveAttribute("aria-selected", "true");
         for (let index = 0; index < 2; index++) {
           const target = meaning.locator(
@@ -101,7 +126,7 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
           );
           await expect(card).toBeVisible();
           const previousProgress = Number(await progress.getAttribute("aria-valuenow"));
-          await card.dragTo(target);
+          await demo.drag(card, target);
           await expect.poll(async () =>
             Number(await progress.getAttribute("aria-valuenow")),
           ).toBeGreaterThan(previousProgress);
@@ -123,10 +148,12 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
         const answer = wordId && lesson.answerWordById[wordId];
         if (!answer) throw new Error(`No recorded vocabulary answer for ${wordId}`);
         const panel = input.locator("xpath=ancestor::li[1]");
-        await input.scrollIntoViewIfNeeded();
         await demo.type(input, answer);
-        await panel.getByRole("button", { name: /^Submit/i }).click();
-        await expect(input).toHaveAttribute("contenteditable", "false", { timeout: 90_000 });
+        await demo.click(panel.getByRole("button", { name: /^Submit/i }));
+        await demo.offCamera(
+          () => expect(input).toHaveAttribute("contenteditable", "false", { timeout: 90_000 }),
+          { keepMs: 2000 },
+        );
         await demo.beat(1500);
       }
 
@@ -137,10 +164,12 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
       const customInput = page.getByTestId("custom-answer-input").first();
       const customPanel = customInput.locator("xpath=ancestor::li[1]");
       await expect(customPanel).toContainText(lesson.customQuestionPrompt);
-      await customInput.scrollIntoViewIfNeeded();
       await demo.type(customInput, lesson.customQuestionAnswer);
-      await customPanel.getByRole("button", { name: /^Submit/i }).click();
-      await expect(customInput).toHaveAttribute("contenteditable", "false", { timeout: 90_000 });
+      await demo.click(customPanel.getByRole("button", { name: /^Submit/i }));
+      await demo.offCamera(
+        () => expect(customInput).toHaveAttribute("contenteditable", "false", { timeout: 90_000 }),
+        { keepMs: 2000 },
+      );
       await demo.beat(2000);
 
       // Keep the quiz until last: completing every block closes the workbook.
@@ -152,11 +181,10 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
       // The instructor allowed audio and drawing as well as typing, so the
       // learner picks how to answer from the exercise's own mode switch.
       const aiExercise = page.locator('[data-block-type="custom-ai"]').first();
-      await aiExercise.scrollIntoViewIfNeeded();
+      await demo.reveal(aiExercise, { block: "start" });
       const chooseMode = async (mode: "text" | "audio" | "drawing") => {
         const toggle = aiExercise.getByRole("button", { name: mode, exact: true }).first();
-        await toggle.scrollIntoViewIfNeeded();
-        await toggle.click();
+        if ((await toggle.getAttribute("aria-pressed")) !== "true") await demo.click(toggle);
         await expect(toggle).toHaveAttribute("aria-pressed", "true");
         await demo.beat(1500);
       };
@@ -168,26 +196,28 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
         .first();
       await expect(recordButton).toBeVisible({ timeout: 30_000 });
       const audioPanel = recordButton.locator("xpath=ancestor::li[1]");
-      await audioPanel.scrollIntoViewIfNeeded();
-      const audioGrading = page.waitForResponse(
-        (response) => response.url().includes("/api/grade-ai"),
-        { timeout: 120_000 },
-      );
-      await recordButton.click();
+      await demo.reveal(audioPanel);
+      await demo.click(recordButton);
       const stopButton = aiExercise
         .getByRole("button", { name: "Stop recording", exact: true })
         .first();
       await expect(stopButton).toBeEnabled({ timeout: 15_000 });
-      await demo.beat(15_000);
-      await stopButton.click();
+      // The spoken answer runs about fifteen seconds; show the start of the
+      // recording and cut the middle.
+      await demo.offCamera(() => page.waitForTimeout(12_000), { keepMs: 4000 });
+      await demo.beat(1500);
+      await demo.click(stopButton);
       // A finished recording is uploaded and graded by the same AI route the
-      // typed answers use; it submits itself, with no Submit to press.
-      const gradeResponse = await audioGrading;
-      expect(gradeResponse.ok(), `AI grading returned HTTP ${gradeResponse.status()}`).toBe(true);
-      const spokenFeedback = await gradeResponse.json();
-      expect(spokenFeedback.feedback ?? spokenFeedback.reason).toBeTruthy();
-      await expect(aiExercise.getByText(/Score:\s*\d+\/100/).first())
-        .toBeVisible({ timeout: 60_000 });
+      // typed answers use; it submits itself, with no Submit to press. The
+      // grade comes back from the submitAnswer Server Action as an RSC
+      // stream, not JSON, so the check is the score the learner sees.
+      const spokenScore = aiExercise.getByText(/Score:\s*\d+\/100/).first();
+      await demo.offCamera(() => expect(spokenScore).toBeVisible({ timeout: 120_000 }), { keepMs: 2500 });
+      await expect(
+        aiExercise.getByText(/error occurred while grading/i),
+        "AI grading backend failed; check OPENAI_API_KEY and server logs",
+      ).toHaveCount(0);
+      await demo.reveal(spokenScore);
       await demo.beat(3500);
 
 
@@ -214,38 +244,27 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
       expect(drawingIndex, "no question is offering the drawing prompt").toBeGreaterThanOrEqual(0);
       const drawingPanel = questionPanels.nth(drawingIndex);
       const drawingHint = drawingPanel.getByText(hintText, { exact: true });
-      await drawingHint.scrollIntoViewIfNeeded();
       // Excalidraw stacks a static and an interactive canvas; only the
       // interactive one takes pointer input, and it appears once mounted.
       const canvas = drawingPanel.locator("canvas.interactive").first();
       // Mounting is driven by the pointer arriving, and the editor is loaded
-      // lazily, so keep the pointer moving over the placeholder until the
-      // canvas it swaps in is actually there.
-      await expect(async () => {
-        const area = (await drawingHint.count()) ? await drawingHint.boundingBox() : null;
+      // lazily. Glide onto the placeholder once and rest there; only if the
+      // editor has not appeared does the pointer drift a little within it.
+      await demo.hover(drawingHint, { dwellMs: 400 });
+      for (let attempt = 0; attempt < 12 && !(await canvas.isVisible()); attempt++) {
+        await canvas.waitFor({ state: "visible", timeout: 5_000 }).catch(() => {});
+        if (await canvas.isVisible()) break;
+        const area = await drawingPanel.boundingBox();
         if (area) {
-          await page.mouse.move(area.x + area.width / 2, area.y - 20);
-          await page.mouse.move(area.x + area.width / 2, area.y + area.height / 2, { steps: 8 });
+          await demo.moveTo(area.x + area.width * (0.4 + 0.2 * (attempt % 2)), area.y + area.height * 0.55);
         }
-        await expect(canvas).toBeVisible({ timeout: 5_000 });
-      }).toPass({ timeout: 90_000, intervals: [2_000] });
-      const bounds = await canvas.boundingBox();
-      if (!bounds) throw new Error("Drawing canvas has no bounds");
+      }
+      await expect(canvas).toBeVisible({ timeout: 30_000 });
+      await demo.beat(600);
       // Points are fractions of the canvas, so the sketch fits whatever size
       // the block gives it rather than assuming fixed pixels.
-      const stroke = async (points: number[][]) => {
-        const at = ([fx, fy]: number[]) =>
-          [bounds.x + bounds.width * fx, bounds.y + bounds.height * fy] as const;
-        const [startX, startY] = at(points[0]);
-        await page.mouse.move(startX, startY);
-        await page.mouse.down();
-        for (const point of points.slice(1)) {
-          const [x, y] = at(point);
-          await page.mouse.move(x, y, { steps: 4 });
-        }
-        await page.mouse.up();
-        await page.waitForTimeout(150);
-      };
+      const stroke = (points: number[][]) =>
+        demo.stroke(canvas, points.map(([x, y]) => [x, y] as [number, number]));
       // A stem, two leaves, a sun and a ray reaching the plant.
       await stroke([[0.5, 0.85], [0.5, 0.6], [0.5, 0.4], [0.5, 0.25]]);
       await stroke([[0.5, 0.58], [0.38, 0.46], [0.32, 0.48], [0.37, 0.57], [0.5, 0.58]]);
@@ -262,15 +281,14 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
       // panel re-render with Submit enabled. Clicking it just skips the wait.
       const panelBox = await drawingPanel.boundingBox();
       if (!panelBox) throw new Error("Drawing panel has no bounds");
-      await page.mouse.move(
-        panelBox.x + panelBox.width / 2,
-        panelBox.y + panelBox.height + 40,
-        { steps: 12 },
-      );
+      await demo.moveTo(panelBox.x + panelBox.width / 2, panelBox.y + panelBox.height + 40);
       const drawingSubmit = drawingPanel.getByRole("button", { name: /^Submit/i });
       await expect(drawingSubmit).toBeEnabled({ timeout: 30_000 });
-      await drawingSubmit.click();
-      await expect(drawingPanel.getByRole("img", { name: /sketch/i })).toBeVisible({ timeout: 90_000 });
+      await demo.click(drawingSubmit);
+      await demo.offCamera(
+        () => expect(drawingPanel.getByRole("img", { name: /sketch/i })).toBeVisible({ timeout: 90_000 }),
+        { keepMs: 2000 },
+      );
       await demo.beat(5000);
 
       // 4. Answer anything still open by typing, and let the AI grade it.
@@ -292,11 +310,10 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
         const submit = panel.getByRole("button", { name: /submit/i, disabled: false }).first();
         if ((await submit.count()) === 0) continue;
         const input = panel.locator('[data-testid="custom-ai-input"]').first();
-        await input.scrollIntoViewIfNeeded();
         await demo.type(input, lesson.aiQuestionAnswer);
         await demo.beat(1000);
 
-        await submit.click();
+        await demo.click(submit);
 
         await expect(panel.getByText(/AI is grading/i)).toBeVisible({
           timeout: 10_000,
@@ -308,22 +325,25 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
           .filter({ has: page.getByText(prompt, { exact: true }) })
           .filter({ hasText: /Score:\s*\d+\/100/ })
           .first();
-        await expect(graded).toBeVisible({ timeout: 90_000 });
-        // /api/grade-ai returns HTTP 200 with this message on OpenAI failure
+        await demo.offCamera(() => expect(graded).toBeVisible({ timeout: 90_000 }), { keepMs: 1500 });
+        // The grader reports this message when the model call fails
         await expect(
           graded.getByText(/error occurred while grading/i),
           "AI grading backend failed; check OPENAI_API_KEY and server logs",
         ).toHaveCount(0);
-        await graded.scrollIntoViewIfNeeded();
+        await demo.reveal(graded);
+        await demo.rest();
         await demo.beat(4500); // time to read the feedback
       }
 
 
       await demo.chapter("Complete the quiz", "Choose the cell membrane's structure");
       const quiz = page.locator('[data-tour="quiz-block"]').first();
-      await quiz.scrollIntoViewIfNeeded();
-      await quiz.getByRole("checkbox", { name: "Phospholipid bilayer" }).check();
-      await expect(page.locator('[data-tour="results"]')).toBeVisible({ timeout: 90_000 });
+      await demo.reveal(quiz);
+      await demo.check(quiz.getByRole("checkbox", { name: "Phospholipid bilayer" }));
+      const results = page.locator('[data-tour="results"]');
+      await demo.offCamera(() => expect(results).toBeVisible({ timeout: 90_000 }), { keepMs: 2000 });
+      await demo.reveal(results, { block: "start" });
       await demo.beat(3500);
     },
   );

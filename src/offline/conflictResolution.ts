@@ -104,47 +104,16 @@ export async function syncGradeWithConflictResolution(
   localVersion?: number,
   outsideSectionDateRange?: boolean,
 ): Promise<{ success: boolean; requiresReview: boolean }> {
-  // Fetch current server state
-  const { data: serverGrade } = await client.models.Grade.get({ id: gradeId });
-
-  if (!serverGrade) {
-    throw new Error(`Grade ${gradeId} not found on server`);
-  }
-
-  const serverVersion = serverGrade._version ?? 0;
-
-  // No conflict — versions match
-  if (localVersion != null && localVersion === serverVersion) {
-    await client.models.Grade.update({
-      id: gradeId,
-      data: JSON.stringify(localData),
-      ...(outsideSectionDateRange !== undefined && {
-        outsideSectionDateRange,
-      }),
-      _version: serverVersion,
-    });
-    return { success: true, requiresReview: false };
-  }
-
-  // Version conflict — merge
-  const serverData =
-    typeof serverGrade.data === 'string'
-      ? JSON.parse(serverGrade.data)
-      : serverGrade.data ?? {};
-
-  const resolution = resolveGradeConflict(localData, serverData);
-
-  await client.models.Grade.update({
-    id: gradeId,
-    data: JSON.stringify(resolution.mergedData),
-    ...(outsideSectionDateRange !== undefined && {
-      outsideSectionDateRange,
-    }),
-    _version: serverVersion,
-  });
-
+  // Grades are written only by the gradeAction backend, which merges block
+  // display state per block and decides scores from verified answers, so a
+  // local copy can no longer overwrite the server's grade.
+  void client;
+  void localVersion;
+  void outsideSectionDateRange;
+  const { runGradeAction } = await import("../utils/gradeActions");
+  await runGradeAction("saveBlockState", { gradeId, state: localData });
   return {
     success: true,
-    requiresReview: resolution.requiresInstructorReview ?? false,
+    requiresReview: Object.values(localData).some((block) => block?.gradedOffline === true),
   };
 }

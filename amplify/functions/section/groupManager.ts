@@ -264,6 +264,21 @@ export class GroupManager {
     return groups;
   }
 
+  /** "Given Family", name or email of a user, or null if the user is unknown. */
+  async getDisplayName(username: string): Promise<string | null> {
+    try {
+      const user = await this.cognitoClient.send(
+        new AdminGetUserCommand({ UserPoolId: this.userPoolId, Username: username }),
+      );
+      const attribute = (name: string) =>
+        user.UserAttributes?.find((entry) => entry.Name === name)?.Value?.trim() || "";
+      const fullName = [attribute("given_name"), attribute("family_name")].filter(Boolean).join(" ");
+      return fullName || attribute("name") || attribute("email") || null;
+    } catch {
+      return null;
+    }
+  }
+
   private async getUserSub(username: string): Promise<string> {
     const user = await this.cognitoClient.send(
       new AdminGetUserCommand({
@@ -333,8 +348,19 @@ export class GroupManager {
    * @returns Array of user objects
    */
   async listLearnersInSection(sectionId: string): Promise<any[]> {
-    const groupName = this.getLearnerGroupName(sectionId);
+    return this.listGroupMembers(this.getLearnerGroupName(sectionId));
+  }
 
+  /**
+   * List all instructors in a section
+   * @param sectionId - Section ID
+   * @returns Array of user objects
+   */
+  async listInstructorsInSection(sectionId: string): Promise<any[]> {
+    return this.listGroupMembers(this.getInstructorGroupName(sectionId));
+  }
+
+  private async listGroupMembers(groupName: string): Promise<any[]> {
     try {
       // Cognito returns at most 60 users per call; page through the rest.
       const users: any[] = [];

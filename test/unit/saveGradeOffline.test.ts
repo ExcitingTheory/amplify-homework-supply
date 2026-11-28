@@ -89,7 +89,12 @@ describe('saveGradeOffline', () => {
       expect(result.offlineQueued).toBe(true);
       expect(result.error).toBe('500 Internal Server Error');
       expect(enqueuedOps).toHaveLength(1);
-      expect(enqueuedOps[0].model).toBe('Grade');
+      // Queued as a gradeAction call: the backend decides scores itself.
+      expect(enqueuedOps[0].model).toBe('GradeAction');
+      expect(JSON.parse(enqueuedOps[0].payload)).toEqual({
+        action: 'saveBlockState',
+        args: { gradeId: 'g1', state: baseParams.data },
+      });
     });
 
     it('still saves locally with synced: 0', async () => {

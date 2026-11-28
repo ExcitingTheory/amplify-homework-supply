@@ -1,34 +1,73 @@
 import * as React from "react";
 import { useState, useRef, useReducer, createContext } from "react";
 import { useRouter } from "next/navigation";
-import yaml from "js-yaml";
 import { moderateContent } from "../utils/moderateContent";
 import { getAmplifyClient } from "../utils/amplifyClient";
 import { collectAll } from "../utils/importBatch";
 import { saveDraftContent, loadContent } from "../utils/unitContentStorage";
 import { saveGradeOfflineAware } from "../offline/saveGradeOffline";
 import {
-  awardXP,
   recordGradeCompletion,
   updateLearningMemory,
 } from "../../app/actions/gamification";
-import { summarizeFeedback as summarizeFeedbackAction } from "../../app/actions/feedback";
 import AuthContext from "../context/authContext";
 import { pickLearnerAssignment } from "../utils/learnerSection";
 import { useWorkbookCollaboration } from "../yjs/workbookHooks";
 import { trackWorkbookStarted, trackGradeSubmitted } from "../utils/analytics";
-import {
-  getAssignmentWindowState,
-  resolveLatePolicy,
-  shouldFlagOutsideSectionDateSubmission,
-} from "../utils/assignmentTiming";
+import { getAssignmentWindowState } from "../utils/assignmentTiming";
 import { resolveRetryEnabled } from "../utils/retrySettings";
-import { getXPForAction } from "../utils/xpCalculation";
+import { runGradeAction, parseServerGrade } from "../utils/gradeActions";
+import { registerUnitGradingData } from "../utils/grading/browser";
+import { summarizeGradeForSave } from "../../app/actions/feedback";
+import {
+  blockAccuracyFraction,
+  computeUnitAccuracy,
+} from "../utils/unitAccuracy";
 import {
   unitReducer,
   initialState as unitInitialState,
   actionTypes,
 } from "./reducers/unitReducer";
+import { getSharedUnit } from "../../app/actions/collaborator";
+
+/**
+ * Unit mutation responses can come back with unselected or redacted fields as
+ * null (name and description among them). Merging those over the unit we hold
+ * would erase values the user just saved, and publishing then fails with
+ * "Please add a name and description". Keep only the fields that came back.
+ */
+// Fields the collaboration compactor changes when it writes the editor's
+// document back to the unit's draft (every few seconds while someone edits).
+const PROJECTION_FIELDS = new Set([
+  "contentVersion",
+  "draftContentHash",
+  "updatedAt",
+  "_version",
+  "_lastChangedAt",
+  "data",
+]);
+
+/** True when a unit update only records a new draft projection. */
+function isProjectionOnlyChange(previous, next) {
+  if (!previous || !next || previous.id !== next.id) return false;
+  const keys = new Set([...Object.keys(previous), ...Object.keys(next)]);
+  for (const key of keys) {
+    if (PROJECTION_FIELDS.has(key)) continue;
+    const before = previous[key];
+    const after = next[key];
+    if (typeof before === "function" || typeof after === "function") continue;
+    if (JSON.stringify(before ?? null) !== JSON.stringify(after ?? null)) return false;
+  }
+  return true;
+}
+
+function withoutNulls(record) {
+  if (!record) return {};
+  return Object.fromEntries(
+    Object.entries(record).filter(([, value]) => value !== null && value !== undefined),
+  );
+}
+
 // Provider and Consumer are connected through their "parent" context
 /** @type {import('react').Context<Record<string, any>>} */
 const UnitContext = createContext({});
@@ -42,57 +81,9 @@ export const gradedBlockTypes = [
   "call-response",
 ];
 
-/**
- * A graded block's accuracy as a 0..1 fraction.
- *
- * Blocks record a fraction (`correct / attempted`), while older grades hold a
- * 0..100 percentage, so both are accepted. `parseInt` must not be used here:
- * it reads 0.85 as 0, which silently turns most scores into zero.
- */
-export function blockAccuracyFraction(value) {
-  const accuracy = Number(value);
-  if (!Number.isFinite(accuracy) || accuracy <= 0) return 0;
-  return accuracy > 1 ? accuracy / 100 : accuracy;
-}
-
-/** True when a block or mode recorded a usable score, including a score of 0. */
-function hasAccuracy(value) {
-  return value != null && value !== "" && Number.isFinite(Number(value));
-}
-
-/**
- * A unit's accuracy as a 0..100 percentage: the mean of the scored blocks and
- * practice modes in a grade's data.
- *
- * A completed block or mode that scored 0 counts as 0. It used to be skipped
- * (`accuracy` was tested for truthiness), so a block answered entirely wrong
- * dropped out of the average and raised the unit's accuracy instead of lowering it.
- * In-progress modes still count only once they have a non-zero score, as before.
- */
-export function computeUnitAccuracy(data) {
-  let total = 0;
-  let accuracy = 0;
-  if (data) {
-    Object.values(data).forEach((block) => {
-      if (block?.complete === true && hasAccuracy(block?.accuracy)) {
-        total++;
-        accuracy += blockAccuracyFraction(block.accuracy);
-      }
-      ["learn", "easy", "hard"].forEach((mode) => {
-        const m = block?.[mode];
-        if (
-          hasAccuracy(m?.accuracy) &&
-          (m?.complete === true || Number(m.accuracy) > 0)
-        ) {
-          total++;
-          accuracy += blockAccuracyFraction(m.accuracy);
-        }
-      });
-    });
-  }
-  if (total === 0) return 0;
-  return (accuracy / total) * 100;
-}
+// Accuracy helpers live in utils/unitAccuracy (shared with the backend that
+// decides stored grades); re-exported for existing importers.
+export { blockAccuracyFraction, computeUnitAccuracy };
 
 function gradedBlockKeys(nodes = [], parentPath = "root") {
   return nodes.flatMap((node, index) => {
@@ -116,8 +107,6 @@ const UnitProvider = ({ children, id }) => {
   const [sectionId, setSectionId] = React.useState(undefined);
   const [assignmentRecord, setAssignmentRecord] = React.useState(undefined);
   const [sectionRecord, setSectionRecord] = React.useState(undefined);
-  const [platformSettingsRecord, setPlatformSettingsRecord] =
-    React.useState(undefined);
   const [assignmentWindowReady, setAssignmentWindowReady] =
     React.useState(false);
   const savingCountRef = useRef(0);
@@ -127,6 +116,15 @@ const UnitProvider = ({ children, id }) => {
   const gradeVersionMapRef = useRef({});
   const gradeStateRef = useRef(unitInitialState.grade);
   const gradeCreationRef = useRef(null);
+  // The learner's existing grades load page by page (observeQuery). Until
+  // the last page is in, "no grade" may only mean "not loaded yet", so a new
+  // attempt waits for it (see waitForGradesLoaded). True while nothing is
+  // loading.
+  const gradesLoadedRef = useRef(true);
+  const gradesLoadedWaitersRef = useRef([]);
+  // Set below to noteGradeProgress, which runs the completion rewards when a
+  // grade seen incomplete in this session comes back complete from the server.
+  const noteGradeProgressRef = useRef(null);
   const pendingGradeIdRef = useRef(null);
   const gradeSaveQueueRef = useRef(Promise.resolve());
   const editorStateRef = useRef();
@@ -367,38 +365,50 @@ const UnitProvider = ({ children, id }) => {
     };
   }, [sectionId]);
 
+  // Exercises grade in the browser first by the same rules as the server
+  // (utils/grading); this is the unit they grade against.
   React.useEffect(() => {
-    const client = getAmplifyClient();
-    if (!client?.models?.PlatformSettings) return;
-    const subscription = client.models.PlatformSettings.observeQuery().subscribe({
-      next: ({ items }) => {
-        const valid = (items || []).filter((item) => item != null && item.id);
-        setPlatformSettingsRecord(valid[0] || null);
-      },
-      error: (err) => {
-        console.error(
-          "[UnitContext] PlatformSettings subscription failed:",
-          err,
-        );
-      },
+    if (!id || !state.unit?.data) return undefined;
+    return registerUnitGradingData(id, {
+      contents: [state.unit.data],
+      words: state.dictionary || {},
+      questions: state.questionBank || {},
+      files: state.files || {},
     });
-    return () => subscription.unsubscribe();
-  }, []);
+  }, [id, state.unit?.data, state.dictionary, state.questionBank, state.files]);
 
   const verifyAccuracy = React.useCallback(
     (data) => computeUnitAccuracy(data),
     [],
   );
 
+  /** Resolves once the existing grades have loaded, or after `timeoutMs`. */
+  const waitForGradesLoaded = React.useCallback((timeoutMs = 15000) => {
+    if (gradesLoadedRef.current) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        gradesLoadedWaitersRef.current = gradesLoadedWaitersRef.current.filter((w) => w !== done);
+        resolve();
+      };
+      const timer = setTimeout(done, timeoutMs);
+      gradesLoadedWaitersRef.current.push(done);
+    });
+  }, []);
+
+  // Callers may still pass the old (accuracy, complete, ...) arguments; the
+  // backend decides those now, so they are ignored.
   const createGrade = React.useCallback(
-    async (
-      unitAccuracy,
-      unitIsComplete,
-      xpOverrideAmount,
-      outsideSectionDateRange,
-    ) => {
+    async () => {
       if (gradeCreationRef.current) return gradeCreationRef.current;
       const create = async () => {
+        // An answer given while the learner's grades are still loading must
+        // go to their unfinished attempt, not start a second one.
+        await waitForGradesLoaded();
+        const existing = gradeStateRef.current;
+        if (existing?.id && !existing.complete) {
+          return existing;
+        }
         // Ensure we have authentication before creating grade
         // Check both the ref (for production) and direct user (for tests where useEffect may not have run)
         const currentUsername = usernameRef.current || user?.attributes?.sub;
@@ -406,61 +416,27 @@ const UnitProvider = ({ children, id }) => {
           throw new Error("User not authenticated - cannot create grade");
         }
 
-        const client = getAmplifyClient();
-        const currentUnit = unitRef.current;
-
-        const { data: _grade, errors } = await client.models.Grade.create({
-          unitID: id,
-          sectionID: sectionId || undefined,
-          // Lets the section's instructors read this grade (Grade auth rule
-          // groupDefinedIn("instructorGroup")); it was never set before.
-          instructorGroup: sectionId
-            ? `section-${sectionId}-instructors`
-            : undefined,
+        // The backend sets the owner, section, instructor group and unit
+        // version; scores start empty and are decided from verified answers.
+        const { grade: newGrade } = await runGradeAction("startGrade", {
+          unitId: id,
+          sectionId: sectionId || undefined,
           // getStudentSubmissionUrl(s) only signs files under
           // private/{identityId}/, so the grade has to record it.
           identityId: authSession?.identityId || undefined,
-          // use the unit owner as the instructor
-          instructor: currentUnit?.owner || "",
-          // Owner will be auto-populated by Amplify based on auth
-          unitVersion: currentUnit?._version || 1,
-          complete: unitIsComplete,
-          accuracy: unitAccuracy,
-          timerStarted: currentUnit?.timeLimitSeconds > 0 ? true : null,
-          outsideSectionDateRange,
         });
-
-        if (errors?.length || !_grade?.id) {
-          console.error("[createGrade] Error creating grade:", errors);
+        if (!newGrade?.id) {
           throw new Error("Failed to create grade");
         }
-
-        const newGrade = {
-          ..._grade,
-          data:
-            typeof _grade.data === "string"
-              ? JSON.parse(_grade.data)
-              : _grade.data || {},
-        };
         gradeStateRef.current = newGrade;
         pendingGradeIdRef.current = newGrade.id;
         dispatch({ type: actionTypes.SET_GRADE, payload: newGrade });
+        noteGradeProgressRef.current?.(newGrade);
 
         trackWorkbookStarted(id, sectionId || undefined);
 
-        // Award XP for submitting homework (first time only — dedup by gradeId)
-        awardXP(
-          currentUsername,
-          "HOMEWORK_SUBMITTED",
-          _grade.id,
-          sectionId || undefined,
-          id,
-          undefined,
-          xpOverrideAmount,
-        ).catch((error) =>
-          console.error("[UnitContext] Submission XP failed:", error),
-        );
-
+        // Submission XP is paid when the server marks the grade complete
+        // (runCompletionEffects), so the late policy applies to it.
         return newGrade;
       };
       const pending = create();
@@ -472,160 +448,77 @@ const UnitProvider = ({ children, id }) => {
           gradeCreationRef.current = null;
       }
     },
-    [id, sectionId, user, authSession?.identityId],
+    [id, sectionId, user, authSession?.identityId, waitForGradesLoaded],
   );
 
   /**
-   * Calls GPT-4o-mini to produce an overall feedback summary for the completed grade.
-   * Sends assignment (unit name, description, rubric) and grade data as YAML.
-   * Stores result in Grade.feedback.
+   * Has the server summarize the completed grade (GPT-4o-mini) from what it
+   * stored, then saves the signed summary as Grade.feedback.
    */
-  const summarizeGradeFeedback = React.useCallback(
-    async (gradeData, gradeId) => {
-      const client = getAmplifyClient();
+  const summarizeGradeFeedback = React.useCallback(async (_gradeData, gradeId) => {
+    let summary;
+    try {
+      summary = await summarizeGradeForSave({ gradeId });
+    } catch (err) {
+      console.error("[unitContext] summarizeFeedback failed:", err?.message);
+      return;
+    }
+    if (!summary) {
+      console.error("[unitContext] summarizeFeedback returned empty");
+      return;
+    }
+    await runGradeAction("saveSummary", {
+      gradeId,
+      feedback: summary.feedback,
+      token: summary.token,
+    });
+  }, []);
 
-      // Build assignment context as YAML
-      const assignmentYaml = yaml.dump({
-        name: name || "",
-        description: description || "",
-        rubric_blocks: state.rubric,
-      });
+  /**
+   * Shows a grade gradeAction returned (or a subscription delivered) unless a
+   * newer version of the same grade is already showing.
+   */
+  const applyServerGrade = React.useCallback((incoming) => {
+    const grade = parseServerGrade(incoming);
+    if (!grade) return;
+    const current = gradeStateRef.current;
+    if (
+      current?.id === grade.id &&
+      current?._version != null &&
+      grade._version != null &&
+      grade._version < current._version
+    ) {
+      return;
+    }
+    gradeStateRef.current = grade;
+    if (pendingGradeIdRef.current === grade.id) pendingGradeIdRef.current = null;
+    dispatch({ type: actionTypes.SET_GRADE, payload: grade });
+    noteGradeProgressRef.current?.(grade);
+  }, []);
 
-      // Build grade data as YAML (per-block results)
-      const blocks = {};
-      if (gradeData) {
-        Object.entries(gradeData).forEach(([blockId, block]) => {
-          blocks[blockId] = {
-            complete: !!block?.complete,
-            accuracy: block?.accuracy ?? null,
-            ...(block?.userAnswer && {
-              userAnswer: String(block.userAnswer).slice(0, 200),
-            }),
-            ...(block?.feedback && {
-              aiFeedback: String(block.feedback).slice(0, 200),
-            }),
-          };
-        });
-      }
-      const gradeYaml = yaml.dump({ blocks });
-
-      let feedbackJson;
-      try {
-        feedbackJson = await summarizeFeedbackAction({
-          assignmentData: assignmentYaml,
-          gradeData: gradeYaml,
-        });
-      } catch (err) {
-        console.error("[unitContext] summarizeFeedback failed:", err?.message);
-        return;
-      }
-
-      if (!feedbackJson) {
-        console.error("[unitContext] summarizeFeedback returned empty");
-        return;
-      }
-
-      // Parse and store in Grade.feedback
-      try {
-        const feedback = JSON.parse(feedbackJson);
-        await client.models.Grade.update({
-          id: gradeId,
-          feedback: JSON.stringify(feedback),
-        });
-      } catch (parseErr) {
-        // If the model didn't return valid JSON, store as plain overall text
-        await client.models.Grade.update({
-          id: gradeId,
-          feedback: JSON.stringify({ overall: feedbackJson }),
-        });
-      }
-    },
-    [name, description, state.rubric],
-  );
-
+  /**
+   * Saves block display state. Scores are not saved from here: the backend
+   * decides accuracy and completion from verified answers and returns the
+   * grade, which replaces the provisional one shown meanwhile.
+   */
   const saveGradeData = React.useCallback(
-    async (data) => {
+    async (changes) => {
       const currentGrade = gradeStateRef.current;
-      data = { ...(currentGrade?.data || {}), ...data };
-      const assignment = assignmentRecord || null;
-      const assignmentLateWindow = assignment?.availableUntil
-        ? new Date(assignment.availableUntil)
-        : assignment?.dueDate
-          ? new Date(assignment.dueDate)
-          : null;
-      const shouldRequestLateReview =
-        assignmentLateWindow &&
-        new Date() > assignmentLateWindow &&
-        assignment?.allowLateCompletion !== false &&
-        assignment?.lateStatus !== "DROPPED" &&
-        assignment?.lateStatus !== "KEPT";
+      const data = { ...(currentGrade?.data || {}), ...changes };
 
-      // let _grade = grade
-
-      // Count the total number of expected questions to later compare to the number expected in the unit
+      // Provisional view (this device's own estimate) until the server answers.
       let _finishedQuestions = 0;
-      if (data) {
-        Object.entries(data).forEach((g) => {
-          if (g[1]?.complete === true) {
-            _finishedQuestions++;
-          }
-        });
-      }
-      let unitIsComplete = false;
-      let unitAccuracy = null;
-      if (rubricLength > 0 && _finishedQuestions === rubricLength) {
-        unitIsComplete = true;
-        unitAccuracy = verifyAccuracy(data);
-      }
-
-      // Resolve the section's late-work policy (section default, per-unit
-      // override wins) — only acted on for a newly-detected late submission;
-      // shouldRequestLateReview already excludes assignments already resolved
-      // KEPT/DROPPED. No policy configured preserves the legacy manual
-      // lateStatus PENDING instructor-review flow further below.
-      const latePolicy = shouldRequestLateReview
-        ? resolveLatePolicy(sectionRecord, id)
-        : null;
-      const outsideSectionDateRange =
-        unitIsComplete &&
-        shouldFlagOutsideSectionDateSubmission(
-          sectionRecord || {},
-          platformSettingsRecord?.defaultAcceptWorkOutsideSectionDates ?? true,
-        );
-      let resolvedLateStatus = null;
-      let xpOverrideAmount;
-      if (unitIsComplete && latePolicy) {
-        resolvedLateStatus = latePolicy.acceptLateWork ? "KEPT" : "DROPPED";
-        if (!latePolicy.acceptLateWork) {
-          // Dropped work never earns XP, regardless of any configured xpPenaltyPercent.
-          xpOverrideAmount = 0;
-        } else {
-          if (latePolicy.scorePenaltyPercent != null) {
-            unitAccuracy = Math.max(
-              0,
-              Math.round(
-                unitAccuracy * (1 - latePolicy.scorePenaltyPercent / 100),
-              ),
-            );
-          }
-          if (latePolicy.xpPenaltyPercent != null) {
-            const baseXp = getXPForAction("HOMEWORK_SUBMITTED");
-            xpOverrideAmount = Math.max(
-              0,
-              Math.round(baseXp * (1 - latePolicy.xpPenaltyPercent / 100)),
-            );
-          }
-        }
-      }
-
-      // Keep the current record usable before the Grade subscription echoes the write.
+      Object.values(data).forEach((block) => {
+        if (block?.complete === true) _finishedQuestions++;
+      });
+      const provisionalComplete =
+        rubricLength > 0 && _finishedQuestions === rubricLength;
       if (currentGrade?.id) {
         const optimisticGrade = {
           ...currentGrade,
           data,
-          accuracy: unitAccuracy,
-          complete: unitIsComplete,
-          outsideSectionDateRange,
+          accuracy: provisionalComplete ? verifyAccuracy(data) : currentGrade.accuracy,
+          provisional: true,
         };
         gradeStateRef.current = optimisticGrade;
         dispatch({ type: actionTypes.SET_GRADE, payload: optimisticGrade });
@@ -637,214 +530,71 @@ const UnitProvider = ({ children, id }) => {
       });
 
       // Sync block-level updates to Yjs for real-time collaboration with tutors
-      if (data && workbookCollaborationRef.current?.provider) {
-        Object.entries(data).forEach(([blockId, blockData]) => {
+      if (changes && workbookCollaborationRef.current?.provider) {
+        Object.entries(changes).forEach(([blockId, blockData]) => {
           workbookCollaborationRef.current.updateBlock(blockId, blockData);
         });
       }
 
       try {
-        // Save grade first, then kick off moderation (backend persists to record)
         let gradeId = currentGrade?.id;
+        if (!gradeId) {
+          const newGrade = await createGrade();
+          gradeId = newGrade?.id;
+          if (!gradeId) return;
+          // createGrade may return the attempt that was still loading; keep
+          // the answers it already has.
+          gradeStateRef.current = {
+            ...newGrade,
+            data: { ...(newGrade.data || {}), ...changes },
+            provisional: true,
+          };
+          dispatch({ type: actionTypes.SET_GRADE, payload: gradeStateRef.current });
+        }
 
-        // Helper: persist grade via offline-aware path
-        const persistGrade = async (id) => {
-          const gradeParams = {
-            gradeId: id,
+        await saveGradeOfflineAware(
+          {
+            gradeId,
             unitId: state.unit?.id || "",
             sectionId,
-            data,
-            accuracy: unitAccuracy,
-            complete: unitIsComplete,
-            outsideSectionDateRange,
+            data: changes,
+            complete: provisionalComplete,
             version: gradeStateRef.current?._version,
-          };
-          await saveGradeOfflineAware(gradeParams, async (params) => {
-            const client = getAmplifyClient();
-            const { errors } = await client.models.Grade.update({
-              id: params.gradeId,
-              data: JSON.stringify(params.data),
-              accuracy: params.accuracy,
-              complete: params.complete,
-              outsideSectionDateRange: params.outsideSectionDateRange,
+          },
+          async (params) => {
+            const result = await runGradeAction("saveBlockState", {
+              gradeId: params.gradeId,
+              state: params.data,
             });
-            if (errors?.length) {
-              console.error("[UnitContext] Grade update failed:", errors);
-              throw new Error("Failed to save grade");
-            }
-          });
-        };
-
-        if (!currentGrade?.id) {
-          const newGrade = await createGrade(
-            unitAccuracy,
-            unitIsComplete,
-            xpOverrideAmount,
-            outsideSectionDateRange,
-          );
-          if (newGrade && newGrade.id) {
-            gradeId = newGrade.id;
-            gradeStateRef.current = {
-              ...newGrade,
-              data,
-              accuracy: unitAccuracy,
-              complete: unitIsComplete,
-              outsideSectionDateRange,
-            };
-            dispatch({
-              type: actionTypes.SET_GRADE,
-              payload: gradeStateRef.current,
-            });
-            await persistGrade(newGrade.id);
-          }
-        } else {
-          await persistGrade(currentGrade.id);
-        }
-
-        if (shouldRequestLateReview && assignment?.id) {
-          try {
-            const client = getAmplifyClient();
-            await client.models.Assignment.update({
-              id: assignment.id,
-              // A configured late policy resolves this automatically (KEPT/DROPPED);
-              // otherwise fall back to the legacy manual-review PENDING flag.
-              lateStatus: resolvedLateStatus || "PENDING",
-              _version: assignment._version,
-            });
-          } catch (error) {
-            console.warn(
-              "[UnitContext] Failed to flag late assignment for instructor review:",
-              error,
-            );
-          }
-        }
+            if (result.grade) applyServerGrade(result.grade);
+          },
+        );
 
         // Moderate async — backend fetches _version and writes to Grade.moderation
-        if (gradeId) {
-          moderateContent(data, {
-            modelName: "Grade",
-            recordId: gradeId,
-            sectionId,
-            ownerId: user?.attributes?.sub,
-          }).then((result) => {
-            if (result.flagged) {
-              console.warn(
-                "[UnitContext] Student submission flagged by moderation, saving for instructor review",
-                {
-                  categories: result.categories,
-                  username: user?.attributes?.sub,
-                },
-              );
-            }
-          });
-        }
-
-        const newlyCompleted = unitIsComplete && !currentGrade?.complete;
-        if (gradeId && newlyCompleted) {
-          trackGradeSubmitted(id, gradeId, unitAccuracy ?? 0, {
-            sectionId: sectionId || undefined,
-          });
-        }
-
-        if (newlyCompleted && !timeLimitSeconds) {
-          dispatch({ type: actionTypes.SET_SHOW_UNIT_COMPLETE, payload: true });
-          // Award XP + badges + streak + personal best via batched Server Action
-          const currentUsername = usernameRef.current || user?.attributes?.sub;
-          if (currentUsername && gradeStateRef.current?.id) {
-            // Primary: Server Action batches XP, badges, streak, personal best, easter eggs
-            (async () => {
-              try {
-                const result = await recordGradeCompletion(
-                  currentUsername,
-                  id,
-                  unitAccuracy,
-                  gradeStateRef.current.id,
-                  undefined,
-                  sectionId || undefined,
-                  xpOverrideAmount,
-                );
-                // Show personal best banner if applicable
-                if (result?.personalBest?.isNewBest) {
-                  dispatch({
-                    type: actionTypes.SET_PERSONAL_BEST_RESULT,
-                    payload: result.personalBest,
-                  });
-                }
-              } catch (err) {
-                console.error(
-                  "[unitContext] recordGradeCompletion failed:",
-                  err?.message,
-                );
-              }
-            })();
-
-            // Summarize feedback via GPT-4o-mini (fire-and-forget)
-            summarizeGradeFeedback(data, gradeStateRef.current.id).catch(
-              (err) =>
-                console.error(
-                  "[unitContext] summarizeGradeFeedback error:",
-                  err,
-                ),
-            );
-
-            // Evaluate skills linked to this unit (fire-and-forget)
-            const client = getAmplifyClient();
-            client.mutations
-              .evaluateSkillsForUnit({
-                studentId: currentUsername,
-                unitId: id,
-                sectionID: sectionId || undefined,
-              })
-              .catch((err) =>
-                console.warn("[unitContext] Skill evaluation:", err),
-              );
-
-            // Update per-unit learning memory with block-level accuracy data
-            const weakAreas = [];
-            const strongAreas = [];
-            if (data) {
-              Object.entries(data).forEach(([blockKey, blockData]) => {
-                if (blockData?.complete && blockData?.accuracy != null) {
-                  // Compared as a percentage, so the fraction blocks record
-                  // has to be converted first.
-                  const acc = blockAccuracyFraction(blockData.accuracy) * 100;
-                  const label = blockKey.slice(0, 60);
-                  if (acc < 70) weakAreas.push(label);
-                  else if (acc >= 90) strongAreas.push(label);
-                }
-              });
-            }
-            updateLearningMemory(
-              currentUsername,
-              id,
-              unitAccuracy,
-              weakAreas,
-              strongAreas,
-              // sectionID also updates the student's section memory, which
-              // the section's instructors see on the student page.
-              { sourceType: "workbook", sectionID: sectionId || undefined },
-            ).catch((err) =>
-              console.error("[unitContext] updateLearningMemory error:", err),
+        moderateContent(data, {
+          modelName: "Grade",
+          recordId: gradeId,
+          sectionId,
+          ownerId: user?.attributes?.sub,
+        }).then((result) => {
+          if (result.flagged) {
+            console.warn(
+              "[UnitContext] Student submission flagged by moderation, saving for instructor review",
+              {
+                categories: result.categories,
+                username: user?.attributes?.sub,
+              },
             );
           }
-        }
+        });
       } catch (error) {
         console.error("Error saving grade:", error);
-        console.error("Error details:", {
-          message: error.message,
-          stack: error.stack,
-          name: error.name,
-          cause: error.cause,
-        });
 
         // If it's an authentication error, try to refresh auth
         if (
           error.message?.includes("auth") ||
           error.message?.includes("Auth")
         ) {
-          console.log(
-            "Authentication error detected, attempting to fetch user...",
-          );
           try {
             await fetchCurrentUsername();
           } catch (authError) {
@@ -857,20 +607,130 @@ const UnitProvider = ({ children, id }) => {
       }
     },
     [
-      id,
       sectionId,
       user?.attributes?.sub,
       state.unit?.id,
       rubricLength,
       createGrade,
-      timeLimitSeconds,
-      assignmentRecord,
-      sectionRecord,
-      platformSettingsRecord,
       verifyAccuracy,
-      summarizeGradeFeedback,
+      applyServerGrade,
     ],
   );
+
+  /**
+   * Rewards and follow-ups for a grade the server just marked complete
+   * (XP, badges, streak, personal best, AI summary, skills, learning memory).
+   * The server reads the grade's own accuracy and late policy for rewards.
+   */
+  const completedGradeIdsRef = useRef(new Set());
+  const incompleteGradeIdsRef = useRef(new Set());
+  const runCompletionEffects = React.useCallback(
+    (completedGrade) => {
+      const gradeId = completedGrade?.id;
+      if (!gradeId || completedGradeIdsRef.current.has(gradeId)) return;
+      completedGradeIdsRef.current.add(gradeId);
+      const data = completedGrade.data || {};
+      const unitAccuracy = completedGrade.accuracy ?? 0;
+
+      trackGradeSubmitted(id, gradeId, unitAccuracy, {
+        sectionId: sectionId || undefined,
+      });
+      const currentUsername = usernameRef.current || user?.attributes?.sub;
+      if (!currentUsername) {
+        if (!timeLimitSeconds) {
+          dispatch({ type: actionTypes.SET_SHOW_UNIT_COMPLETE, payload: true });
+        }
+        return;
+      }
+
+      // Submission XP (with the late policy), badges, streak and personal
+      // best. Timed units get these too, without the completion screen.
+      (async () => {
+        try {
+          const result = await recordGradeCompletion(
+            currentUsername,
+            id,
+            unitAccuracy,
+            gradeId,
+            undefined,
+            sectionId || undefined,
+          );
+          if (result?.personalBest?.isNewBest) {
+            dispatch({
+              type: actionTypes.SET_PERSONAL_BEST_RESULT,
+              payload: result.personalBest,
+            });
+          }
+        } catch (err) {
+          console.error(
+            "[unitContext] recordGradeCompletion failed:",
+            err?.message,
+          );
+        }
+      })();
+      if (timeLimitSeconds) return;
+
+      dispatch({ type: actionTypes.SET_SHOW_UNIT_COMPLETE, payload: true });
+      summarizeGradeFeedback(data, gradeId).catch((err) =>
+        console.error("[unitContext] summarizeGradeFeedback error:", err),
+      );
+
+      const client = getAmplifyClient();
+      client.mutations
+        .evaluateSkillsForUnit({
+          studentId: currentUsername,
+          unitId: id,
+          sectionID: sectionId || undefined,
+        })
+        .catch((err) => console.warn("[unitContext] Skill evaluation:", err));
+
+      const weakAreas = [];
+      const strongAreas = [];
+      Object.entries(data).forEach(([blockKey, blockData]) => {
+        if (blockData?.complete && blockData?.accuracy != null) {
+          // Compared as a percentage, so the fraction blocks record
+          // has to be converted first.
+          const acc = blockAccuracyFraction(blockData.accuracy) * 100;
+          const label = blockKey.slice(0, 60);
+          if (acc < 70) weakAreas.push(label);
+          else if (acc >= 90) strongAreas.push(label);
+        }
+      });
+      updateLearningMemory(
+        currentUsername,
+        id,
+        unitAccuracy,
+        weakAreas,
+        strongAreas,
+        // sectionID also updates the student's section memory, which
+        // the section's instructors see on the student page.
+        { sourceType: "workbook", sectionID: sectionId || undefined },
+      ).catch((err) =>
+        console.error("[unitContext] updateLearningMemory error:", err),
+      );
+    },
+    [id, sectionId, timeLimitSeconds, user?.attributes?.sub, summarizeGradeFeedback],
+  );
+
+  // A grade counts as newly completed when a server-decided record seen
+  // incomplete in this session (created here, saved, or delivered by the
+  // subscription) comes back complete. Provisional copies never count.
+  const noteGradeProgress = React.useCallback(
+    (grade) => {
+      if (!grade?.id || grade.provisional) return;
+      if (grade.complete === true) {
+        if (incompleteGradeIdsRef.current.delete(grade.id)) runCompletionEffects(grade);
+      } else {
+        incompleteGradeIdsRef.current.add(grade.id);
+      }
+    },
+    [runCompletionEffects],
+  );
+  noteGradeProgressRef.current = noteGradeProgress;
+
+  React.useEffect(() => {
+    noteGradeProgress(state.grade);
+  }, [state.grade, noteGradeProgress]);
 
   const saveGrade = React.useCallback(
     (data) => {
@@ -906,6 +766,7 @@ const UnitProvider = ({ children, id }) => {
 
     const client = getAmplifyClient();
     let cancelled = false;
+    gradesLoadedRef.current = false;
 
     function processGrades(validItems) {
       // Filter client-side
@@ -1030,11 +891,17 @@ const UnitProvider = ({ children, id }) => {
     const subscription = client.models.Grade.observeQuery({
       filter: { unitID: { eq: id } },
     }).subscribe({
-      next: ({ items }) => {
+      next: ({ items, isSynced }) => {
         if (cancelled) return;
         const validItems = (items || []).filter(
           (item) => item != null && item.id != null,
         );
+        const markLoaded = () => {
+          // Mocks may leave isSynced out; only false means more is coming.
+          if (isSynced === false || gradesLoadedRef.current) return;
+          gradesLoadedRef.current = true;
+          gradesLoadedWaitersRef.current.slice().forEach((resolve) => resolve());
+        };
 
         // Version map guard: skip dispatch if no item has a newer _version
         const hasChanges = validItems.some((item) => {
@@ -1048,6 +915,7 @@ const UnitProvider = ({ children, id }) => {
             Object.keys(gradeVersionMapRef.current).length &&
           validItems.length > 0
         ) {
+          markLoaded();
           return;
         }
 
@@ -1058,13 +926,21 @@ const UnitProvider = ({ children, id }) => {
         });
 
         processGrades(validItems);
+        markLoaded();
       },
-      error: (error) => handleGradeError("Grade observeQuery", error),
+      error: (error) => {
+        handleGradeError("Grade observeQuery", error);
+        // Nothing more is coming; don't hold up a new attempt.
+        gradesLoadedRef.current = true;
+        gradesLoadedWaitersRef.current.slice().forEach((resolve) => resolve());
+      },
     });
 
     return () => {
       cancelled = true;
       subscription.unsubscribe();
+      gradesLoadedRef.current = true;
+      gradesLoadedWaitersRef.current.slice().forEach((resolve) => resolve());
     };
   }, [id, user, authLoading]);
 
@@ -1477,12 +1353,28 @@ const UnitProvider = ({ children, id }) => {
     // Initial fetch: single get() instead of observeQuery() table scan
     async function fetchUnit() {
       try {
-        const { data: unitRecord, errors } = await client.models.Unit.get({
+        const { data: fetchedUnit, errors } = await client.models.Unit.get({
           id,
         });
         if (cancelled) return;
-        if (errors?.length) {
-          console.error("[UnitContext] Unit.get errors:", errors);
+        let unitRecord = fetchedUnit;
+        // Another teacher's unit comes back with only its owner field
+        // readable and "Not Authorized" errors for the rest.
+        const unreadable =
+          !unitRecord ||
+          (errors || []).some((error) =>
+            /not authorized/i.test(error?.message || ""),
+          );
+        if (unreadable) {
+          // Co-authors can't read the owner's unit directly; ask the server,
+          // which checks their grant.
+          const shared = await getSharedUnit(id).catch(() => null);
+          if (cancelled) return;
+          if (shared?.success && shared.data) {
+            unitRecord = shared.data;
+          } else if (errors?.length) {
+            console.error("[UnitContext] Unit.get errors:", errors);
+          }
         }
         await loadUnit(unitRecord);
       } catch (error) {
@@ -1516,6 +1408,21 @@ const UnitProvider = ({ children, id }) => {
               return;
             }
             if (!cancelled && refresh === refreshSequence && updatedUnit.deletedAt == null) {
+              // In the editor the live document already is the draft: a
+              // projection-only update would reload it from S3 and re-render
+              // every block (the view jumped to the top) for nothing.
+              if (
+                loadsDraftContentRef.current &&
+                isProjectionOnlyChange(unitRef.current, updatedUnit)
+              ) {
+                unitRef.current = {
+                  ...unitRef.current,
+                  contentVersion: updatedUnit.contentVersion,
+                  draftContentHash: updatedUnit.draftContentHash,
+                  updatedAt: updatedUnit.updatedAt,
+                };
+                return;
+              }
               await loadUnit(updatedUnit);
             }
           } catch (error) {
@@ -1788,8 +1695,11 @@ const UnitProvider = ({ children, id }) => {
       let unitForStatusUpdate = currentUnit;
 
       if (status === "PUBLISHED") {
-        const { data: publishResult, errors: publishErrors } =
+        const { data: publishData, errors: publishErrors } =
           await client.mutations.publishUnit({ unitId: currentUnit.id });
+        // publishUnit returns a.json(), which arrives as a JSON string.
+        const publishResult =
+          typeof publishData === "string" ? JSON.parse(publishData) : publishData;
         if (publishErrors?.length || !publishResult?.success) {
           throw new Error(
             publishErrors?.map((error) => error.message).join("; ") ||
@@ -1806,7 +1716,7 @@ const UnitProvider = ({ children, id }) => {
           );
         }
         unitForStatusUpdate = publishedUnit;
-        unitRef.current = { ...unitRef.current, ...publishedUnit };
+        unitRef.current = { ...unitRef.current, ...withoutNulls(publishedUnit) };
         versionRef.current = publishedUnit._version;
       }
 
@@ -1821,7 +1731,7 @@ const UnitProvider = ({ children, id }) => {
             "Could not update unit status",
         );
       }
-      unitRef.current = { ...unitRef.current, ...savedUnit };
+      unitRef.current = { ...unitRef.current, ...withoutNulls(savedUnit) };
       versionRef.current = savedUnit._version;
 
       if (status === "PUBLISHED" && thumbnailBlob) {
@@ -1867,7 +1777,7 @@ const UnitProvider = ({ children, id }) => {
             throw new Error(errors.map((item) => item.message).join("; "));
           }
           if (freshUnit) {
-            unitRef.current = { ...unitRef.current, ...freshUnit };
+            unitRef.current = { ...unitRef.current, ...withoutNulls(freshUnit) };
             versionRef.current = freshUnit._version;
           } else {
             versionRef.current = currentUnit._version;
@@ -2033,6 +1943,7 @@ const UnitProvider = ({ children, id }) => {
       handleStatusChange,
       saveEditorContent,
       saveGrade,
+      applyServerGrade,
       checkUnitEditPermission,
       checkUnitViewPermission,
       createGrade,
@@ -2085,6 +1996,7 @@ const UnitProvider = ({ children, id }) => {
       handleStatusChange,
       saveEditorContent,
       saveGrade,
+      applyServerGrade,
       createGrade,
       workbookCollaboration,
       workbookStats,

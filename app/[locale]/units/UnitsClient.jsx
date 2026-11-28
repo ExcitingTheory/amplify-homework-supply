@@ -81,19 +81,27 @@ function Units({ initialUnits = [] }) {
    */
   // Partition server-pre-fetched units by status for initial render
   const [allDraftUnits, setDraftUnits] = useState(() =>
-    initialUnits.filter((u) => !u.published && !u.archived),
+    initialUnits.filter(
+      (u) => !u.deletedAt && u.status !== "PUBLISHED" && u.status !== "ARCHIVED",
+    ),
   );
   const [allPublishedUnits, setPublishedUnits] = useState(() =>
-    initialUnits.filter((u) => u.published && !u.archived),
+    initialUnits.filter((u) => !u.deletedAt && u.status === "PUBLISHED"),
   );
   const [archivedUnits, setArchivedUnits] = useState(() =>
-    initialUnits.filter((u) => u.archived),
+    initialUnits.filter((u) => !u.deletedAt && u.status === "ARCHIVED"),
   );
 
   // Published/draft lists only hold units the user owns. Learners reach other
   // units through assignments under the sections they attend, so staff see the
   // rest under "Administering" and learners see nothing extra.
   const ownerIds = React.useMemo(() => getOwnerIdentifiers(session), [session]);
+  // AuthContext's user is { attributes }; the Cognito username (the sub for
+  // these accounts) comes from the ID token, with the sub as a fallback.
+  const currentUsername =
+    session?.idToken?.payload?.["cognito:username"] ||
+    user?.attributes?.sub ||
+    "";
   const userGroups = session?.groups;
   const isStaff = React.useMemo(
     () =>
@@ -118,7 +126,12 @@ function Units({ initialUnits = [] }) {
         draftUnits: drafts.owned,
         publishedUnits: published.owned,
         administeringUnits: isStaff
-          ? [...published.administering, ...drafts.administering]
+          ? [...published.administering, ...drafts.administering].filter(
+              // Another teacher's unit comes back with only its owner field
+              // readable (name and status null); it can't be opened from
+              // here, so it isn't listed as an "Untitled Unit".
+              (unit) => unit.name != null || unit.status != null,
+            )
           : [],
       };
     }, [allDraftUnits, allPublishedUnits, ownerIds, userGroups, isStaff]);
@@ -228,7 +241,7 @@ function Units({ initialUnits = [] }) {
 
     console.log(
       "[Units] Setting up Unit observeQuery for user:",
-      user.username,
+      currentUsername,
     );
     const client = getAmplifyClient();
     let cancelled = false;
@@ -249,8 +262,9 @@ function Units({ initialUnits = [] }) {
     const subscription = client.models.Unit.observeQuery().subscribe({
       next: ({ items }) => {
         if (cancelled) return;
+        // Units in the Recycle Bin (soft-deleted) stay out of every list.
         const validItems = (items || []).filter(
-          (u) => u != null && u.id != null,
+          (u) => u != null && u.id != null && !u.deletedAt,
         );
 
         // Version map guard: skip if no item has a newer _version
@@ -383,13 +397,13 @@ function Units({ initialUnits = [] }) {
 
   // Load "Shared With Me" data when tab is selected
   useEffect(() => {
-    if (activeTab !== 1 || !user?.username) return;
+    if (activeTab !== 1 || !currentUsername) return;
     if (sharedLoaded) return;
     let cancelled = false;
 
     async function loadShared() {
       setSharedError("");
-      const result = await listSharedWithMe(user.username);
+      const result = await listSharedWithMe(currentUsername);
       if (cancelled) return;
       if (result.success) {
         setSharedUnits(result.data || []);
@@ -404,17 +418,17 @@ function Units({ initialUnits = [] }) {
     return () => {
       cancelled = true;
     };
-  }, [activeTab, user, sharedLoaded]);
+  }, [activeTab, currentUsername, sharedLoaded]);
 
   // Load "Community" data when tab is selected
   useEffect(() => {
-    if (activeTab !== 2 || !user?.username) return;
+    if (activeTab !== 2 || !currentUsername) return;
     if (communityLoaded) return;
     let cancelled = false;
 
     async function loadCommunity() {
       setCommunityError("");
-      const result = await listCommunityUnits(user.username);
+      const result = await listCommunityUnits(currentUsername);
       if (cancelled) return;
       if (result.success) {
         setCommunityUnits(result.data || []);
@@ -429,7 +443,7 @@ function Units({ initialUnits = [] }) {
     return () => {
       cancelled = true;
     };
-  }, [activeTab, user, communityLoaded]);
+  }, [activeTab, currentUsername, communityLoaded]);
 
   // Fork handler for community tab
   async function handleForkUnit(unitId) {
@@ -437,7 +451,7 @@ function Units({ initialUnits = [] }) {
     setForkError("");
     try {
       const { identityId } = await fetchAuthSession();
-      const result = await forkUnit(unitId, user.username, identityId);
+      const result = await forkUnit(unitId, currentUsername, identityId);
       if (result.success && result.unitId) {
         trackEvent(AnalyticsEvents.ENGAGED_TIME_UPDATE, {
           action: "fork_unit",

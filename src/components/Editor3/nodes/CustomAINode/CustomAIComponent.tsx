@@ -3,7 +3,8 @@
  *
  * Renders an immutable exercise interface where students submit answers
  * in the configured input mode (text/audio/image/drawing). Submissions
- * are graded via the secure /api/grade-ai endpoint.
+ * are graded in the browser and then by the submitAnswer Server Action,
+ * against the block's question and criteria in the published unit.
  *
  * @module CustomAINode/CustomAIComponent
  */
@@ -35,7 +36,11 @@ import { WorkbookBlockEnhancements } from "../../components/WorkbookBlockEnhance
 import { ExerciseBlockCard } from "../../components/ExerciseBlockCard";
 import { ExerciseProgressMeters } from "../../components/ExerciseProgressMeters";
 import { AUDIO_WAVEFORM_PLAYER_DEFAULTS } from "../../../../utils/waveformDefaults";
-import { transcribeSubmission } from "../../../../utils/transcribeSubmission";
+import {
+  gradeAnswer,
+  type SubmitAnswerRequest,
+} from "../../../../utils/serverGrading";
+import getCachedUrl from "../../../../utils/getCachedUrl";
 import {
   buildResponse,
   createResponseAttemptId,
@@ -65,28 +70,40 @@ interface CustomAIComponentProps {
   allowedInput: CustomAIInputMode[];
 }
 
+interface ServerGrading {
+  result: GradingResponse;
+  token?: string;
+  pending?: SubmitAnswerRequest;
+}
+
 /**
- * Call the secure AI grading endpoint.
+ * Grade one answer in the browser and then on the server, by the same rules:
+ * the question and the block's criteria come from the unit itself. Offline,
+ * the server grades it at sync.
  */
-async function gradeWithAI(params: {
-  questionId: string;
-  question: string;
-  answer: string;
-  inputMode: CustomAIInputMode;
-  criteria: string;
-  imageData?: string;
-}): Promise<GradingResponse> {
-  const response = await fetch("/api/grade-ai", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(params),
-  });
+function toGradingResponse(r: Record<string, any> = {}): GradingResponse {
+  return {
+    correct: (r.correct ?? r.answer) === true,
+    score: typeof r.score === "number" ? r.score : 0,
+    feedback: r.feedback ?? r.reason ?? "",
+    ...(r.pending || r.provisional ? { provisional: true } : {}),
+  } as GradingResponse;
+}
 
-  if (!response.ok) {
-    throw new Error(`Grading failed: ${response.statusText}`);
-  }
-
-  return response.json();
+async function gradeOnServer(
+  request: SubmitAnswerRequest,
+  onResult?: (result: GradingResponse) => void,
+): Promise<ServerGrading> {
+  const graded = await gradeAnswer(
+    request,
+    onResult ? (r) => onResult(toGradingResponse(r)) : undefined,
+  );
+  if (graded.error && !graded.result?.provisional) throw new Error(graded.error);
+  return {
+    result: toGradingResponse(graded.result),
+    token: graded.token,
+    pending: graded.pending,
+  };
 }
 
 export default function CustomAIComponent({
@@ -95,7 +112,7 @@ export default function CustomAIComponent({
   responseBlockId,
   ids: questionIDs,
   inputMode: defaultInputMode,
-  criteria,
+  // `criteria` is read by the server from the unit, not sent from here.
   allowedInput,
 }: CustomAIComponentProps) {
   const t = useTranslations("workbook");
@@ -112,7 +129,9 @@ export default function CustomAIComponent({
   const sharedHistoryState = useRef(createEmptyHistoryState());
   const completionSavedRef = useRef(false);
 
-  const { grade, saveGrade, workbook, createGrade } = useContext(UnitContext);
+  const { grade, saveGrade, workbook, createGrade, unit } = useContext(UnitContext);
+  const unitId = (unit as { id?: string } | undefined)?.id ?? "";
+  const blockRef = responseBlockId ?? "";
   const { questionBank } = useContext(DictionaryContext);
   const questionBankMap = (questionBank || {}) as Record<string, any>;
   const workbookApi = workbook as any;
@@ -129,6 +148,15 @@ export default function CustomAIComponent({
     blockKey: blockDataKey,
     createGrade,
   });
+
+  // Lets the recorder upload a spoken first answer, before any grade exists.
+  const latestGradeIdRef = useRef(gradeId);
+  latestGradeIdRef.current = gradeId;
+  const ensureGradeId = React.useCallback(async () => {
+    if (latestGradeIdRef.current) return latestGradeIdRef.current;
+    const created = await (createGrade as () => Promise<{ id?: string } | null>)();
+    return created?.id ?? "";
+  }, [createGrade]);
 
   // Fields this component has written to its block. Merged into every block
   // save so a save made while the grade in context is a render behind cannot
@@ -238,13 +266,16 @@ export default function CustomAIComponent({
     setGrading((prev) => ({ ...prev, [questionID]: true }));
 
     try {
-      const result = await gradeWithAI({
-        questionId: questionID,
-        question: question.prompt || question.question || "",
-        answer: text,
-        inputMode: "text",
-        criteria,
-      });
+      const { result, token, pending } = await gradeOnServer(
+        {
+          unitId,
+          blockRef,
+          questionKey: questionID,
+          answer: { inputMethod: "text", text },
+        },
+        // The browser's result shows at once; the server's replaces it.
+        (early) => setFeedback((prev) => ({ ...prev, [questionID]: early })),
+      );
 
       recordResponse(
         questionID,
@@ -252,8 +283,9 @@ export default function CustomAIComponent({
           inputMethod: INPUT_METHOD.text,
           prompt: question.prompt || question.question,
           text,
-          result,
+          result: pending ? undefined : result,
         }),
+        { token, pending },
       );
       setFeedback((prev) => ({ ...prev, [questionID]: result }));
       workbookApi?.setFeedback?.(nodeKey, {
@@ -293,7 +325,7 @@ export default function CustomAIComponent({
     if (!question) return;
 
     setGrading((prev) => ({ ...prev, [questionID]: true }));
-    const record = (result: unknown) =>
+    const record = (result: unknown, options?: { token?: string; pending?: SubmitAnswerRequest }) =>
       recordResponse(
         questionID,
         buildResponse({
@@ -302,19 +334,22 @@ export default function CustomAIComponent({
           imagePath,
           result,
         }),
+        options,
       );
 
     try {
-      const result = await gradeWithAI({
-        questionId: questionID,
-        question: question.prompt || question.question || "",
-        answer: question.answer || "See drawing",
-        inputMode: "drawing",
-        criteria,
-        imageData: imageBase64,
+      const { result, token, pending } = await gradeOnServer({
+        unitId,
+        blockRef,
+        questionKey: questionID,
+        answer: {
+          inputMethod: imagePath ? "image" : "drawing",
+          imageBase64,
+          ...(imagePath ? { imagePath } : {}),
+        },
       });
 
-      record(result);
+      record(pending ? undefined : result, { token, pending });
       setFeedback((prev) => ({ ...prev, [questionID]: result }));
       workbookApi?.setFeedback?.(nodeKey, {
         text: result.feedback,
@@ -520,6 +555,7 @@ export default function CustomAIComponent({
                             showDuration={true}
                             enableRecording={true}
                             gradeId={grade?.id || ""}
+                            ensureGradeId={ensureGradeId}
                             nodeKey={`custom-ai-${questionID}`}
                             metadata={{}}
                             title={displayPrompt}
@@ -557,33 +593,55 @@ export default function CustomAIComponent({
 
                                 let transcript: string | undefined;
                                 try {
-                                  // The grader reads text, so the recording is
-                                  // transcribed first; grading the file path
-                                  // would mark every spoken answer wrong.
-                                  transcript = await transcribeSubmission(
-                                    audioFile.path,
-                                  );
+                                  // Graded on the server, which transcribes
+                                  // the recording and applies the block's
+                                  // criteria from the unit.
+                                  const audioUrl =
+                                    typeof navigator !== "undefined" &&
+                                    navigator.onLine === false
+                                      ? undefined
+                                      : await getCachedUrl(audioFile.path).catch(
+                                          () => undefined,
+                                        );
+                                  const graded = await gradeAnswer({
+                                    unitId,
+                                    blockRef,
+                                    questionKey: questionID,
+                                    answer: {
+                                      inputMethod: "audio",
+                                      audioPath: audioFile.path,
+                                      audioUrl,
+                                    },
+                                  });
+                                  if (graded.error) throw new Error(graded.error);
+                                  const r = graded.result || {};
+                                  transcript = r.transcript;
                                   // Keep the transcript with the grade so the
                                   // instructor can see what was actually heard.
-                                  saveAudioGrade({ transcript });
-                                  const result = await gradeWithAI({
-                                    questionId: questionID,
-                                    question: displayPrompt,
-                                    answer: transcript,
-                                    inputMode: "audio",
-                                    criteria,
-                                  });
+                                  if (transcript) saveAudioGrade({ transcript });
+                                  const result: GradingResponse = {
+                                    correct: (r.correct ?? r.answer) === true,
+                                    score: typeof r.score === "number" ? r.score : 0,
+                                    feedback: r.feedback ?? r.reason ?? "",
+                                  };
                                   recordResponse(
                                     questionID,
                                     buildResponse({
                                       inputMethod: INPUT_METHOD.audio,
                                       prompt: displayPrompt,
+                                      audioPath: audioFile.path,
                                       transcript,
-                                      result,
+                                      result: graded.pending ? undefined : result,
                                       attemptId,
                                     }),
-                                    { sameAttempt: true, attemptId },
+                                    {
+                                      sameAttempt: true,
+                                      attemptId,
+                                      token: graded.token,
+                                      pending: graded.pending,
+                                    },
                                   );
+                                  if (graded.pending) return;
                                   setFeedback((prev) => ({
                                     ...prev,
                                     [questionID]: result,
@@ -629,14 +687,25 @@ export default function CustomAIComponent({
                       >
                         <SketchPad
                           excalidrawData={inProgress?.excalidrawData ?? {}}
-                          expect={question.answer || ""}
                           questionID={questionID}
+                          gradeDrawing={(imageBase64: string) =>
+                            gradeAnswer({
+                              unitId,
+                              blockRef,
+                              questionKey: questionID,
+                              answer: { inputMethod: "drawing", imageBase64 },
+                            })
+                          }
                           onDrawingSaved={({
                             strokes,
                             result,
+                            token,
+                            pending,
                           }: {
                             strokes: unknown;
-                            result: unknown;
+                            result: any;
+                            token?: string;
+                            pending?: SubmitAnswerRequest;
                           }) =>
                             recordResponse(
                               questionID,
@@ -644,20 +713,21 @@ export default function CustomAIComponent({
                                 inputMethod: INPUT_METHOD.drawing,
                                 prompt: displayPrompt,
                                 strokes,
-                                result,
+                                result: result?.pending ? undefined : result,
                               }),
+                              { token, pending },
                             )
                           }
                           setFeedback={(data: any) => {
                             if (data?.imageBase64) {
                               handleDrawingSubmit(questionID, data.imageBase64);
-                            } else {
+                            } else if (!data?.pending) {
                               setFeedback((prev) => ({
                                 ...prev,
                                 [questionID]: {
-                                  correct: data?.answer ?? false,
-                                  score: data?.accuracy ?? 0,
-                                  feedback: data?.reason || "",
+                                  correct: (data?.correct ?? data?.answer) === true,
+                                  score: data?.score ?? data?.accuracy ?? 0,
+                                  feedback: data?.feedback ?? data?.reason ?? "",
                                 },
                               }));
                             }

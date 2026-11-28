@@ -83,14 +83,38 @@ describe("evaluateCollabAccess", () => {
       evaluateCollabAccess(
         repository({
           getUnit: async () => ({
-            readableGroups: ["section-class-1-learners"],
+            readableGroups: ["section-class-1-instructors"],
           }),
           listCollaboratorsForUnit: async () => [],
         }),
-        identity,
+        { ...identity, liveGroups: ["section-class-1-instructors"] },
         { docType: "unit", docId: "unit-1" },
       ),
     ).resolves.toBe("r");
+  });
+
+  it("keeps a unit's live document from the learners it is assigned to", async () => {
+    const access = repository({
+      getUnit: async () => ({
+        owner: "teacher-sub::teacher@example.com",
+        readableGroups: ["section-class-1-instructors", "section-class-1-learners"],
+        writableGroups: ["section-class-1-instructors"],
+      }),
+      listCollaboratorsForUnit: async () => [],
+      getWord: async () => ({ owner: "word-owner" }),
+      listUnitIdsForWord: async () => ["unit-1"],
+    });
+
+    await expect(
+      evaluateCollabAccess(access, identity, { docType: "unit", docId: "unit-1" }),
+    ).resolves.toBeNull();
+    await expect(
+      evaluateCollabAccess(
+        access,
+        { ...identity, liveGroups: ["Learners", "section-class-1-learners"] },
+        { docType: "word", docId: "word-1" },
+      ),
+    ).resolves.toBeNull();
   });
 
   it("authorizes words only through their UnitWord links, not a question ID", async () => {
@@ -101,16 +125,17 @@ describe("evaluateCollabAccess", () => {
       listUnitIdsForWord,
       listUnitIdsForQuestion,
       getUnit: async () => ({
-        readableGroups: ["section-class-1-learners"],
+        readableGroups: ["section-class-1-instructors"],
       }),
       listCollaboratorsForUnit: async () => [],
     });
 
     await expect(
-      evaluateCollabAccess(access, identity, {
-        docType: "word",
-        docId: "word-1",
-      }),
+      evaluateCollabAccess(
+        access,
+        { ...identity, liveGroups: ["section-class-1-instructors"] },
+        { docType: "word", docId: "word-1" },
+      ),
     ).resolves.toBe("r");
     expect(listUnitIdsForWord).toHaveBeenCalledWith("word-1");
     expect(listUnitIdsForQuestion).not.toHaveBeenCalled();

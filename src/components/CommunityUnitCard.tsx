@@ -20,6 +20,8 @@ interface CommunityUnitCardProps {
     name?: string;
     description?: string;
     owner?: string;
+    /** Display name of the owner, from the listCommunityUnits query. */
+    ownerName?: string | null;
     identityId?: string;
     featuredImage?: string;
     thumbnail?: string;
@@ -95,7 +97,7 @@ export default function CommunityUnitCard({
           <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1 }}>
             <Chip
               label={t("communityUnitCard.byAuthor", {
-                author: unit.owner || t("communityUnitCard.unknownAuthor"),
+                author: unit.ownerName || t("communityUnitCard.unknownAuthor"),
               })}
               size="small"
               variant="outlined"

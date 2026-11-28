@@ -322,6 +322,23 @@ export default defineConfig({
             "lodash",
             "zod",
             "@ai-sdk/openai",
+            // Imports Vite would otherwise discover partway through a run: each
+            // discovery re-optimizes and reloads the browser, failing whatever
+            // story was loading ("Vite unexpectedly reloaded a test").
+            "@mui/icons-material/AccessTime",
+            "@mui/icons-material/ArrowDropDownOutlined",
+            "@mui/icons-material/Checklist",
+            "@mui/icons-material/DeleteSweep",
+            "@mui/icons-material/DrawOutlined",
+            "@mui/icons-material/FlagOutlined",
+            "@mui/icons-material/Gavel",
+            "@mui/icons-material/KeyboardOutlined",
+            "@mui/icons-material/PlaylistPlay",
+            "@mui/icons-material/RecordVoiceOverOutlined",
+            "@mui/icons-material/RestoreFromTrash",
+            "@mui/icons-material/SportsEsports",
+            "@storybook/addon-links",
+            "react-icons/fi",
           ],
           exclude: [
             "qrcode", // Exclude qrcode to prevent Node.js module issues in browser

@@ -364,6 +364,13 @@ export interface GamificationProviderProps {
   studentId: string;
   sectionID?: string;
   sectionIDs?: string[];
+  /**
+   * Set when the page is about one section (e.g. a section page). Without it
+   * the squad directory lists squads from all of the user's sections; scoping
+   * it to the first section the user belongs to left the Squads page empty
+   * for students whose squads were in another section.
+   */
+  explicitSectionID?: string;
   /** Optional map of moduleId → display name for progress rings */
   moduleNames?: Record<string, string>;
   /** Set of badge types the student has earned */
@@ -382,6 +389,7 @@ export function GamificationProvider({
   studentId,
   sectionID,
   sectionIDs = [],
+  explicitSectionID,
   moduleNames = {},
   earnedBadgeTypes = new Set(),
   moduleCompletionMap = {},
@@ -762,7 +770,7 @@ export function GamificationProvider({
     squadAction<any[]>(
       client,
       "listSectionSquads",
-      sectionID ? { sectionId: sectionID } : {},
+      explicitSectionID ? { sectionId: explicitSectionID } : {},
     )
       .then((entries) => {
         if (!cancelled) setSquadDirectory(Array.isArray(entries) ? entries : []);
@@ -773,7 +781,7 @@ export function GamificationProvider({
     return () => {
       cancelled = true;
     };
-  }, [client, sectionID, squadDirectoryVersion, readableSquadKey]);
+  }, [client, explicitSectionID, squadDirectoryVersion, readableSquadKey]);
 
   // ── Skill definitions subscription ─────────────────────────────
   useEffect(() => {

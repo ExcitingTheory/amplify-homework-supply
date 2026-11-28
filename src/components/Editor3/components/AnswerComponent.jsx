@@ -6,11 +6,7 @@
 
 import React, { Suspense } from "react";
 import { useTranslations } from "next-intl";
-import {
-  gradeDefinition,
-  gradeVocabularyWord,
-  transcribeAudio,
-} from "../../../../app/actions/grading";
+import { gradeAnswer } from "../../../utils/serverGrading";
 
 import { useEffect, useState, useRef } from "react";
 
@@ -59,13 +55,13 @@ const ANSWER_INPUT_TEST_ID = "answer-input";
 async function gradeSpokenAnswer({
   audioFile,
   uploadResult,
-  expectedAnswer,
   prompt,
   questionKey,
   nodeKey,
   recordResponse,
   setFeedback,
   workbook,
+  grading,
 }) {
   const audioPath = audioFile?.path || uploadResult?.path;
   if (!audioPath) return;
@@ -80,21 +76,32 @@ async function gradeSpokenAnswer({
     }),
   );
   try {
-    // transcribeAudio downloads the recording over HTTPS, so it needs a
-    // signed URL, not the storage path.
-    const audioUrl = await getCachedUrl(audioPath);
-    const feedbackData = await transcribeAudio({ audioUrl, expectedAnswer });
+    // The server downloads the recording over HTTPS, so it needs a signed
+    // URL as well as the storage path; it compares what was said with the
+    // word in the unit itself. Offline, the recording waits to be graded.
+    const audioUrl =
+      typeof navigator !== "undefined" && navigator.onLine === false
+        ? undefined
+        : await getCachedUrl(audioPath);
+    const graded = await gradeAnswer({
+      unitId: grading?.unitId,
+      blockRef: grading?.blockRef,
+      questionKey: String(questionKey),
+      answer: { inputMethod: INPUT_METHOD.audio, audioPath, audioUrl },
+    });
+    const feedbackData = graded.result;
     if (!feedbackData) return;
     recordResponse(
       questionKey,
       buildResponse({
         inputMethod: INPUT_METHOD.audio,
         prompt,
+        audioPath,
         transcript: feedbackData.transcript,
-        result: feedbackData,
+        result: feedbackData.pending ? undefined : feedbackData,
         attemptId,
       }),
-      { sameAttempt: true, attemptId },
+      { sameAttempt: true, attemptId, token: graded.token, pending: graded.pending },
     );
     setFeedback((prev) => ({ ...prev, [questionKey]: feedbackData }));
     // Broadcast to collaborators via Yjs
@@ -178,6 +185,7 @@ export function AnswerView({
   workbook,
   responseBlockId,
   createGrade,
+  unitId,
 }) {
   const t = useTranslations("workbook");
 
@@ -358,6 +366,7 @@ export function AnswerView({
             sharedHistoryState.current,
             recordResponse,
             workbook,
+            { unitId: unitId, blockRef: responseBlockId },
           )}
         {requestDefinition &&
           ByWordList(
@@ -376,6 +385,7 @@ export function AnswerView({
             sharedHistoryState.current,
             recordResponse,
             workbook,
+            { unitId: unitId, blockRef: responseBlockId },
           )}
         <Box
           sx={{
@@ -447,7 +457,7 @@ export default function AnswerComponent({
   promptMethod,
   responseBlockId,
 }) {
-  const { dictionary, grade, saveGrade, workbook, createGrade, readOnly } =
+  const { dictionary, grade, saveGrade, workbook, createGrade, readOnly, unit } =
     React.useContext(UnitContext);
   // Keep verify-context hook for parity (memory/personalization side effects).
   useVerifyContext();
@@ -470,6 +480,7 @@ export default function AnswerComponent({
           grade={grade}
           saveGrade={saveGrade}
           createGrade={createGrade}
+          unitId={unit?.id}
         />
       </WorkbookBlockEnhancements>
     </div>
@@ -492,6 +503,7 @@ function ByWordList(
   historyState,
   recordResponse,
   workbook,
+  grading,
 ) {
   // Add defensive check for dictionary
   if (!dictionary) {
@@ -600,11 +612,18 @@ function ByWordList(
                   });
                 }}
                 onAutoSubmit={async (text) => {
-                  const data = await gradeDefinition({
-                    word: dictionary[wordId]?.phrase,
-                    definition: text,
-                    expectedDefinition: dictionary[wordId]?.definition,
-                  });
+                  const graded = await gradeAnswer(
+                    {
+                      unitId: grading?.unitId,
+                      blockRef: grading?.blockRef,
+                      questionKey: String(key),
+                      answer: { inputMethod: INPUT_METHOD.text, text },
+                    },
+                    // The browser's result shows at once; the server's
+                    // verdict replaces it when it arrives.
+                    (result) => setFeedback((prev) => ({ ...prev, [key]: result })),
+                  );
+                  const data = graded.result;
 
                   recordResponse(
                     key,
@@ -612,13 +631,14 @@ function ByWordList(
                       inputMethod: INPUT_METHOD.text,
                       prompt: dictionary[wordId]?.phrase,
                       text,
-                      result: data,
+                      result: data.pending ? undefined : data,
                     }),
+                    { token: graded.token, pending: graded.pending },
                   );
-                  setFeedback({
-                    ...feedback,
+                  setFeedback((prev) => ({
+                    ...prev,
                     [key]: data,
-                  });
+                  }));
                 }}
                 historyState={historyState}
                 placeholder={t("answerComponent.placeholder")}
@@ -722,7 +742,7 @@ function ByWordList(
                           gradeSpokenAnswer({
                             audioFile,
                             uploadResult,
-                            expectedAnswer: dictionary[wordId]?.phrase,
+                            grading,
                             prompt: dictionary[wordId]?.phrase,
                             questionKey: key,
                             nodeKey,
@@ -811,7 +831,6 @@ function ByWordList(
                 fallback={<Typography variant="body2">Loading...</Typography>}
               >
                 <SketchPad
-                  expect={dictionary[wordId]?.definition}
                   excalidrawData={{}}
                   setFeedback={(data) => {
                     setFeedback((prev) => ({
@@ -824,15 +843,24 @@ function ByWordList(
                       timestamp: Date.now(),
                     });
                   }}
-                  onDrawingSaved={({ result, ...drawing }) =>
+                  gradeDrawing={(imageBase64) =>
+                    gradeAnswer({
+                      unitId: grading?.unitId,
+                      blockRef: grading?.blockRef,
+                      questionKey: String(key),
+                      answer: { inputMethod: INPUT_METHOD.drawing, imageBase64 },
+                    })
+                  }
+                  onDrawingSaved={({ result, token, pending, ...drawing }) =>
                     recordResponse(
                       key,
                       buildResponse({
                         inputMethod: INPUT_METHOD.drawing,
                         prompt: dictionary[wordId]?.phrase,
                         ...drawing,
-                        result,
+                        result: result?.pending ? undefined : result,
                       }),
+                      { token, pending },
                     )
                   }
                   feedback={feedback}
@@ -861,6 +889,7 @@ function ByDefinitionWordList(
   historyState,
   recordResponse,
   workbook,
+  grading,
 ) {
   // Add defensive check for dictionary
   if (!dictionary) {
@@ -965,11 +994,18 @@ function ByDefinitionWordList(
                 }}
                 onAutoSubmit={async (text) => {
                   // Word recall: exact vocabulary word only; misspellings get 0 points and a spelling note.
-                  const data = await gradeVocabularyWord({
-                    studentWord: text,
-                    expectedWord: dictionary[wordId]?.phrase,
-                    definition: dictionary[wordId]?.definition,
-                  });
+                  const graded = await gradeAnswer(
+                    {
+                      unitId: grading?.unitId,
+                      blockRef: grading?.blockRef,
+                      questionKey: String(key),
+                      answer: { inputMethod: INPUT_METHOD.text, text },
+                    },
+                    // The browser's result shows at once; the server's
+                    // verdict replaces it when it arrives.
+                    (result) => setFeedback((prev) => ({ ...prev, [key]: result })),
+                  );
+                  const data = graded.result;
 
                   recordResponse(
                     key,
@@ -977,13 +1013,14 @@ function ByDefinitionWordList(
                       inputMethod: INPUT_METHOD.text,
                       prompt: dictionary[wordId]?.definition,
                       text,
-                      result: data,
+                      result: data.pending ? undefined : data,
                     }),
+                    { token: graded.token, pending: graded.pending },
                   );
-                  setFeedback({
-                    ...feedback,
+                  setFeedback((prev) => ({
+                    ...prev,
                     [key]: data,
-                  });
+                  }));
                 }}
                 historyState={historyState}
                 placeholder={t("answerComponent.placeholder")}
@@ -1088,7 +1125,7 @@ function ByDefinitionWordList(
                           gradeSpokenAnswer({
                             audioFile,
                             uploadResult,
-                            expectedAnswer: dictionary[wordId]?.phrase,
+                            grading,
                             prompt: dictionary[wordId]?.definition,
                             questionKey: key,
                             nodeKey,
@@ -1177,7 +1214,6 @@ function ByDefinitionWordList(
                 <SketchPad
                   // Word recall: the student writes the word itself, so grade
                   // the drawing against the word, not its definition.
-                  expect={dictionary[wordId]?.phrase}
                   excalidrawData={{}}
                   requestDefinition={true}
                   setFeedback={(data) => {
@@ -1186,15 +1222,24 @@ function ByDefinitionWordList(
                       [key]: data,
                     }));
                   }}
-                  onDrawingSaved={({ result, ...drawing }) =>
+                  gradeDrawing={(imageBase64) =>
+                    gradeAnswer({
+                      unitId: grading?.unitId,
+                      blockRef: grading?.blockRef,
+                      questionKey: String(key),
+                      answer: { inputMethod: INPUT_METHOD.drawing, imageBase64 },
+                    })
+                  }
+                  onDrawingSaved={({ result, token, pending, ...drawing }) =>
                     recordResponse(
                       key,
                       buildResponse({
                         inputMethod: INPUT_METHOD.drawing,
                         prompt: dictionary[wordId]?.definition,
                         ...drawing,
-                        result,
+                        result: result?.pending ? undefined : result,
                       }),
+                      { token, pending },
                     )
                   }
                   feedback={feedback}

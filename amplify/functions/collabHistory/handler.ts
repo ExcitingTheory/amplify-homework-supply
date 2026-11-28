@@ -23,6 +23,10 @@ import {
   type CollabHistoryResult,
   type GetCollabHistoryArguments,
 } from "../shared/collabHistory";
+import {
+  getUnitDraftUrl,
+  type GetUnitDraftUrlArguments,
+} from "../shared/unitDraftAccess";
 
 let documentClient: DynamoDBDocumentClient | undefined;
 let s3Client: S3Client | undefined;
@@ -45,9 +49,13 @@ function getS3Client(): S3Client {
   return s3Client;
 }
 
+/**
+ * Resolves getCollabHistory and getUnitDraftUrl. Both check live access to a
+ * collaboration document before signing short-lived S3 URLs.
+ */
 const handler: AppSyncResolverHandler<
-  GetCollabHistoryArguments,
-  CollabHistoryResult
+  GetCollabHistoryArguments | GetUnitDraftUrlArguments,
+  CollabHistoryResult | string | null
 > = async (event) => {
   const identity = event.identity;
   if (!identity || !("sub" in identity) || typeof identity.sub !== "string" || !identity.sub) {
@@ -75,25 +83,33 @@ const handler: AppSyncResolverHandler<
   );
   const bucket = requiredEnvironmentVariable("COLLAB_BUCKET_NAME");
   const store = new S3CollabObjectStore(getS3Client(), bucket);
+  const caller = { sub: identity.sub, username, liveGroups: [] };
+  const access = {
+    repository: new DynamoCollabAccessRepository(
+      accessClient,
+      createCollabAccessTableConfig(requiredEnvironmentVariable),
+    ),
+    groupsForSub: (sub: string) => memberships.groupsForSub(sub),
+    presign: (key: string, expiresIn: number) =>
+      getSignedUrl(getS3Client(), new GetObjectCommand({ Bucket: bucket, Key: key }), {
+        expiresIn,
+      }),
+  };
 
-  return getCollabHistory(
-    event.arguments,
-    { sub: identity.sub, username, liveGroups: [] },
-    {
-      repository: new DynamoCollabAccessRepository(
-        accessClient,
-        createCollabAccessTableConfig(requiredEnvironmentVariable),
-      ),
-      groupsForSub: (sub) => memberships.groupsForSub(sub),
-      getObject: async (key) => (await store.get(key))?.body ?? null,
-      listKeys: (prefix, startAfter) => store.listKeys(prefix, startAfter),
-      presign: (key, expiresIn) =>
-        getSignedUrl(getS3Client(), new GetObjectCommand({ Bucket: bucket, Key: key }), {
-          expiresIn,
-        }),
-      environment: requiredEnvironmentVariable("COLLAB_ENV"),
-    },
-  );
+  // Amplify Gen 2 function handlers receive fieldName at the top level of the
+  // event; AppSync direct resolvers put it under info. Accept both, like the
+  // other multi-operation handlers.
+  const fieldName =
+    event.info?.fieldName ?? (event as { fieldName?: string }).fieldName;
+  if (fieldName === "getUnitDraftUrl") {
+    return getUnitDraftUrl(event.arguments as GetUnitDraftUrlArguments, caller, access);
+  }
+  return getCollabHistory(event.arguments as GetCollabHistoryArguments, caller, {
+    ...access,
+    getObject: async (key) => (await store.get(key))?.body ?? null,
+    listKeys: (prefix, startAfter) => store.listKeys(prefix, startAfter),
+    environment: requiredEnvironmentVariable("COLLAB_ENV"),
+  });
 };
 
 export { handler };

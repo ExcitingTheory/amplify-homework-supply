@@ -24,6 +24,7 @@ import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
 import type { Schema } from "../../data/resource";
 
 import { S3CollabObjectStore } from "../shared/collabAws";
+import { stripTransientNodes } from "../../../src/utils/transientLexicalNodes";
 import {
   loadCollabManifest,
   projectCollabManifest,
@@ -35,6 +36,7 @@ import {
   type UnitDraftWriter,
 } from "../shared/collabProjection";
 import { SUMMARIES_SELECTION, toEntryList } from "../shared/parsedContentLists";
+import { unitDraftKey, unitHistoryKey } from "../../../src/utils/unitDraftPaths.js";
 import { buildSearchBundleRequest } from "./searchBundleRequest";
 const s3 = new S3Client({ region: process.env.AWS_REGION || "us-east-1" });
 const BUCKET = process.env.STORAGE_BUCKET!;
@@ -606,10 +608,7 @@ export const handler: Handler = async (event) => {
     >;
   const draftWriter: UnitDraftWriter = {
     putDraft: (identityId, id, content) =>
-      writeS3Object(
-        `protected/${identityId}/units/${id}/draft.json`,
-        content,
-      ),
+      writeS3Object(unitDraftKey(identityId, id), content),
   };
   await projectCollabManifest(
     location,
@@ -636,7 +635,7 @@ export const handler: Handler = async (event) => {
     throw new Error("Unit.identityId is required for publishing");
 
   // 2. Read draft from S3
-  const draftKey = `protected/${identityId}/units/${unitId}/draft.json`;
+  const draftKey = unitDraftKey(identityId, unitId);
   let draftJson: string;
   try {
     draftJson = await readS3Object(draftKey);
@@ -651,6 +650,8 @@ export const handler: Handler = async (event) => {
 
   // 3. Parse and transform Lexical JSON
   const lexical = JSON.parse(draftJson);
+  // Ghost text saved by an older client must not reach learners.
+  stripTransientNodes(lexical?.root ?? lexical);
   const copies = new Map<string, string>(); // sourceKey → destKey
   transformNodes(lexical?.root ?? lexical, copies);
 
@@ -692,7 +693,7 @@ export const handler: Handler = async (event) => {
   console.log("[publishUnit] Wrote published.json:", publishedKey);
 
   // Also save a history snapshot
-  const historyKey = `private/${identityId}/units/${unitId}/history/v${newContentVersion}.json`;
+  const historyKey = unitHistoryKey(identityId, unitId, newContentVersion);
   await writeS3Object(historyKey, draftJson, "application/json");
 
   // 6. Extract headings and fetch enrichment data for summary

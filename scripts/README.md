@@ -101,6 +101,34 @@ npx tsx .github/skills/multi-model-ai-translation/scripts/translate-missing-with
 - `pandoc` installed (`brew install pandoc`)
 - Google Chrome installed at the default macOS path, or set `CHROME=/path/to/chrome`
 
+## Setup Scripts
+
+### Secrets Setup
+
+**File**: `setup-secrets.mjs`  
+**Purpose**: Makes the private password seed (`TEST_USER_PASSWORD_SEED`) and the grading signing secret (`GRADING_SIGNING_SECRET`), writes them to the git-ignored env files and sets the sandbox copies to match. It never prints them.
+
+```bash
+node scripts/setup-secrets.mjs            # make what is missing, sync the sandbox
+node scripts/setup-secrets.mjs --check    # report only
+node scripts/setup-secrets.mjs --hosting  # a new signing secret for a deployed branch, on the clipboard
+```
+
+**Details**: [docs/SECRETS_SETUP.md](../docs/SECRETS_SETUP.md)
+
+### On-device models
+
+**File**: `sync-models.mjs`  
+**Purpose**: Copies the search embedding model, its ONNX runtime and the offline tutor model from upstream to a storage bucket's `models/` folder, pinned and hashed, and writes `src/offline/modelManifest.json`. The CDN serves them from there, so students' devices never contact Hugging Face or GitHub.
+
+```bash
+node scripts/sync-models.mjs                    # the sandbox bucket
+node scripts/sync-models.mjs --bucket <name>    # a deployed branch's bucket
+node scripts/sync-models.mjs --manifest-only    # after changing a pinned revision
+```
+
+**Details**: [docs/ON_DEVICE_MODELS.md](../docs/ON_DEVICE_MODELS.md)
+
 ## Admin Scripts
 
 ### Manage Admins

@@ -390,10 +390,7 @@ function GamificationAdmin() {
     async (skillId: string) => {
       try {
         const { data } = await client.models.Skill.get({ id: skillId });
-        await (client.models.Skill as any).delete({
-          id: skillId,
-          _version: data?._version,
-        });
+        await (client.models.Skill as any).delete({ id: skillId });
       } catch (err) {
         console.error("[GamificationAdmin] Failed to delete Skill:", err);
       }
@@ -477,10 +474,7 @@ function GamificationAdmin() {
     async (squadId: string) => {
       try {
         const { data } = await client.models.Squad.get({ id: squadId });
-        await (client.models.Squad as any).delete({
-          id: squadId,
-          _version: data?._version,
-        });
+        await (client.models.Squad as any).delete({ id: squadId });
       } catch (err) {
         console.error("[GamificationAdmin] Failed to delete Squad:", err);
       }
@@ -531,10 +525,7 @@ function GamificationAdmin() {
     async (eggId: string) => {
       try {
         const existing = easterEggs.find((e) => e.id === eggId);
-        await (client.models.EasterEgg as any).delete({
-          id: eggId,
-          _version: existing?._version,
-        });
+        await (client.models.EasterEgg as any).delete({ id: eggId });
       } catch (err) {
         console.error("[GamificationAdmin] Failed to delete EasterEgg:", err);
       }
@@ -546,10 +537,7 @@ function GamificationAdmin() {
     async (bossId: string) => {
       try {
         const existing = bossBattles.find((b) => b.id === bossId);
-        await (client.models.GroupChallenge as any).delete({
-          id: bossId,
-          _version: existing?._version,
-        });
+        await (client.models.GroupChallenge as any).delete({ id: bossId });
       } catch (err) {
         console.error(
           "[GamificationAdmin] Failed to delete GroupChallenge:",

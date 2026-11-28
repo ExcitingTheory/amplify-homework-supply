@@ -13,6 +13,7 @@ import {
   type CallResponseScript,
 } from "../../src/utils/callResponse/script";
 import { buildCallResponseScript } from "./buildCallResponseScript";
+import { unitDraftKey } from "../../src/utils/unitDraftPaths";
 import type { ThothGroundTruth } from "../../test/integration/thoth/scoreExtraction";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -357,7 +358,7 @@ async function uploadUnitContent(
 ): Promise<void> {
   await Promise.all([
     uploadData({
-      path: `protected/${identityId}/units/${unitId}/draft.json`,
+      path: unitDraftKey(identityId, unitId),
       data: content,
       options: { contentType: "application/json" },
     }).result,
@@ -411,7 +412,7 @@ async function renderAlbum(cards: PlannedCard[]): Promise<void> {
     const client = generateClient<Schema>({ authMode: "userPool" });
     const unitsToCheck: Array<{ unitId: string; content: unknown }> = [];
     for (const unitId of unitIds) {
-      const path = `protected/${identityId}/units/${unitId}/draft.json`;
+      const path = unitDraftKey(identityId, unitId);
       const content = JSON.parse(
         new TextDecoder().decode(await downloadAudio(path)),
       ) as unknown;

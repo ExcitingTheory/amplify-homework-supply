@@ -50,6 +50,22 @@ describe("assignmentTiming", () => {
     expect(window.availableUntil.getMinutes()).toBe(59);
   });
 
+  it("uses the chosen time on a day the class does not meet", () => {
+    // Saturday; the class meets on Tuesdays only.
+    const meetingDate = new Date(2026, 10, 28, 0, 5, 0);
+    const schedule = [{ dayOfWeek: 2, startTime: "10:30", endTime: "11:45" }];
+
+    const window = resolveTimingWindow(
+      BUILT_IN_TIMING_PATTERNS[0],
+      meetingDate,
+      schedule,
+    );
+
+    expect(window.availableFrom.getTime()).toBe(meetingDate.getTime());
+    expect(window.availableUntil.getDate()).toBe(28);
+    expect(window.availableUntil.getHours()).toBe(23);
+  });
+
   it("marks an assignment as locked before opening and late after closing", () => {
     const locked = getAssignmentWindowState({
       unlockDate: new Date(Date.now() + 60 * 60 * 1000).toISOString(),

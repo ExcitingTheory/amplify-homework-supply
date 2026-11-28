@@ -46,7 +46,10 @@ async function DynamicShell({ children }: { children: React.ReactNode }) {
       <SerwistProvider
         swUrl="/sw.js"
         cacheOnNavigation
-        reloadOnOnline
+        // No reload on reconnect: it threw away answers given offline before
+        // they were uploaded. OfflineBanner uploads queued work instead.
+        // (Serwist applies this even when the provider is disabled in dev.)
+        reloadOnOnline={false}
         options={{ scope: "/" }}
         disable={process.env.NODE_ENV === "development"}
       >

@@ -25,6 +25,11 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+// One "Open" link per admin tool: moderation, analytics, words, files,
+// questions, assignments, drills, review rooms, archives, recycle bin and
+// settings.
+const ADMIN_TOOL_COUNT = 11;
+
 export const NeedsAttention: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -35,7 +40,7 @@ export const NeedsAttention: Story = {
     ).toHaveAttribute("href", "/admin/moderation");
     await expect(
       canvas.getAllByRole("link", { name: "Open", exact: true }),
-    ).toHaveLength(8);
+    ).toHaveLength(ADMIN_TOOL_COUNT);
   },
 };
 
@@ -47,7 +52,7 @@ export const NoPendingItems: Story = {
     await expect(canvas.queryByText("Needs attention")).not.toBeInTheDocument();
     await expect(
       canvas.getAllByRole("link", { name: "Open", exact: true }),
-    ).toHaveLength(8);
+    ).toHaveLength(ADMIN_TOOL_COUNT);
   },
 };
 
@@ -59,7 +64,7 @@ export const LoadingCounts: Story = {
     await expect(canvas.queryByText("Needs attention")).not.toBeInTheDocument();
     await expect(
       canvas.getAllByRole("link", { name: "Open", exact: true }),
-    ).toHaveLength(8);
+    ).toHaveLength(ADMIN_TOOL_COUNT);
   },
 };
 

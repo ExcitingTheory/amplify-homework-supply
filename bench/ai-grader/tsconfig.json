@@ -17,6 +17,9 @@
     ],
     "baseUrl": ".",
     "paths": {
+      "@/*": [
+        "../../src/*"
+      ],
       "@huggingface/transformers": [
         "./node_modules/@huggingface/transformers"
       ]

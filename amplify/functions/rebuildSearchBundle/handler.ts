@@ -17,6 +17,7 @@ import {
   type ItemDelta,
   type SearchBundle,
 } from "./searchIndex";
+import { unitPlainTextKey } from "../../../src/utils/unitDraftPaths.js";
 
 const s3 = new S3Client({});
 const BUCKET = process.env.AMPLIFY_STORAGE_BUCKET_NAME || "";
@@ -333,9 +334,7 @@ async function readUnitPlainText(
   identityId: string,
   unitId: string,
 ): Promise<string> {
-  const plain = await readS3Text(
-    `protected/${identityId}/units/${unitId}/plain.txt`,
-  );
+  const plain = await readS3Text(unitPlainTextKey(identityId, unitId));
   if (plain?.trim()) return plain;
   // plain.txt is written by the editor client; fall back to the published content.
   const published = await readS3JSON(`protected/units/${unitId}/published.json`);

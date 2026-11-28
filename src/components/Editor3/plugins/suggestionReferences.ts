@@ -195,6 +195,78 @@ export function normalizeSuggestionBlockLines(markdown: string): string {
   });
 }
 
+const BLOCK_CODE_START =
+  /^[ \t]{0,3}(?:[-+*][ \t]+|\d{1,9}[.)][ \t]+)?:::/;
+const LESSON_BLOCK_FENCE = /^[ \t]{0,3}(?:`{3,}|~{3,})[ \t]*ya?ml\b/i;
+
+/**
+ * Keeps only what the editor can insert from a completion, so the ghost text
+ * never offers raw block syntax. A block code whose reference the snapshot
+ * does not hold, an unsupported code, or a lesson-block fence that did not
+ * become a block is dropped. While streaming, a block code or lesson-block
+ * fence that has not finished arriving is held back until it has.
+ */
+export function withoutUnusableBlockLines(
+  markdown: string,
+  context: Pick<
+    SuggestionReferenceCatalog,
+    "idByReference" | "fileById" | "questionById"
+  >,
+): string {
+  const kept: string[] = [];
+  let fence: {
+    marker: string;
+    length: number;
+    lesson: boolean;
+    lines: string[];
+  } | null = null;
+  for (const line of normalizeSuggestionBlockLines(markdown).split(/\r?\n/)) {
+    const fenceMatch = /^[ \t]{0,3}(`{3,}|~{3,})/.exec(line);
+    if (fence) {
+      fence.lines.push(line);
+      if (
+        fenceMatch &&
+        fenceMatch[1][0] === fence.marker &&
+        fenceMatch[1].length >= fence.length
+      ) {
+        // A lesson-block fence still here after normalizing was invalid.
+        if (!fence.lesson) kept.push(...fence.lines);
+        fence = null;
+      }
+      continue;
+    }
+    if (fenceMatch) {
+      fence = {
+        marker: fenceMatch[1][0],
+        length: fenceMatch[1].length,
+        lesson: LESSON_BLOCK_FENCE.test(line),
+        lines: [line],
+      };
+      continue;
+    }
+    if (!BLOCK_CODE_START.test(line)) {
+      kept.push(line);
+      continue;
+    }
+    // Unfinished or malformed block codes would be inserted as plain text.
+    if (!SUGGESTION_BLOCK_LINE.test(line)) continue;
+    try {
+      resolveSuggestionReferences(
+        line,
+        context.idByReference,
+        context.fileById,
+        context.questionById,
+      );
+      kept.push(line);
+    } catch {
+      // Unknown reference or unsupported block code.
+    }
+  }
+  // An unclosed lesson-block fence is still arriving (or never closes).
+  if (fence && !fence.lesson) kept.push(...fence.lines);
+  return kept.join("\n");
+}
+
 const WORD_OR_MEANING_LINE =
   /^[ \t]*:::(word|meaning)\[[^\]\r\n]*\](?:\{[^}\r\n]*\})?[ \t]*$/;
 

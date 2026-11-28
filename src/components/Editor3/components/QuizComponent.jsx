@@ -15,6 +15,10 @@ import { alpha } from "@mui/material/styles";
 import { useTranslations } from "next-intl";
 
 import UnitContext from "../../../context/unitContext";
+import { blockRefs } from "../../../utils/gradedBlocks";
+import { gradeAnswer as gradeAnswerOnServer } from "../../../utils/serverGrading";
+import { useResponseRecorder } from "../../../hooks/useResponseRecorder";
+import { buildResponse, INPUT_METHOD } from "../../../utils/studentResponses";
 import { ExerciseBlockCard } from "./ExerciseBlockCard";
 import { QuizProgressMeters } from "./QuizProgressMeters";
 import { SEMANTIC_THEME } from "../../../themes/semanticTheme";
@@ -23,7 +27,12 @@ const QUIZ_BLOCK_TYPE = "quiz";
 export default function QuestionBlockRo(props) {
   const t = useTranslations("workbook");
   const { nodeKey, data } = props;
-  const { grade, saveGrade } = React.useContext(UnitContext);
+  const { grade, saveGrade, createGrade, unit } = React.useContext(UnitContext);
+  // Saved under the block's ref from the unit content, which the server can
+  // match; older grades used the runtime node key, still read below.
+  const blockRef = React.useMemo(() => blockRefs.quiz(data), [data]);
+  const blockKey = blockRef;
+  const recordResponse = useResponseRecorder({ grade, blockKey, createGrade });
   console.log("QuestionBlockRo.grade", grade);
   const gradeData = React.useMemo(() => {
     if (!grade?.data) return {};
@@ -36,7 +45,7 @@ export default function QuestionBlockRo(props) {
     }
     return grade.data;
   }, [grade?.data]);
-  const inProgress = gradeData[nodeKey] || {};
+  const inProgress = gradeData[blockKey] || gradeData[nodeKey] || {};
 
   const content = data || [];
   // let questionContent = shuffle([...content]);
@@ -130,7 +139,9 @@ export default function QuestionBlockRo(props) {
 
     let savedGradeCopy = Object.assign({}, savedGrade);
 
-    savedGradeCopy[nodeKey] = {
+    // Provisional until the server answers; it decides the block's score
+    // from the verified option picks below.
+    savedGradeCopy[blockKey] = {
       accuracy: _grade,
       attemptedAnswers,
       complete: thisExerciseDone,
@@ -138,8 +149,27 @@ export default function QuestionBlockRo(props) {
       percentComplete: Math.floor((attemptedArr.length / correctArrLen) * 100),
     };
 
-    console.log("savedGradeCopy", savedGradeCopy);
-    await saveGrade(savedGradeCopy);
+    await saveGrade({ [blockKey]: savedGradeCopy[blockKey] });
+
+    const questionKey = String(thisKey);
+    // Graded in the browser and then on the server by the same rules; the
+    // block's score above is this device's estimate until the server's
+    // decided grade arrives.
+    const graded = await gradeAnswerOnServer({
+      unitId: unit?.id,
+      blockRef,
+      questionKey,
+      answer: { inputMethod: "choice", choice: questionKey, selected: isChecked },
+    });
+    recordResponse(
+      questionKey,
+      buildResponse({
+        inputMethod: INPUT_METHOD.choice,
+        text: thisAnswer?.answer ?? questionKey,
+        result: graded.result,
+      }),
+      { token: graded.token, pending: graded.pending },
+    );
   };
 
   var className = "Editor-question";

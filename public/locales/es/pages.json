@@ -15,6 +15,7 @@
     "editUnit": "Editar Unidad",
     "greetingAfternoon": "Buenas tardes, {name}",
     "greetingEvening": "Buenas noches, {name}",
+    "greetingWithStreak": "{greeting}. ¡Llevas una racha de {count} días! 🔥",
     "greetingMorning": "Buenos días, {name}",
     "joinSection": "¿Unirse a la sección?",
     "learningPathway": "Árbol de Habilidades",

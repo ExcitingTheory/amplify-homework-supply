@@ -15,6 +15,7 @@
     "editUnit": "ユニットを編集",
     "greetingAfternoon": "こんにちは、{name}さん",
     "greetingEvening": "こんばんは、{name}さん",
+    "greetingWithStreak": "{greeting}。{count}日連続で学習中です！🔥",
     "greetingMorning": "おはようございます、{name}さん",
     "joinSection": "セクションに参加しますか？",
     "learningPathway": "スキルツリー",

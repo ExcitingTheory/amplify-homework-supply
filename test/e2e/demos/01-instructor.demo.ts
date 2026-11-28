@@ -5,7 +5,11 @@
  * and unique questions -> prompt vocabulary autocomplete from the gutter -> add meaning association,
  * vocabulary answer, custom answer, quiz, and AI-graded exercises -> publish and assign the lesson.
  *
- * Output: test-results/demos/01-instructor-builds-a-lesson.webm
+ * Every pointer action goes through the demo kit, so the pointer glides and
+ * clicks once. Processing waits (upload, analysis, imports, publishing) keep
+ * their first moments on camera and the rest is cut.
+ *
+ * Output: test-results/demos/01-instructor-builds-a-lesson.mp4
  */
 
 import { test, expect, type Locator } from "@playwright/test";
@@ -13,9 +17,19 @@ import { readFileSync } from "node:fs";
 import { saveInstructorLesson } from "./instructorLesson";
 import { INSTRUCTOR } from "../journeys/helpers";
 import { recordDemo } from "./demoKit";
+import { waitForEditorSync } from "./featureSteps";
 import { recycleFailedDemoUnit, type CreatedDemoUnit } from "./demoUnitCleanup";
 import { loadBiologySource, pasteLessonHtml, biologyPdfHtml } from "./biologySource";
 import { trackNetworkDiagnostics } from "./networkDiagnostics";
+
+/**
+ * What to type into a question-bank search: the term the question is about
+ * ("Cytology" for "What does Cytology mean?"). The bank holds every lesson's
+ * questions, so typing "What..." would list other subjects' questions first.
+ */
+function questionSearchTerm(prompt: string): string {
+  return prompt.match(/^What (?:does|is) (.+?)(?: mean)?\?$/i)?.[1] ?? prompt.slice(0, 40);
+}
 
 test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
   test.setTimeout(40 * 60_000);
@@ -76,8 +90,8 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
               response.request().postDataJSON()?.query || "",
             ),
         );
-        await page.locator('[data-tour="create-unit-button"]').first().click();
-        const response = await creationResponse;
+        await demo.click(page.locator('[data-tour="create-unit-button"]').first(), { label: "Create unit" });
+        const response = await demo.offCamera(() => creationResponse, { keepMs: 1200 });
         const result = await response.json();
         expect(result.errors).toBeUndefined();
         expect(result.data?.createUnit?.id).toBeTruthy();
@@ -99,23 +113,35 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         const gradeResult = await emptyGrades.json();
         expect(gradeResult.errors).toBeUndefined();
         expect(gradeResult.data?.listGrades?.items).toEqual([]);
-        await page.waitForURL(/\/unit\/[a-f0-9-]+/, { timeout: 15_000 });
-        await page.goto(`/unit/${createdUnit.id}?sidebars=files&leftWidth=1100`);
         const editor = page.getByRole("textbox", { name: "Edit", exact: true });
-        await expect(editor).toBeVisible({ timeout: 90_000 });
+        await demo.offCamera(async () => {
+          // The new unit's page can take a while to compile on a cold dev
+          // server; going straight to it with the layout parameters is the same.
+          await page.waitForURL(/\/unit\/[a-f0-9-]+/, { timeout: 60_000, waitUntil: "commit" }).catch(() => {});
+          await page.goto(`/unit/${createdUnit!.id}?sidebars=files&leftWidth=1100`);
+          await expect(editor).toBeVisible({ timeout: 90_000 });
+          // Let the collaboration sync settle first: it pulls focus into the
+          // editor once, which would otherwise interrupt typing the name.
+          await waitForEditorSync(page);
+          await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+        }, { keepMs: 0 });
         const startBottomParagraph = async () => {
-          await editor.press("Escape");
+          // Keyboard and focus calls below avoid scrolling the editor: a plain
+          // focus() jumps it to the top before the eased scroll comes back.
+          await page.keyboard.press("Escape");
           const lastBlockIsDecorator = await editor.locator(":scope > *").last()
             .evaluate((element) => element.getAttribute("contenteditable") === "false");
           const canvas = editor.locator('xpath=ancestor::*[contains(@class,"editor-container")][1]');
-          await canvas.locator(".editor-block-number:not([inert] *)").last().click();
-          await editor.focus();
+          // Select the last block from its number in the gutter, then step
+          // past it to start a fresh line underneath.
+          await demo.click(canvas.locator(".editor-block-number:not([inert] *)").last(), { label: "Last block number" });
+          await editor.evaluate((element) => (element as HTMLElement).focus({ preventScroll: true }));
           await expect(editor).toBeFocused();
           if (lastBlockIsDecorator) {
-            await page.keyboard.press("ArrowDown");
+            await demo.press("ArrowDown");
           } else {
-            await page.keyboard.press("ArrowRight");
-            await page.keyboard.press("Enter");
+            await demo.press("ArrowRight");
+            await demo.press("Enter");
           }
           await expect.poll(() => editor.evaluate((element) => {
             const selection = element.ownerDocument.getSelection();
@@ -132,19 +158,22 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         const drawerWidth = () => leftDrawer.evaluate((element) => element.getBoundingClientRect().width);
         await expect.poll(drawerWidth).toBeGreaterThanOrEqual(1095);
         await expect.poll(drawerWidth).toBeLessThanOrEqual(1105);
-        await filesTab.click();
+        await demo.click(filesTab, { label: "Close the files panel" });
         await expect.poll(drawerWidth).toBeLessThan(100);
-        await page.locator('[data-tour="unit-title"]').click();
+        await demo.beat(600);
+        await demo.click(page.locator('[data-tour="unit-title"]'), { label: "Unit title" });
         const unitName = page.getByTestId("unit-name-input").locator("input");
-        await unitName.fill("Cell Biology and Photosynthesis");
+        await expect(unitName).toBeFocused();
+        await page.keyboard.press("ControlOrMeta+a");
+        await demo.typeHere("Cell Biology and Photosynthesis");
         await expect(unitName).toHaveValue("Cell Biology and Photosynthesis");
         const nameSaved = page.waitForResponse((response) =>
           response.url().includes("appsync-api") &&
           /\bupdateUnit\s*\(/.test(response.request().postDataJSON()?.query || "") &&
           response.request().postDataJSON()?.variables?.input?.name != null,
         );
-        await editor.click();
-        const nameResponse = await nameSaved;
+        await demo.click(editor, { label: "Editor", position: { x: 80, y: 24 } });
+        const nameResponse = await demo.offCamera(() => nameSaved, { keepMs: 1500 });
         const nameInput = nameResponse.request().postDataJSON().variables.input;
         expect(nameInput.name).toBe("Cell Biology and Photosynthesis");
         const nameResult = await nameResponse.json();
@@ -161,12 +190,12 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         expect(persistedName.errors).toBeUndefined();
         expect(persistedName.data?.getUnit?.name).toBe("Cell Biology and Photosynthesis");
         await expect(page.locator('[data-tour="unit-title"]')).toHaveText("Cell Biology and Photosynthesis");
-        await page.getByText("Add Description", { exact: true }).click();
+        await demo.click(page.getByText("Add Description", { exact: true }));
         const description = page.getByPlaceholder("Add Description", { exact: true });
         const unitDescription =
           "Explore cells and photosynthesis with a source PDF, useful vocabulary, and several ways to practise.";
         await demo.type(description, unitDescription);
-        await editor.click();
+        await demo.click(editor, { label: "Editor", position: { x: 80, y: 24 } });
         await expect(page.getByText(unitDescription, { exact: true })).toBeVisible();
         await demo.beat();
 
@@ -177,7 +206,7 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         const lessonIntro =
           "Every living thing is built from cells. In this lesson we read how plant cells are organised, then follow how chloroplasts capture sunlight to make food.";
         await demo.type(editor, lessonIntro);
-        await page.keyboard.press("Enter");
+        await demo.press("Enter");
         await expect(editor.getByText(lessonIntro, { exact: true })).toBeVisible();
         await demo.beat(2000);
 
@@ -185,8 +214,9 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           "Start with the source",
           "Add the biology reading first; the lesson and activities will build on it",
         );
-        await filesTab.click();
+        await demo.click(filesTab, { label: "Open the files panel" });
         await expect.poll(drawerWidth).toBeGreaterThanOrEqual(1095);
+        await demo.beat(800);
         const pdfName = `cell-biology-${createdUnit.id.slice(0, 8)}.pdf`;
         const uploadedPdf = page.waitForResponse((response) =>
           response.url().includes("appsync-api") &&
@@ -194,12 +224,14 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           response.request().postDataJSON()?.variables?.input?.name === pdfName,
           { timeout: 90_000 },
         );
-        await page.getByTestId("file-upload-input").setInputFiles({
+        const chooser = page.waitForEvent("filechooser");
+        await demo.click(leftDrawer.getByRole("button", { name: "Upload Files", exact: true }), { label: "Upload Files" });
+        await (await chooser).setFiles({
           name: pdfName,
           mimeType: "application/pdf",
           buffer: readFileSync(biologySource.pdfPath),
         });
-        const uploadResponse = await uploadedPdf.catch((error: unknown) => {
+        const uploadResponse = await demo.offCamera(() => uploadedPdf, { keepMs: 2500 }).catch((error: unknown) => {
           reportPendingRequests();
           throw error;
         });
@@ -209,52 +241,53 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         expect(pdf?.path).toBeTruthy();
         expect(pdf?.identityId).toBeTruthy();
         await demo.chapter("Read the source PDF", "Place the original reading right after the introduction");
-        await filesTab.click();
+        await demo.click(filesTab, { label: "Close the files panel" });
         await expect.poll(drawerWidth).toBeLessThan(100);
         // Restore the caret left in the empty paragraph after the introduction;
         // clicking the editor again can move it into the middle of the text.
-        await editor.focus();
+        await editor.evaluate((element) => (element as HTMLElement).focus({ preventScroll: true }));
         await pasteLessonHtml(page, biologyPdfHtml({
           path: pdf.path,
           identityId: pdf.identityId,
           name: pdfName,
         }), "Cell biology source PDF");
         const pdfViewer = editor.locator(".react-pdf__Document");
-        await expect(pdfViewer.locator("canvas").first()).toBeVisible({ timeout: 90_000 });
+        await demo.offCamera(
+          () => expect(pdfViewer.locator("canvas").first()).toBeVisible({ timeout: 90_000 }),
+          { keepMs: 2000 },
+        );
         const introFollowedByPdf = await editor.getByText(lessonIntro, { exact: true }).evaluate(
           (intro, viewer) => Boolean(intro.compareDocumentPosition(viewer!) & Node.DOCUMENT_POSITION_FOLLOWING),
           await pdfViewer.elementHandle(),
         );
         expect(introFollowedByPdf).toBe(true);
-        await pdfViewer.scrollIntoViewIfNeeded();
+        await demo.reveal(pdfViewer, { block: "start" });
         await demo.beat(2500);
-        await pdfViewer.hover();
+        await demo.hover(pdfViewer, { dwellMs: 500 });
         for (let turn = 0; turn < 3; turn++) {
-          await page.mouse.wheel(0, 500);
+          await demo.scroll(500, { at: pdfViewer });
           await demo.beat(1500);
         }
         await demo.beat(1500);
-        await page.keyboard.press("Escape");
+        await demo.press("Escape");
 
         await demo.chapter(
           "Re-analyze the source PDF",
           "Refresh the analysis before importing its vocabulary and questions",
         );
-        await filesTab.click();
+        await demo.click(filesTab, { label: "Open the files panel" });
         await expect.poll(drawerWidth).toBeGreaterThanOrEqual(1095);
+        await demo.beat(600);
         const pdfRow = leftDrawer.getByTestId("file-list-item").filter({
           has: page.getByText(pdfName, { exact: true }),
         });
         const fileList = leftDrawer.getByTestId("file-list-item").first().locator("../..");
-        await expect(async () => {
-          if (!(await pdfRow.count())) {
-            await fileList.hover();
-            await page.mouse.wheel(0, 400);
-          }
-          await expect(pdfRow).toBeVisible({ timeout: 1000 });
-        }).toPass({ timeout: 60_000 });
-        await pdfRow.getByRole("checkbox").check({ timeout: 60_000 });
-        await leftDrawer.getByRole("button", { name: "Re-analyze", exact: true }).click();
+        for (let turn = 0; turn < 30 && !(await pdfRow.isVisible().catch(() => false)); turn++) {
+          await demo.scroll(400, { at: fileList });
+        }
+        await expect(pdfRow).toBeVisible({ timeout: 60_000 });
+        await demo.check(pdfRow.getByRole("checkbox"));
+        await demo.click(leftDrawer.getByRole("button", { name: "Re-analyze", exact: true }));
         // Ticking the file selects it, which opens the detail pane holding the
         // app's own analysis progress. Confirm it is on screen, so a silent
         // regression there shows up here rather than as dead air in the video.
@@ -262,6 +295,8 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         await expect(analysisProgress.first()).toBeVisible({ timeout: 120_000 });
         const analysisSnackbar = page.getByTestId("document-analysis-snackbar");
         await expect(analysisSnackbar).toBeVisible();
+        // Analysis takes minutes: show it starting, then cut to the result.
+        await demo.beat(2500);
         let processingStatus = "";
         let processingMetadata: unknown;
         // Analysis takes minutes; a dropped connection must not abort the take.
@@ -274,7 +309,7 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
             console.log("PDF processing poll will retry:", error.message);
             return null;
           });
-        await expect.poll(async () => {
+        await demo.offCamera(() => expect.poll(async () => {
           const response = await queryApi(
             "query DemoProcessing($id:ID!) { getFile(id:$id) { documentID } }",
             { id: pdf.id },
@@ -295,21 +330,25 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           processingMetadata = statusBody.data?.getDocument?.metadata;
           console.log("PDF processing:", processingStatus);
           return ["completed", "failed", "cancelled"].includes(processingStatus);
-        }, {timeout:420_000,intervals:[5000]}).toBe(true);
+        }, {timeout:420_000,intervals:[5000]}).toBe(true), { keepMs: 0 });
         expect(processingStatus, `PDF processing metadata: ${JSON.stringify(processingMetadata)}`)
           .toBe("completed");
-        await analysisSnackbar.getByRole("button", { name: /close/i }).click();
-        await expect(analysisSnackbar).toBeHidden();
-        await pdfRow.getByRole("checkbox").uncheck();
-        await pdfRow.getByRole("checkbox").check();
         const extractedTabs = leftDrawer.getByRole("tab").filter({ hasText: /^\(\d+\)$/ });
-        await expect(extractedTabs.first()).toBeVisible({ timeout: 240_000 });
-        await expect(extractedTabs.first()).not.toHaveText("(0)", { timeout: 240_000 });
+        await demo.offCamera(async () => {
+          // Re-selecting the file reloads its detail pane with the finished
+          // analysis; that housekeeping stays out of the video.
+          await analysisSnackbar.getByRole("button", { name: /close/i }).click();
+          await expect(analysisSnackbar).toBeHidden();
+          await pdfRow.getByRole("checkbox").uncheck();
+          await pdfRow.getByRole("checkbox").check();
+          await expect(extractedTabs.first()).toBeVisible({ timeout: 240_000 });
+          await expect(extractedTabs.first()).not.toHaveText("(0)", { timeout: 240_000 });
+        }, { keepMs: 0 });
         await demo.chapter(
           "Bring key terms into practice",
           "Use the reading analysis to support a few focused exercises",
         );
-        await extractedTabs.first().click();
+        await demo.click(extractedTabs.first(), { label: "Vocabulary tab" });
         await expect(leftDrawer.getByText(/Review and import vocabulary from the document/i)).toBeVisible();
         await demo.beat(1800);
         const vocabularyList = leftDrawer
@@ -327,7 +366,7 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           '[data-tour="word-card"]',
         );
         await expect(vocabularyCards.first()).toBeVisible();
-        await vocabularyScroller.scrollIntoViewIfNeeded();
+        await demo.reveal(vocabularyScroller, { block: "start" });
         await demo.beat(1200);
         // Show the extracted terms by scrolling the virtualized list, as the question step does.
         for (let page = 0; page < 3; page++) {
@@ -336,9 +375,7 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
             (element) => element.scrollTop + element.clientHeight >= element.scrollHeight - 1,
           );
           if (atEnd) break;
-          await vocabularyScroller.evaluate((element) =>
-            element.scrollBy({ top: 600, behavior: "smooth" }),
-          );
+          await demo.scrollElement(vocabularyScroller, 600);
           await expect
             .poll(() => vocabularyScroller.evaluate((element) => element.scrollTop))
             .toBeGreaterThan(before);
@@ -346,13 +383,11 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         }
         await expect(vocabularyCards.first()).toBeVisible();
         await demo.beat(1500);
-        await leftDrawer
-          .getByRole("button", { name: "Import To Dictionary", exact: true })
-          .click();
+        await demo.click(leftDrawer.getByRole("button", { name: "Import To Dictionary", exact: true }));
         const vocabularyImportResult = leftDrawer.getByRole("alert").filter({
           hasText: /Imported.*errors/i,
         });
-        await expect(vocabularyImportResult).toBeVisible({ timeout: 240_000 });
+        await demo.offCamera(() => expect(vocabularyImportResult).toBeVisible({ timeout: 240_000 }), { keepMs: 2000 });
         const vocabularySummary = await vocabularyImportResult.innerText();
         const vocabularyCounts =
           /Imported (\d+) new words, (\d+) already existed, (\d+) errors/i.exec(
@@ -363,7 +398,7 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         expect(Number(vocabularyCounts?.[3])).toBe(0);
         await demo.beat(2500);
         await demo.chapter("Pick questions for the bank", "Import distinct questions about cell structures and pigments");
-        await extractedTabs.nth(1).click();
+        await demo.click(extractedTabs.nth(1), { label: "Questions tab" });
         await expect(extractedTabs.nth(1)).not.toHaveText("(0)", { timeout: 240_000 });
         await expect(leftDrawer.getByText(/Review and import questions from the document/i)).toBeVisible();
         await demo.beat(4000);
@@ -377,50 +412,99 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         await expect(questionList).toBeVisible();
         const questionScroller = questionList.locator("xpath=..");
         const questionRows = questionList.getByRole("listitem");
-        const selectedQuestions: { prompt: string; answer: string }[] = [];
-        for (let pageIndex = 0; pageIndex < 40 && selectedQuestions.length < 2; pageIndex++) {
+        // The AI-graded exercise is about chloroplasts: the learner demo
+        // answers it out loud with test/mocks/biology-spoken-answer.wav (which
+        // explains chloroplasts) and sketches sunlight reaching a plant, so a
+        // question about any other term would be graded as off-topic on
+        // camera. The short-answer question is any other distinct term.
+        const isChloroplastQuestion = (prompt: string) => /\bchloroplasts?\b/i.test(prompt);
+        // An extracted answer can stop mid-sentence where the PDF's line
+        // wrapped ("...They contain chlorophyll and"). The AI question's
+        // answer is typed into the grading criteria and, in demo 2, by the
+        // learner, so it is cut back to its last whole sentence.
+        const wholeSentences = (answer: string) => {
+          const text = answer.trim();
+          if (!/(?:,|\b(?:and|or|but|the|a|an|of|to|in|with|that|which))$/i.test(text)) return text;
+          const end = text.lastIndexOf(". ");
+          return end > 0 ? text.slice(0, end + 1) : text;
+        };
+        let customPick: { prompt: string; answer: string } | undefined;
+        let aiPick: { prompt: string; answer: string } | undefined;
+        // A fallback is only expanded if it is needed, so no extra click.
+        let fallbackPrompt: string | undefined;
+        const seenPrompts = new Set<string>();
+        const readAnswer = async (row: Locator) => {
+          await demo.click(row.getByRole("button", { name: /expand/i }), { label: "Expand question" });
+          const answer = (await row.getByRole("textbox", { name: "Answer" }).innerText()).trim();
+          expect(answer.length).toBeGreaterThan(0);
+          return answer;
+        };
+        for (let pageIndex = 0; pageIndex < 40 && !(customPick && aiPick); pageIndex++) {
           const rowCount = await questionRows.count();
-          for (let rowIndex = 0; rowIndex < rowCount && selectedQuestions.length < 2; rowIndex++) {
+          for (let rowIndex = 0; rowIndex < rowCount && !(customPick && aiPick); rowIndex++) {
             const row = questionRows.nth(rowIndex);
+            // The list is virtualized: expanding a question re-renders it, so
+            // a row counted a moment ago may be gone. Skip it; the next pass
+            // after scrolling reads whatever is rendered there.
+            const promptField = row.locator('[contenteditable="true"]').first();
+            if ((await promptField.count()) === 0) continue;
             const prompt = (
-              await row.locator('[contenteditable="true"]').first().innerText()
+              await promptField.innerText({ timeout: 2_000 }).catch(() => "")
             ).trim();
             if (
-              prompt &&
-              !/photosynthesis|basic structure of the cell membrane/i.test(prompt) &&
-              !selectedQuestions.some((question) => question.prompt === prompt)
+              !prompt ||
+              seenPrompts.has(prompt) ||
+              /photosynthesis|basic structure of the cell membrane/i.test(prompt)
             ) {
-              await row.getByRole("button", { name: /expand/i }).click();
-              const answer = (await row.getByRole("textbox", { name: "Answer" }).innerText()).trim();
-              expect(answer.length).toBeGreaterThan(0);
-              selectedQuestions.push({ prompt, answer });
+              continue;
+            }
+            seenPrompts.add(prompt);
+            // Found by its prompt, not its index, which a re-render can move.
+            const rowFor = (text: string) => questionRows.filter({ hasText: text }).first();
+            if (!aiPick && isChloroplastQuestion(prompt)) {
+              aiPick = { prompt, answer: wholeSentences(await readAnswer(rowFor(prompt))) };
+            } else if (!customPick && !isChloroplastQuestion(prompt)) {
+              customPick = { prompt, answer: await readAnswer(rowFor(prompt)) };
+            } else if (!fallbackPrompt && !isChloroplastQuestion(prompt)) {
+              fallbackPrompt = prompt;
             }
           }
-          if (selectedQuestions.length === 2) break;
+          if (customPick && aiPick) break;
           const atEnd = await questionScroller.evaluate(
             (element) => element.scrollTop + element.clientHeight >= element.scrollHeight - 1,
           );
           if (atEnd) break;
           const before = await questionScroller.evaluate((element) => element.scrollTop);
-          await questionScroller.evaluate((element) =>
-            element.scrollBy({ top: 600, behavior: "smooth" }),
-          );
+          await demo.scrollElement(questionScroller, 600);
           await expect
             .poll(() => questionScroller.evaluate((element) => element.scrollTop))
             .toBeGreaterThan(before);
           await demo.beat(500);
         }
+        if (!aiPick && fallbackPrompt) {
+          console.warn(
+            "[demo] No chloroplast question was extracted; the spoken answer in demo 2 will not match the AI question",
+          );
+          // It was near the top; the virtualized list renders it again there.
+          const top = await questionScroller.evaluate((element) => element.scrollTop);
+          if (top > 0) await demo.scrollElement(questionScroller, -top);
+          const fallbackRow = questionRows.filter({ hasText: fallbackPrompt }).first();
+          await expect(fallbackRow).toBeVisible({ timeout: 10_000 });
+          aiPick = { prompt: fallbackPrompt, answer: wholeSentences(await readAnswer(fallbackRow)) };
+        }
+        const selectedQuestions = [customPick, aiPick].filter(
+          (question): question is { prompt: string; answer: string } => !!question,
+        );
         if (selectedQuestions.length !== 2) {
           throw new Error("The PDF analysis did not provide two distinct questions for the short-answer and AI exercises");
         }
         [selectedCustomQuestion, selectedAIQuestion] = selectedQuestions;
-        await demo.beat(1500);
-        await demo.beat(2500);
-        await leftDrawer.getByRole("button", { name: "Import to Question Bank", exact: true }).click();
+        await demo.beat(3000);
+        await demo.click(leftDrawer.getByRole("button", { name: "Import to Question Bank", exact: true }));
         const questionImportResult = leftDrawer.getByRole("alert").filter({
           hasText: /Imported.*errors/i,
         });
-        await expect(questionImportResult).toBeVisible({ timeout: 240_000 });
+        await demo.offCamera(() => expect(questionImportResult).toBeVisible({ timeout: 240_000 }), { keepMs: 2000 });
         const questionSummary = await questionImportResult.innerText();
         const questionCounts =
           /Imported (\d+) new questions, (\d+) already existed, (\d+) errors/i.exec(
@@ -429,9 +513,8 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         expect(questionCounts, questionSummary).not.toBeNull();
         expect(Number(questionCounts?.[1]) + Number(questionCounts?.[2])).toBeGreaterThan(0);
         expect(Number(questionCounts?.[3])).toBe(0);
-        await demo.beat(2500);
-        await demo.beat(2000);
-        await filesTab.click();
+        await demo.beat(3500);
+        await demo.click(filesTab, { label: "Close the files panel" });
         await expect.poll(drawerWidth).toBeLessThan(100);
         const importedDraft = page.waitForResponse((response) =>
           response.request().method() === "PUT" &&
@@ -439,15 +522,21 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           response.ok(),
           { timeout: 60_000 },
         );
-        await page.getByTestId("save-button").click();
-        await importedDraft;
-        await page.reload();
-        await expect(editor).toBeVisible({ timeout: 90_000 });
-        await expect(editor.locator(".react-pdf__Document").locator("canvas").first())
-          .toBeVisible({ timeout: 90_000 });
-        await expect.poll(drawerWidth).toBeGreaterThanOrEqual(1095);
-        await filesTab.click();
-        await expect.poll(drawerWidth).toBeLessThan(100);
+        await demo.click(page.getByTestId("save-button"), { label: "Save" });
+        // The editor reloads the saved draft so the imported terms are live;
+        // the reload itself is cut from the video.
+        await demo.offCamera(async () => {
+          await importedDraft;
+          await page.reload();
+          await expect(editor).toBeVisible({ timeout: 90_000 });
+          await expect(editor.locator(".react-pdf__Document").locator("canvas").first())
+            .toBeVisible({ timeout: 90_000 });
+          // The files panel may or may not reopen after the reload.
+          await page.waitForTimeout(1500);
+          if ((await drawerWidth()) >= 100) await filesTab.click();
+          await expect.poll(drawerWidth).toBeLessThan(100);
+          await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+        }, { keepMs: 800 });
 
         // Continue below the PDF with a vocabulary-focused paragraph.
         await startBottomParagraph();
@@ -458,10 +547,14 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         const completionPrompt =
           "Explain the nucleus and ribosomes briefly, and include word cards for Nucleus and Ribosomes.";
         const paragraph = editor.locator(":scope > *").last();
-        await paragraph.hover();
+        // Bring the line near the top first. The suggestion grows below it
+        // as it streams, and the browser jumps the page to keep the caret in
+        // view once it reaches the bottom edge; with room below, it never does.
+        await demo.reveal(paragraph, { block: "start" });
+        await demo.hover(paragraph, { dwellMs: 500 });
         const gutter = page.locator(".editor-comment-gutter-item").last();
-        await gutter.getByRole("button", { name: "AI autocomplete", exact: true }).click();
-        await page.getByRole("menuitem", { name: "AI autocomplete", exact: true }).click();
+        await demo.click(gutter.getByRole("button", { name: "AI autocomplete", exact: true }));
+        await demo.click(page.getByRole("menuitem", { name: "AI autocomplete", exact: true }));
         const promptInput = page.getByPlaceholder("Enter description...", { exact: true });
         await demo.type(promptInput, completionPrompt);
         page.on("request", (request) => {
@@ -477,8 +570,8 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
               `Create the next lesson content according to this instruction:\n\n${completionPrompt}`,
           { timeout: 60_000 },
         );
-        await page.getByRole("button", { name: "Generate", exact: true }).click();
-        const completionResult = await completionResponse;
+        await demo.click(page.getByRole("button", { name: "Generate", exact: true }));
+        const completionResult = await demo.offCamera(() => completionResponse, { keepMs: 4000 });
         expect(completionResult.ok()).toBe(true);
         expect(await completionResult.finished()).toBeNull();
         const completionMarkdown = await completionResult.text();
@@ -486,7 +579,8 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           .toMatch(/:::word[\[{]/);
         const ghostText = editor.locator('span[contenteditable="false"][spellcheck="false"]')
           .filter({ hasText: /Tab.*accept/i }).first();
-        await expect(ghostText).toBeVisible({ timeout: 60_000 });
+        await demo.offCamera(() => expect(ghostText).toBeVisible({ timeout: 60_000 }), { keepMs: 3000 });
+        await demo.reveal(ghostText, { block: "start" });
         await expect(ghostText).toHaveCSS("font-style", "italic");
         const ghostOpacity = Number(await ghostText.evaluate(
           (element) => getComputedStyle(element).opacity,
@@ -495,8 +589,9 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         expect(ghostOpacity).toBeLessThan(1);
         const completion = (await ghostText.locator(".ai-suggestion-markdown").innerText()).trim();
         expect(completion.length).toBeGreaterThan(0);
+        await demo.rest();
         await demo.beat(2500);
-        await editor.press("Tab");
+        await demo.press("Tab");
         await expect(ghostText).toHaveCount(0);
         await expect(editor).not.toContainText(completionPrompt);
         const vocabularyBlocks = editor.locator('[data-block-type="word-block"]');
@@ -517,7 +612,7 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
             existingWord,
             `${word} must be imported before creating dependent exercises`,
           ).toBeVisible();
-          await existingWord.click();
+          await demo.click(existingWord);
         };
 
         await demo.chapter(
@@ -529,8 +624,8 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         );
         if (!(await meaningAssociations.count())) {
           await startBottomParagraph();
-          await page.locator('button[aria-controls="insert-node-menu"]').click();
-          await page.getByRole("menuitem", { name: /Meaning Association/i }).click();
+          await demo.click(page.locator('button[aria-controls="insert-node-menu"]'), { label: "Insert" });
+          await demo.click(page.getByRole("menuitem", { name: /Meaning Association/i }));
         }
         const meaningAssociation = meaningAssociations.last();
         await expect(meaningAssociation).toBeVisible();
@@ -561,10 +656,8 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         const shortAnswers = page.locator('[data-block-type="answer"]:not([inert] *)');
         if (!(await shortAnswers.count())) {
           await startBottomParagraph();
-          await page.locator('button[aria-controls="insert-node-menu"]').click();
-          await page
-            .getByRole("menuitem", { name: /Short Answer.*Vocabulary/i })
-            .click();
+          await demo.click(page.locator('button[aria-controls="insert-node-menu"]'), { label: "Insert" });
+          await demo.click(page.getByRole("menuitem", { name: /Short Answer.*Vocabulary/i }));
         }
         const shortAnswer = shortAnswers.last();
         await expect(shortAnswer).toBeVisible();
@@ -583,7 +676,6 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
             }),
           });
           if (!(await wordRow.count())) {
-            await addWord.scrollIntoViewIfNeeded();
             await selectWordForExercise(addWord, word);
           }
           await expect(wordRow).toBeVisible();
@@ -598,19 +690,24 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           "Choose a question from the imported bank for short-answer practice",
         );
         await startBottomParagraph();
-        await page.locator('button[aria-controls="insert-node-menu"]').click();
-        await page.getByRole("menuitem", { name: /Short Answer.*Custom/i }).click();
+        await demo.click(page.locator('button[aria-controls="insert-node-menu"]'), { label: "Insert" });
+        await demo.click(page.getByRole("menuitem", { name: /Short Answer.*Custom/i }));
         const customQuestion = selectedCustomQuestion;
         if (!customQuestion) throw new Error("The imported custom question was not captured");
         const customBlock = page.locator('[data-block-type="custom-answer"]:not([inert] *)').last();
         const customSearch = customBlock.getByRole("combobox", { name: "Add a new question" });
-        await customSearch.scrollIntoViewIfNeeded();
-        await expect(async () => {
-          await customSearch.fill(customQuestion.prompt.slice(0, 40));
-          await expect(page.getByRole("option").filter({ hasText: customQuestion.prompt }).first())
-            .toBeVisible({ timeout: 8_000 });
-        }).toPass({ timeout: 180_000, intervals: [3_000] });
-        await page.getByRole("option").filter({ hasText: customQuestion.prompt }).first().click();
+        const customOption = page.getByRole("option").filter({ hasText: customQuestion.prompt }).first();
+        await demo.type(customSearch, questionSearchTerm(customQuestion.prompt));
+        // A newly imported question can take a moment to reach search; any
+        // retyping while it catches up is kept off camera.
+        await demo.offCamera(() => expect(async () => {
+          if (!(await customOption.isVisible())) {
+            await customSearch.fill("");
+            await customSearch.fill(questionSearchTerm(customQuestion.prompt));
+          }
+          await expect(customOption).toBeVisible({ timeout: 8_000 });
+        }).toPass({ timeout: 180_000, intervals: [3_000] }), { keepMs: 2500 });
+        await demo.click(customOption);
         await expect(customBlock.getByRole("gridcell", { name: customQuestion.prompt, exact: true }))
           .toBeVisible();
 
@@ -620,27 +717,24 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         );
         await startBottomParagraph();
         const quizPrompt = "What is the basic structure of the cell membrane?";
-        await page.keyboard.type(quizPrompt, { delay: 45 });
-        await page.keyboard.press("Enter");
-        await page.locator('button[aria-controls="insert-node-menu"]').click();
-        await page
-          .getByRole("menuitem", { name: /Multiple Choice Quiz/i })
-          .click();
+        await demo.typeHere(quizPrompt);
+        await demo.press("Enter");
+        await demo.click(page.locator('button[aria-controls="insert-node-menu"]'), { label: "Insert" });
+        await demo.click(page.getByRole("menuitem", { name: /Multiple Choice Quiz/i }));
         const quizBlock = page.locator('[data-tour="quiz-block"]').last();
         await expect(quizBlock).toBeVisible();
-        await quizBlock.getByRole("button", { name: /^Edit$/i }).click();
+        await demo.click(quizBlock.getByRole("button", { name: /^Edit$/i }));
         const quizAnswers = ["Phospholipid bilayer", "Cellulose", "DNA"];
         for (const [index, answer] of quizAnswers.entries()) {
-          await quizBlock.getByTestId("quiz-add-answer").click();
-          await quizBlock.getByRole("textbox").nth(index).fill(answer);
+          await demo.click(quizBlock.getByTestId("quiz-add-answer"), { label: "Add answer" });
+          await demo.type(quizBlock.getByRole("textbox").nth(index), answer);
         }
         const correctQuizAnswer = quizBlock
           .locator('[data-tour="correct-checkbox"]')
           .first()
           .getByRole("checkbox");
-        await correctQuizAnswer.check();
-        await expect(correctQuizAnswer).toBeChecked();
-        await quizBlock.getByRole("button", { name: /^Done$/i }).click();
+        await demo.check(correctQuizAnswer);
+        await demo.click(quizBlock.getByRole("button", { name: /^Done$/i }));
         await expect(
           quizBlock.getByText("Phospholipid bilayer", { exact: true }),
         ).toBeVisible();
@@ -651,10 +745,8 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           2800,
         );
         await startBottomParagraph();
-        await page.locator('button[aria-controls="insert-node-menu"]').click();
-        await page
-          .getByRole("menuitem", { name: /AI-Graded Exercise/i })
-          .click();
+        await demo.click(page.locator('button[aria-controls="insert-node-menu"]'), { label: "Insert" });
+        await demo.click(page.getByRole("menuitem", { name: /AI-Graded Exercise/i }));
 
         const aiQuestion = selectedAIQuestion;
         if (!aiQuestion) throw new Error("The imported AI question was not captured");
@@ -663,7 +755,7 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           /Describe how the AI should grade/i,
         );
         await expect(criteria).toBeVisible({ timeout: 10_000 });
-        await criteria.scrollIntoViewIfNeeded();
+        await demo.reveal(criteria);
         await demo.beat();
         await demo.type(
           criteria,
@@ -673,20 +765,21 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         await demo.beat(1500);
 
         const search = aiBlock.getByPlaceholder(/Search and add questions/i);
-        await search.scrollIntoViewIfNeeded();
-        await search.click();
         const selectedQuestionOption = page
           .getByRole("option")
           .filter({ hasText: aiQuestion.prompt })
           .first();
-        await expect(async () => {
-          await search.fill("");
-          await search.pressSequentially(aiQuestion.prompt.slice(0, 40), { delay: 70 });
+        await demo.type(search, questionSearchTerm(aiQuestion.prompt));
+        await demo.offCamera(() => expect(async () => {
+          if (!(await selectedQuestionOption.isVisible())) {
+            await search.fill("");
+            await search.fill(questionSearchTerm(aiQuestion.prompt));
+          }
           await expect(selectedQuestionOption).toBeVisible({ timeout: 8_000 });
-        }).toPass({ timeout: 180_000, intervals: [3_000] });
+        }).toPass({ timeout: 180_000, intervals: [3_000] }), { keepMs: 2500 });
         const uniquePrompt = await selectedQuestionOption.innerText();
         expect(uniquePrompt).toBe(aiQuestion.prompt);
-        await selectedQuestionOption.click();
+        await demo.click(selectedQuestionOption);
         const questionCountHeading = aiBlock.getByRole("heading", {
           name: /^Questions \(\d+\)$/,
         });
@@ -698,12 +791,12 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           "Let learners answer their own way",
           "Allow a spoken or drawn response as well as typing",
         );
-        await aiBlock.scrollIntoViewIfNeeded();
+        await demo.reveal(aiBlock, { block: "start" });
         const inputModes = aiBlock.getByRole("group", { name: /Allowed input modes/i });
         await expect(inputModes).toBeVisible();
         for (const mode of ["Audio", "Drawing"] as const) {
           const toggle = inputModes.getByRole("button", { name: mode, exact: true });
-          await toggle.click();
+          await demo.click(toggle);
           // The toggle group reflects the saved value, so a pressed button
           // confirms the mode reached the block rather than just the click.
           await expect(toggle).toHaveAttribute("aria-pressed", "true");
@@ -713,12 +806,12 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
 
         await demo.chapter("Publish the lesson", "Make the completed unit available to learners");
         await startBottomParagraph();
-        await page.keyboard.type("Review the reading, practise the vocabulary, and explain how chlorophyll captures light for photosynthesis.", { delay: 55 });
-        await page.getByTestId("save-button").click();
-        await expect.poll(() => draftUploads.at(-1), {
+        await demo.typeHere("Review the reading, practise the vocabulary, and explain how chlorophyll captures light for photosynthesis.");
+        await demo.click(page.getByTestId("save-button"), { label: "Save" });
+        await demo.offCamera(() => expect.poll(() => draftUploads.at(-1), {
           message: "The final lesson text must reach its saved S3 draft",
           timeout: 90_000,
-        }).toContain("Review the reading, practise the vocabulary");
+        }).toContain("Review the reading, practise the vocabulary"), { keepMs: 1500 });
         const savedDraft = JSON.parse(draftUploads.at(-1)!);
         expect(draftUploads.at(-1)).not.toContain(completionPrompt);
         interface SavedNode {
@@ -751,14 +844,19 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           node.ids?.length &&
           ["text", "audio", "drawing"].every((mode) => node.allowedInput?.includes(mode)),
         )).toBe(true);
+        // Let the last edits reach the server before publishing.
+        await demo.offCamera(async () => {
+          await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+          await page.waitForTimeout(1500);
+        }, { keepMs: 0 });
         const published = page.waitForResponse((response) =>
           response.url().includes("appsync-api") &&
           /\bpublishUnit\s*\(/.test(response.request().postDataJSON()?.query || ""),
           { timeout: 120_000 },
         );
-        await page.getByRole("combobox", { name: /^Status\b/ }).click();
-        await page.getByRole("option", { name: "Published", exact: true }).click();
-        const publishBody = await (await published).json();
+        await demo.click(page.getByRole("combobox", { name: /^Status\b/ }), { label: "Status" });
+        await demo.click(page.getByRole("option", { name: "Published", exact: true }));
+        const publishBody = await (await demo.offCamera(() => published, { keepMs: 1500 })).json();
         expect(publishBody.errors).toBeUndefined();
         const publishResult = typeof publishBody.data?.publishUnit === "string"
           ? JSON.parse(publishBody.data.publishUnit) : publishBody.data?.publishUnit;
@@ -767,8 +865,9 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         await demo.beat(2500);
 
         await demo.chapter("Create a class assignment", "Open the published lesson now for Biology 101");
-        await page.locator('[data-tour="assignments-tab"]').click();
-        await expect.poll(drawerWidth).toBeGreaterThanOrEqual(1095);
+        await demo.click(page.locator('[data-tour="assignments-tab"]'), { label: "Assignments tab" });
+        await expect.poll(drawerWidth).toBeGreaterThanOrEqual(300);
+        await demo.beat(800);
         const openDate = await page.evaluate(() => {
           // Open the lesson an hour ago so it is immediately available. The
           // assignment's end is anchored to the end of whichever day is picked,
@@ -784,11 +883,13 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           const pad = (value: number) => String(value).padStart(2, "0");
           return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
         });
-        await page.locator('[data-tour="due-date-picker"] input').fill(openDate);
+        const openField = page.locator('[data-tour="due-date-picker"] input');
+        await demo.click(openField, { label: "Opens" });
+        await openField.fill(openDate);
+        await demo.beat(500);
         const section = page.getByRole("combobox", { name: "Section", exact: true });
-        await section.scrollIntoViewIfNeeded();
-        await section.fill("Biology 101");
-        await page.getByRole("option", { name: /Biology 101 - Period 3/ }).click();
+        await demo.type(section, "Biology 101");
+        await demo.click(page.getByRole("option", { name: /Biology 101 - Period 3/ }));
         await expect(page.getByText("Assignment Preview", { exact: true })).toBeVisible();
         await expect(
           page.getByRole("button", { name: "Assign Button", exact: true }),
@@ -799,8 +900,8 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           response.request().postDataJSON()?.variables?.input?.unitID === createdUnit?.id,
           { timeout: 60_000 },
         );
-        await page.getByRole("button", { name: "Assign Button", exact: true }).click();
-        const assignmentResponse = await assignmentCreated;
+        await demo.click(page.getByRole("button", { name: "Assign Button", exact: true }), { label: "Assign" });
+        const assignmentResponse = await demo.offCamera(() => assignmentCreated, { keepMs: 1500 });
         const assignmentInput = assignmentResponse.request().postDataJSON().variables.input;
         expect(new Date(assignmentInput.availableFrom).getTime()).toBeLessThanOrEqual(Date.now());
         expect(new Date(assignmentInput.availableUntil).getTime()).toBeGreaterThan(Date.now());

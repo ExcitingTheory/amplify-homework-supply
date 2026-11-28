@@ -16,6 +16,7 @@ import {
 } from "../shared/collabCompactor";
 import { S3CollabObjectStore } from "../shared/collabAws";
 import { createCollabJsonSeedUpdate } from "../shared/collabMigrationSeed";
+import { unitDraftKey } from "../../../src/utils/unitDraftPaths.js";
 import {
   migrateCollabDocument,
   type CollabMigrationResult,
@@ -285,9 +286,7 @@ async function unitDraftFor(
 ): Promise<string> {
   const identityId = s3PathSegment(record.identityId, "identityId");
   if (identityId) {
-    const draft = await readS3Text(
-      `protected/${identityId}/units/${unitId}/draft.json`,
-    );
+    const draft = await readS3Text(unitDraftKey(identityId, unitId));
     if (draft !== null) return draft;
   }
   const published = await readS3Text(`protected/units/${unitId}/published.json`);

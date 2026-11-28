@@ -129,6 +129,16 @@ function hasLiveGroup(
   return configured.some((group) => liveGroups.includes(group));
 }
 
+/**
+ * Learner groups ("Learners" and the section-{id}-learners groups). A unit
+ * lists them in readableGroups so learners can open the published unit, not
+ * its live document: that is the working draft, and the words, questions and
+ * files reached through it, which stay with the people who write it.
+ */
+function isLearnerGroup(group: string): boolean {
+  return group === "Learners" || group.endsWith("-learners");
+}
+
 async function unitAccess(
   repository: CollabAccessRepository,
   identity: CollabIdentity,
@@ -148,7 +158,10 @@ async function unitAccess(
   }
 
   const collaborators = await repository.listCollaboratorsForUnit(unitId);
-  let hasReadAccess = hasLiveGroup(identity.liveGroups, unit.readableGroups);
+  let hasReadAccess = hasLiveGroup(
+    identity.liveGroups.filter((group) => !isLearnerGroup(group)),
+    unit.readableGroups,
+  );
   for (const collaborator of collaborators) {
     if (
       collaborator._deleted === true ||

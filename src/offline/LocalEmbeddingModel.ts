@@ -7,8 +7,11 @@
  * Similarity: cosine (vectors are L2-normalized)
  *
  * This replaces the TF-IDF fallback with real semantic embeddings for offline search.
- * The model is downloaded once and cached by the browser (Cache API / IndexedDB).
+ * The model and its ONNX runtime come from our CDN at the revision pinned in
+ * modelManifest.json (see modelSources.ts), and are cached by the browser.
  */
+
+import { EMBEDDING_MODEL_ID, configureTransformers } from "./modelSources";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -19,7 +22,10 @@ export interface EmbeddingResult {
 }
 
 export interface LocalEmbeddingConfig {
-  /** HuggingFace model ID. Default: 'Xenova/all-MiniLM-L6-v2' */
+  /**
+   * Model ID. Only the pinned model in modelManifest.json is on the CDN, so
+   * this exists for tests; leave it unset.
+   */
   modelId?: string;
   /** Progress callback during model download */
   onProgress?: (progress: { status: string; progress?: number }) => void;
@@ -27,7 +33,7 @@ export interface LocalEmbeddingConfig {
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-const DEFAULT_MODEL_ID = "Xenova/all-MiniLM-L6-v2";
+const DEFAULT_MODEL_ID = EMBEDDING_MODEL_ID;
 const MODEL_DIMENSIONS = 384;
 
 // ── Singleton state ───────────────────────────────────────────────────────────
@@ -77,15 +83,15 @@ export async function loadModel(config?: LocalEmbeddingConfig): Promise<void> {
   loadingPromise = (async () => {
     try {
       const { pipeline: createPipeline, env } = await import(
-        /* webpackIgnore: true */ "@huggingface/transformers"
+        "@huggingface/transformers"
       );
 
-      // Use browser cache for model files
-      env.allowLocalModels = false;
-      env.useBrowserCache = true;
+      // Our CDN copy of the model and runtime, at the pinned revision.
+      const { revision, dtype } = configureTransformers(env as any);
 
       pipeline = await createPipeline("feature-extraction", modelId, {
-        dtype: "q8", // 8-bit quantized for speed + small size
+        revision,
+        dtype: dtype as "q8", // 8-bit quantized for speed + small size
         progress_callback: config?.onProgress,
       });
     } catch (err) {

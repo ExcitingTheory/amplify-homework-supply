@@ -2,6 +2,7 @@
 import React, { useReducer, useRef } from "react";
 import { getAmplifyClient } from "../utils/amplifyClient";
 import AuthContext from "./authContext";
+import { teachesSection } from "../utils/sectionAccess";
 import {
   sectionReducer,
   initialState,
@@ -10,6 +11,8 @@ import {
 
 const SectionContext = React.createContext({
   sections: [],
+  // The sections the signed-in user teaches (see utils/sectionAccess).
+  teachingSections: [],
   sectionMap: {},
   assignments: [],
 });
@@ -41,7 +44,7 @@ function handleSubscriptionError(label, error) {
 
 const SectionProvider = ({ children, unitId, initialSections = [] }) => {
   // Get auth state from centralized context
-  const { user, isLoading: authLoading } = React.useContext(AuthContext);
+  const { user, session, isLoading: authLoading } = React.useContext(AuthContext);
   const [state, dispatch] = useReducer(
     sectionReducer,
     initialSections.length > 0
@@ -254,10 +257,21 @@ const SectionProvider = ({ children, unitId, initialSections = [] }) => {
     };
   }, []);
 
+  const userSub = user?.attributes?.sub;
+  const userGroups = session?.groups;
+  const teachingSections = React.useMemo(
+    () =>
+      (state.sections || []).filter((section) =>
+        teachesSection(section, { sub: userSub, groups: userGroups }),
+      ),
+    [state.sections, userSub, userGroups],
+  );
+
   // Memoize context value to prevent unnecessary rerenders
   const contextValue = React.useMemo(
     () => ({
       sections: state.sections,
+      teachingSections,
       sectionMap: state.sectionMap,
       assignments: state.assignments,
       sectionsLoading,
@@ -270,6 +284,7 @@ const SectionProvider = ({ children, unitId, initialSections = [] }) => {
     }),
     [
       state.sections,
+      teachingSections,
       state.sectionMap,
       state.assignments,
       sectionsLoading,

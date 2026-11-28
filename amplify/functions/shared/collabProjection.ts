@@ -252,13 +252,14 @@ async function projectUnit(
   assertNoGraphqlErrors(response, `Could not read Unit ${location.docId}`);
   const existing = response.data?.getUnit as UnitProjectionRecord | null;
   if (!existing) {
-    throw new Error(`Unit ${location.docId} was not found for projection`);
+    // The unit was deleted (or reseeded away); its collaboration log has
+    // nothing left to project into. Failing here would block the persisted
+    // acknowledgement and retry forever.
+    console.warn(`[collabProjection] Unit ${location.docId} no longer exists; skipping projection`);
+    return;
   }
   if (!existing.identityId) {
     throw new Error(`Unit ${location.docId} has no identityId for projection`);
-  }
-  if (existing._version == null) {
-    throw new Error(`Unit ${location.docId} has no _version for projection`);
   }
   const contentVersion = existing.contentVersion ?? 0;
   if (!Number.isSafeInteger(contentVersion) || contentVersion < 0) {
@@ -278,9 +279,11 @@ async function projectUnit(
   const updateResponse = await graphql({
     query: UPDATE_UNIT_PROJECTION,
     variables: {
+      // _version is a plain field here (no conflict resolution), and units
+      // created by the app don't set it; pass it through only when present.
       input: {
         id: location.docId,
-        _version: existing._version,
+        ...(existing._version == null ? {} : { _version: existing._version }),
         contentVersion: contentVersion + 1,
         draftContentHash,
       },
@@ -392,20 +395,18 @@ export function createCollabProjector(
     assertNoGraphqlErrors(response, `Could not read Grade ${location.docId}`);
     const existing = response.data?.getGrade as GradeProjectionRecord | null;
     if (!existing) {
-      throw new Error(`Grade ${location.docId} was not found for projection`);
-    }
-    if (existing._version == null) {
-      throw new Error(`Grade ${location.docId} has no _version for projection`);
+      console.warn(`[collabProjection] Grade ${location.docId} no longer exists; skipping projection`);
+      return;
     }
 
+    // Only tutors' feedback is saved from the shared workbook. Block data,
+    // scores and completion belong to the gradeAction backend, which decides
+    // them from verified answers (section/gradeWrites.ts). Writing the
+    // workbook's own copies here overwrote the decided grade: a workbook that
+    // held only the blocks touched so far counted as 100% complete, which
+    // finished grades early (a "Unit completed" screen after one exercise).
     const projection = buildWorkbookProjection(doc);
-    if (
-      normalizeJson(existing.data) === normalizeJson(projection.data) &&
-      normalizeJson(existing.feedback) === normalizeJson(projection.feedback) &&
-      existing.percentComplete === projection.percentComplete &&
-      existing.accuracy === projection.accuracy &&
-      existing.complete === projection.complete
-    ) {
+    if (normalizeJson(existing.feedback) === normalizeJson(projection.feedback)) {
       return;
     }
 
@@ -414,12 +415,8 @@ export function createCollabProjector(
       variables: {
         input: {
           id: location.docId,
-          _version: existing._version,
-          data: JSON.stringify(projection.data),
+          ...(existing._version == null ? {} : { _version: existing._version }),
           feedback: JSON.stringify(projection.feedback),
-          percentComplete: projection.percentComplete,
-          accuracy: projection.accuracy,
-          complete: projection.complete,
         },
       },
     });

@@ -350,6 +350,12 @@ collabGroupMembershipTable.grant(
   collabGroupReconcileLambda,
   "dynamodb:Query",
   "dynamodb:TransactWriteItems",
+  // TransactWriteItems is authorized per item: each Put/Update/Delete/
+  // ConditionCheck inside the transaction needs its own action.
+  "dynamodb:PutItem",
+  "dynamodb:UpdateItem",
+  "dynamodb:DeleteItem",
+  "dynamodb:ConditionCheckItem",
 );
 collabGroupReconcileLambda.addToRolePolicy(
   new PolicyStatement({
@@ -715,6 +721,12 @@ collabGroupMembershipTable.grant(
   backend.sectionHandler.resources.lambda,
   "dynamodb:Query",
   "dynamodb:TransactWriteItems",
+  // TransactWriteItems is authorized per item: each Put/Update/Delete/
+  // ConditionCheck inside the transaction needs its own action.
+  "dynamodb:PutItem",
+  "dynamodb:UpdateItem",
+  "dynamodb:DeleteItem",
+  "dynamodb:ConditionCheckItem",
 );
 backend.sectionHandler.addEnvironment(
   "COLLAB_GROUP_MEMBERSHIP_TABLE_NAME",
@@ -820,11 +832,23 @@ collabConnectionsTable.grant(
   collabIotAuthorizerLambda,
   "dynamodb:Query",
   "dynamodb:TransactWriteItems",
+  // TransactWriteItems is authorized per item: each Put/Update/Delete/
+  // ConditionCheck inside the transaction needs its own action.
+  "dynamodb:PutItem",
+  "dynamodb:UpdateItem",
+  "dynamodb:DeleteItem",
+  "dynamodb:ConditionCheckItem",
 );
 collabConnectionLookupTable.grant(
   collabIotAuthorizerLambda,
   "dynamodb:Query",
   "dynamodb:TransactWriteItems",
+  // TransactWriteItems is authorized per item: each Put/Update/Delete/
+  // ConditionCheck inside the transaction needs its own action.
+  "dynamodb:PutItem",
+  "dynamodb:UpdateItem",
+  "dynamodb:DeleteItem",
+  "dynamodb:ConditionCheckItem",
 );
 collabIotAuthorizerFunction.addEnvironment(
   "COLLAB_CONNECTIONS_TABLE_NAME",
@@ -848,8 +872,9 @@ backend.addOutput({
   },
 });
 const collabBucketObjects = collabBucket.arnForObjects("collab/*");
+// Unit drafts live in the owner's private folder (src/utils/unitDraftPaths.ts).
 const collabUnitDraftObjects = collabBucket.arnForObjects(
-  "protected/*/units/*/draft.json",
+  "private/*/units/*/draft.json",
 );
 const collabIotEndpoint =
   collabIotEndpointResource.getResponseField("endpointAddress");
@@ -925,11 +950,23 @@ collabConnectionsTable.grant(
   collabPresenceLambda,
   "dynamodb:Query",
   "dynamodb:TransactWriteItems",
+  // TransactWriteItems is authorized per item: each Put/Update/Delete/
+  // ConditionCheck inside the transaction needs its own action.
+  "dynamodb:PutItem",
+  "dynamodb:UpdateItem",
+  "dynamodb:DeleteItem",
+  "dynamodb:ConditionCheckItem",
 );
 collabConnectionLookupTable.grant(
   collabPresenceLambda,
   "dynamodb:Query",
   "dynamodb:TransactWriteItems",
+  // TransactWriteItems is authorized per item: each Put/Update/Delete/
+  // ConditionCheck inside the transaction needs its own action.
+  "dynamodb:PutItem",
+  "dynamodb:UpdateItem",
+  "dynamodb:DeleteItem",
+  "dynamodb:ConditionCheckItem",
 );
 
 // S3 event bodies contain keys only. Separate queues fan out to compaction and
@@ -1060,7 +1097,7 @@ collabMigrationLambda.addToRolePolicy(
     actions: ["s3:GetObject"],
     resources: [
       collabBucket.arnForObjects("protected/*/units/*/yjs-snapshot.bin"),
-      collabBucket.arnForObjects("protected/*/units/*/draft.json"),
+      collabUnitDraftObjects,
       collabBucket.arnForObjects("protected/units/*/published.json"),
       collabBucket.arnForObjects("private/*/words/*/yjs-snapshot.bin"),
       collabBucket.arnForObjects("private/*/questions/*/yjs-snapshot.bin"),
@@ -1449,11 +1486,12 @@ new Alarm(dataStack, "CollabDuplicateTicketJti", {
   comparisonOperator: ComparisonOperator.GREATER_THAN_THRESHOLD,
 });
 
-// GetObject backs both the manifest read and the presigned URLs.
+// GetObject backs the manifest read and the presigned URLs: collaboration
+// history, and unit drafts for co-authors and admins (getUnitDraftUrl).
 collabHistoryLambda.addToRolePolicy(
   new PolicyStatement({
     actions: ["s3:GetObject"],
-    resources: [collabBucketObjects],
+    resources: [collabBucketObjects, collabUnitDraftObjects],
   }),
 );
 collabHistoryLambda.addToRolePolicy(
@@ -1529,6 +1567,12 @@ backend.documentAnalysisHandler.addEnvironment(
   backend.data.resources.cfnResources.cfnGraphqlApi.attrGraphQlUrl,
 );
 backend.openaiHandler.addEnvironment(
+  "API_ENDPOINT",
+  backend.data.resources.cfnResources.cfnGraphqlApi.attrGraphQlUrl,
+);
+// Moderation writes results back to Unit/Grade/Word/Question/File when the
+// caller passes modelName + recordId; without this it has no endpoint.
+backend.moderationHandler.addEnvironment(
   "API_ENDPOINT",
   backend.data.resources.cfnResources.cfnGraphqlApi.attrGraphQlUrl,
 );
@@ -2365,9 +2409,9 @@ mediaCDN.node.addDependency(cfKeyRotation);
 // CloudFront OAC bucket policy — allow CloudFront service principal to read
 // from the S3 bucket. This is added here (not inside MediaCDNConstruct)
 // because the bucket lives in the storage stack and the distribution lives
-// in the data stack. Using just the service principal (without a SourceArn
-// condition referencing the distribution) avoids creating a circular
-// dependency between the two nested stacks.
+// in the data stack. A SourceArn condition naming the distribution would
+// create a circular dependency between the two nested stacks, so the
+// statement is scoped to this account with AWS:SourceAccount instead.
 // -------------------------------------------------------------------------
 backend.storage.resources.bucket.addToResourcePolicy(
   new PolicyStatement({
@@ -2375,6 +2419,15 @@ backend.storage.resources.bucket.addToResourcePolicy(
     actions: ["s3:GetObject"],
     principals: [new ServicePrincipal("cloudfront.amazonaws.com")],
     resources: [backend.storage.resources.bucket.arnForObjects("*")],
+    // Only distributions in this account. Without it, any CloudFront
+    // distribution in any account could read the bucket through its own
+    // origin access control. The account comes from the storage stack itself,
+    // so this adds no reference to the distribution (no cross-stack cycle).
+    conditions: {
+      StringEquals: {
+        "AWS:SourceAccount": Stack.of(backend.storage.resources.bucket).account,
+      },
+    },
   }),
 );
 
@@ -3169,6 +3222,48 @@ backend.recycleBinHandler.resources.lambda.addToRolePolicy(
     conditions: { StringLike: { "s3:prefix": ["private/archives/*"] } },
   }),
 );
+// Permanently deleting a section deletes its Cognito groups (after saving the
+// members in the archive), and unarchiving recreates them, through the same
+// GroupManager the section handler uses.
+const recycleBinLambda = backend.recycleBinHandler.resources.lambda;
+recycleBinLambda.role?.attachInlinePolicy(
+  new Policy(recycleBinLambda.stack, "RecycleBinCognitoPolicy", {
+    statements: [
+      new PolicyStatement({
+        actions: [
+          "cognito-idp:ListUsersInGroup",
+          "cognito-idp:DeleteGroup",
+          "cognito-idp:CreateGroup",
+          "cognito-idp:AdminAddUserToGroup",
+          "cognito-idp:AdminGetUser",
+        ],
+        resources: [backend.auth.resources.userPool.userPoolArn],
+      }),
+    ],
+  }),
+);
+backend.recycleBinHandler.addEnvironment(
+  "USER_POOL_ID",
+  backend.auth.resources.userPool.userPoolId,
+);
+collabGroupMembershipTable.grant(
+  recycleBinLambda,
+  "dynamodb:Query",
+  "dynamodb:TransactWriteItems",
+  "dynamodb:PutItem",
+  "dynamodb:UpdateItem",
+  "dynamodb:DeleteItem",
+  "dynamodb:ConditionCheckItem",
+);
+backend.recycleBinHandler.addEnvironment(
+  "COLLAB_GROUP_MEMBERSHIP_TABLE_NAME",
+  collabGroupMembershipTable.tableName,
+);
+backend.recycleBinHandler.addEnvironment(
+  "COLLAB_REVOKER_FUNCTION_NAME",
+  collabRevokerLambda.functionName,
+);
+collabRevokerLambda.grantInvoke(recycleBinLambda);
 
 // Connect DynamoDB Stream from Grade to the rollup stream handler (Grade is a
 // foundational model present in every bootstrap phase, so no existence guard needed).

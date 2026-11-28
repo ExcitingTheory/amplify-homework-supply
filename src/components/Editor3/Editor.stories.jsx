@@ -907,20 +907,32 @@ async function checkGutterControls({ canvasElement, userEvent }) {
     expect(element?.getBoundingClientRect().width).toBeGreaterThan(0);
     return element;
   });
-  for (const control of [insert, link, handle]) {
-    const bounds = control.getBoundingClientRect();
-    const style = getComputedStyle(control);
-    expect(
-      bounds.width,
-      `${control.className}: bounds ${bounds.width}x${bounds.height}, computed ${style.width}x${style.height}, display ${style.display}, connected ${control.isConnected}, root ${control.getRootNode().constructor.name}`,
-    ).toBeCloseTo(28, 0);
-    expect(bounds.height).toBeCloseTo(28, 0);
-  }
-  const icon = insert.querySelector("svg").getBoundingClientRect();
+  expect([insert, link, handle].every(Boolean)).toBe(true);
+  // The gutter re-renders as the caret and hover settle, replacing these
+  // nodes; measure whatever is on screen now rather than the nodes found
+  // above.
+  const current = () => [
+    main.querySelector(".editor-block-insert"),
+    within(main).getByRole("link", { name: /^1\.?$/ }),
+    main.querySelector(".draggable-block-menu:not([hidden])"),
+  ];
+  await waitFor(() => {
+    for (const control of current()) {
+      const bounds = control.getBoundingClientRect();
+      const style = getComputedStyle(control);
+      expect(
+        bounds.width,
+        `${control.className}: bounds ${bounds.width}x${bounds.height}, computed ${style.width}x${style.height}, display ${style.display}, connected ${control.isConnected}, root ${control.getRootNode().constructor.name}`,
+      ).toBeCloseTo(28, 0);
+      expect(bounds.height).toBeCloseTo(28, 0);
+    }
+  });
+  const icon = current()[0].querySelector("svg").getBoundingClientRect();
   expect(icon.width).toBeGreaterThanOrEqual(22);
   expect(icon.width).toBeLessThanOrEqual(28);
-  const linkStyle = getComputedStyle(link);
-  expect(getComputedStyle(link, "::after").content).toBe('"."');
+  const currentLink = current()[1];
+  const linkStyle = getComputedStyle(currentLink);
+  expect(getComputedStyle(currentLink, "::after").content).toBe('"."');
   expect([linkStyle.display, linkStyle.alignItems, linkStyle.justifyContent])
     .toEqual(["flex", "center", "center"]);
   expect(getComputedStyle(handle).boxShadow).toBe("none");

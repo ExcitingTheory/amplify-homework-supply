@@ -23,24 +23,26 @@ export interface GradableResponse {
   gradedSlide: boolean;
 }
 
+import { blockEntryAccuracy } from "../unitAccuracy";
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-/** Summarises graded workbook blocks keyed by their nested editor node key. */
+/**
+ * Summarises the graded blocks on a slide (keyed by block key) as a 0..100
+ * accuracy. Blocks record fractions or percentages, so each is normalized
+ * the way the backend scores them (gradeBlockSummary.ts). This is the
+ * browser's estimate; the backend decides the saved score.
+ */
 export function summarizeSlideBlocks(
   blocks: Record<string, unknown>,
 ): Pick<SlideGrade, "accuracy" | "complete"> {
   const entries = Object.values(blocks).filter(isRecord);
   if (entries.length === 0) return { accuracy: 0, complete: false };
-  const accuracies = entries.map((entry) =>
-    typeof entry.accuracy === "number" ? entry.accuracy : 0,
-  );
+  const total = entries.reduce((sum, entry) => sum + blockEntryAccuracy(entry), 0);
   return {
-    accuracy: Math.round(
-      accuracies.reduce((sum, accuracy) => sum + accuracy, 0) /
-        accuracies.length,
-    ),
+    accuracy: Math.round((total / entries.length) * 100),
     complete: entries.every((entry) => entry.complete === true),
   };
 }

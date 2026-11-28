@@ -5,9 +5,10 @@ Official Amplify Gen 2 approach to create test users and seed data.
 ## Quick Start
 
 ```bash
-# 1. Set a private seed secret (never commit or print it)
-npx ampx sandbox secret set TEST_USER_PASSWORD_SEED
-# Use a unique random value. The seed derives a different password per user.
+# 1. Make the private password seed (never commit or print it). This also
+#    makes the grading signing secret; see docs/SECRETS_SETUP.md.
+node scripts/setup-secrets.mjs
+# The seed derives a different password per user.
 
 # 2. Start sandbox
 npx ampx sandbox
@@ -16,15 +17,17 @@ npx ampx sandbox
 npx ampx sandbox seed
 ```
 
-To reseed the local sandbox without Thoth:
+The Thoth tarot deck (the PDF-extraction benchmark) is not seeded by default.
+To include it, replaying the saved analysis:
 
 ```bash
-npm run sandbox:seed:no-thoth
+npm run sandbox:seed:thoth
 ```
 
-This loads the usual `.env.test` settings, then forces `SEED_THOTH_MODE=off`.
-It still wipes the target backend's data before recreating the non-Thoth data,
-so previously seeded Thoth records are removed rather than preserved.
+This loads the usual `.env.test` settings with `SEED_THOTH_MODE=snapshot`.
+`npm run sandbox:seed:no-thoth` sets `SEED_THOTH_MODE=off` explicitly, which is
+now the same as the default. Either way the seed wipes the target backend's data
+first, so previously seeded Thoth records are removed rather than preserved.
 The collaboration backend must be deployed first so its environment and bucket
 outputs are available to the seed script.
 
@@ -85,10 +88,10 @@ Each run gets its own timestamped file, including runs that fail the extraction
 gate. These files retain the six parsed-content lists for local mocks and
 rescoring; they are not validated snapshots.
 
-The default seed mode replays `test/fixtures/thoth/parsed-content.snapshot.json`
-when present, otherwise the latest capture whose source SHA-256 matches the PDF.
-Replayed captures still go through the quality gate. Set `SEED_THOTH_MODE=live`
-explicitly to pay for fresh analysis, or `SEED_THOTH_MODE=off` to skip Thoth.
+With `SEED_THOTH_MODE` unset Thoth is skipped. `SEED_THOTH_MODE=snapshot` replays
+`test/fixtures/thoth/parsed-content.snapshot.json` when present, otherwise the
+latest capture whose source SHA-256 matches the PDF. Replayed captures still go
+through the quality gate. Set `SEED_THOTH_MODE=live` to pay for fresh analysis.
 `SEED_THOTH_ALLOW_PARTIAL=1` allows a capture that fails the gate to seed records,
 but does not promote it to a validated snapshot.
 

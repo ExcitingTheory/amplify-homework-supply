@@ -1,8 +1,13 @@
 /**
  * AnswerNode — Server-safe node class for answer/response blocks.
  * No React dependencies. decorate() returns null (only used client-side).
+ *
+ * Mirrors AnswerPlugin's node: the collaboration binding copies `__` fields
+ * by name, so field names and JSON keys (including `responseBlockId`, which
+ * keys the learner's saved answers) must match the browser node.
  */
 import { DecoratorNode } from "lexical";
+import { resolveResponseBlockId } from "../../../utils/responseBlockId";
 
 function convertAnswerElement(domNode) {
   const ids = domNode.getAttribute("data-lexical-answer");
@@ -17,6 +22,8 @@ export class AnswerNode extends DecoratorNode {
   __requestDefinition;
   __allowedInput;
   __promptMethod;
+  __format;
+  __responseBlockId;
 
   static getType() {
     return "answer";
@@ -30,42 +37,57 @@ export class AnswerNode extends DecoratorNode {
       node.__promptMethod,
       node.__format,
       node.__key,
+      node.__responseBlockId,
     );
   }
 
   static importJSON(serializedNode) {
-    return $createAnswerNode(
+    const node = new AnswerNode(
       serializedNode.wordIDs,
       serializedNode.requestDefinition,
       serializedNode.allowedInput,
       serializedNode.promptMethod,
+      serializedNode.format,
+      undefined,
+      resolveResponseBlockId(serializedNode.responseBlockId, "answer", {
+        wordIDs: serializedNode.wordIDs,
+        requestDefinition: serializedNode.requestDefinition,
+        allowedInput: serializedNode.allowedInput,
+        promptMethod: serializedNode.promptMethod,
+      }),
     );
+    return node.updateFromJSON(serializedNode);
   }
 
   exportJSON() {
     return {
+      ...super.exportJSON(),
       type: "answer",
       version: 1,
-      wordIDs: [...this.__ids],
+      wordIDs: [...(this.__ids ?? [])],
       requestDefinition: this.__requestDefinition,
       allowedInput: this.__allowedInput,
       promptMethod: this.__promptMethod,
+      responseBlockId: this.__responseBlockId,
     };
   }
 
   constructor(
     ids = [],
-    requestDefinition = "definition",
-    allowedInput = "text",
-    promptMethod = "word",
+    requestDefinition,
+    allowedInput = {},
+    promptMethod = [],
     format,
     key,
+    responseBlockId = "",
   ) {
     super(key);
-    this.__ids = ids;
+    this.__ids = ids ?? [];
     this.__requestDefinition = requestDefinition;
     this.__allowedInput = allowedInput;
     this.__promptMethod = promptMethod;
+    this.__format = format;
+    this.__responseBlockId = responseBlockId;
   }
 
   exportDOM() {

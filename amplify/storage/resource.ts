@@ -5,8 +5,8 @@ import { defineStorage, defineFunction } from "@aws-amplify/backend";
  *
  * Implements the Gen 1 public/protected/private pattern adapted for Gen 2:
  * - public/*: Guest (unauthenticated) read + authenticated RWD (published content)
- * - protected/{entity_id}/*: Owner (entity_id) RWD + signed-in read (instructor media/drafts)
- * - private/{entity_id}/*: Owner (entity_id) RWD only (student work, personal materials)
+ * - protected/{entity_id}/*: Owner (entity_id) RWD + signed-in read (instructor media)
+ * - private/{entity_id}/*: Owner (entity_id) RWD only (student work, unit drafts, personal materials)
  *
  * Key Patterns:
  * - use allow.guest for unauthenticated (public) access
@@ -44,9 +44,9 @@ export const storage = defineStorage({
     // Protected files - owner (entity_id) full control + all signed-in read
     // Pattern: protected/{entity_id}/*
     // Use for: instructor media that students play (unit audio, dictionary
-    // audio, images, thumbnails, takes) and instructor unit drafts.
-    // Never put student work here: every signed-in user can read and list it.
-    // Student work goes in private/{entity_id}/*.
+    // audio, images, thumbnails, takes).
+    // Never put student work or unit drafts here: every signed-in user can
+    // read and list it. Both go in private/{entity_id}/*.
     //
     // Cognito group members get their group's IAM role instead of the
     // authenticated role, and Amplify attaches allow.entity rules to the
@@ -65,11 +65,13 @@ export const storage = defineStorage({
 
     // Private files - owner (entity_id) only
     // Pattern: private/{entity_id}/*
-    // Use for: student submissions and recordings, personal/instructor
+    // Use for: student submissions and recordings, unit drafts (draft.json,
+    // history/, plain.txt under units/{unitId}/), personal/instructor
     // materials, answer keys, documents, embeddings.
-    // Cross-user access (instructor reviewing student submissions) is mediated
-    // by the getStudentSubmissionUrls Lambda, which validates section
-    // membership before generating a short-lived signed URL.
+    // Cross-user access is mediated by Lambdas that check access before
+    // generating a short-lived signed URL: getStudentSubmissionUrls (section
+    // membership) for student work, getUnitDraftUrl (co-authors, the unit's
+    // instructor groups, admins) for unit drafts.
     // Group roles get owner-only access in amplify/backend.ts
     // (grantGroupRolesOwnerStorageAccess). Do NOT add a group rule here: group
     // rules match every user's folder, not just the member's own.

@@ -238,7 +238,7 @@ describe("collaboration projections", () => {
     doc.destroy();
   });
 
-  it("writes the workbook view with the current Grade version", async () => {
+  it("saves only tutors' feedback from the workbook, with the current Grade version", async () => {
     const calls: Array<{ query: string; variables?: Record<string, unknown> }> =
       [];
     const responses = [
@@ -269,18 +269,44 @@ describe("collaboration projections", () => {
     );
 
     expect(calls).toHaveLength(2);
+    // Block data, scores and completion are the gradeAction backend's.
     expect(calls[1].variables?.input).toEqual({
       id: "grade-1",
       _version: 7,
-      data: JSON.stringify({
-        completed: { complete: true, accuracy: 80 },
-        incomplete: { complete: false, accuracy: 60 },
-      }),
       feedback: JSON.stringify({ completed: { text: "Good work" } }),
-      percentComplete: 50,
-      accuracy: 70,
-      complete: false,
     });
+    doc.destroy();
+  });
+
+  it("does not mark a grade complete because every touched block is", async () => {
+    const doc = new Y.Doc();
+    doc.getMap("workbookData").set("only-block", { complete: true, accuracy: 100 });
+    const calls: Array<{ query: string; variables?: Record<string, unknown> }> = [];
+    const graphql: CollabProjectionGraphql = async (request) => {
+      calls.push(request);
+      return calls.length === 1
+        ? {
+            data: {
+              getGrade: {
+                id: "grade-1",
+                data: {},
+                feedback: {},
+                percentComplete: null,
+                accuracy: null,
+                complete: false,
+                _version: 3,
+              },
+            },
+          }
+        : {};
+    };
+
+    await createCollabProjector(graphql)(
+      { env: "sandbox", docType: "workbook", docId: "grade-1" },
+      doc,
+    );
+
+    expect(calls).toHaveLength(1);
     doc.destroy();
   });
 

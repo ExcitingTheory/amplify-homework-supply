@@ -21,6 +21,7 @@ import {
   type ItemSource,
 } from "../../src/utils/documentLinks";
 import { sanitizeInput } from "../../src/utils/promptSecurity";
+import { canonicalDigest, signDrillContent } from "../../src/utils/gradingSignature";
 
 function getOpenAI() {
   const apiKey = process.env.OPENAI_API_KEY;
@@ -330,7 +331,7 @@ export async function generatePracticeDrill(params: {
     // Limits the drill to content imported from these documents
     documentIds?: string[];
   };
-}): Promise<{ blocks: PracticeDrillBlock[] }> {
+}): Promise<{ blocks: PracticeDrillBlock[]; contentToken?: string }> {
   const openai = getOpenAI();
   const client = getServerClient() as any;
 
@@ -761,5 +762,23 @@ After generating, call validate_blocks to verify correctness. Fix any errors and
     );
   }
 
-  return { blocks: finalBlocks };
+  return { blocks: finalBlocks, contentToken: drillContentToken(params.unitId, finalBlocks) };
+}
+
+/**
+ * Signs the generated blocks, as the browser will store them on the
+ * PracticeSession (JSON), so server grading can tell server-made drill
+ * content from content the browser wrote.
+ */
+function drillContentToken(unitId: string, blocks: PracticeDrillBlock[]): string | undefined {
+  try {
+    return signDrillContent({
+      kind: "drill",
+      unitId,
+      digest: canonicalDigest(JSON.parse(JSON.stringify(blocks))),
+    });
+  } catch (error) {
+    console.warn("[drill] Could not sign the drill; its answers cannot be graded on the server:", error);
+    return undefined;
+  }
 }

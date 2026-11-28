@@ -29,6 +29,7 @@
     "editUnit": "Edit Unit",
     "greetingAfternoon": "Good afternoon, {name}",
     "greetingEvening": "Good evening, {name}",
+    "greetingWithStreak": "{greeting}. You're on a {count}-day streak! 🔥",
     "greetingMorning": "Good morning, {name}",
     "joinSection": "Join Section?",
     "learningPathway": "Skill Tree",
@@ -442,7 +443,8 @@
     "sortBy": "Sort By",
     "squadName": "Squad Name",
     "squadPosts": "Squad Posts",
-    "title": "Squads"
+    "title": "Squads",
+    "directoryDescription": "Join a squad to work on challenges together with your classmates."
   },
   "unitDetail": {
     "loading": "Loading…"

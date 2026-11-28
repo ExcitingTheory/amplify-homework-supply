@@ -7,14 +7,16 @@ import {
   CloudOff,
   ErrorOutline,
 } from "@mui/icons-material";
+import AuthContext from "@/context/authContext";
+import { getAmplifyClient } from "@/utils/amplifyClient";
 
 export interface PrefetchBadgeProps {
   unitId: string;
   /** Show status as an icon with a tooltip instead of a labeled chip. */
   iconOnly?: boolean;
-  /** Amplify data client — needed for prefetch */
+  /** Amplify data client; defaults to the app's client */
   client?: any;
-  /** Current username — needed for student memory prefetch */
+  /** Current username for the student memory prefetch; defaults to the signed-in user */
   username?: string;
   /** Optional section context to cache for offline navigation */
   section?: {
@@ -53,6 +55,11 @@ export default function PrefetchBadge({
   iconOnly = false,
 }: PrefetchBadgeProps) {
   const t = useTranslations("components");
+  const auth = React.useContext(AuthContext) as {
+    user?: { username?: string; attributes?: { sub?: string } };
+  } | null;
+  const resolvedUsername =
+    username ?? auth?.user?.username ?? auth?.user?.attributes?.sub;
   const [status, setStatus] = useState<
     "unknown" | "none" | "downloading" | "complete" | "error"
   >("unknown");
@@ -87,16 +94,17 @@ export default function PrefetchBadge({
   }, [unitId]);
 
   const handlePrefetch = useCallback(async () => {
-    if (!client || !username) return;
+    const dataClient = client ?? getAmplifyClient();
+    if (!dataClient || !resolvedUsername) return;
     setStatus("downloading");
     setProgress(0);
     try {
       const { prefetchAssignment } =
         await import("../offline/prefetchAssignment");
       await prefetchAssignment(
-        client,
+        dataClient,
         unitId,
-        username,
+        resolvedUsername,
         {
           onProgress: (s) => setProgress(s.progress),
           onComplete: () => setStatus("complete"),
@@ -107,7 +115,7 @@ export default function PrefetchBadge({
     } catch {
       setStatus("error");
     }
-  }, [client, unitId, username, section, assignment]);
+  }, [client, unitId, resolvedUsername, section, assignment]);
 
   if (status === "unknown") return null;
 

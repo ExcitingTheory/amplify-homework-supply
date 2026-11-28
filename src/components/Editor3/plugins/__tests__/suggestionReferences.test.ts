@@ -4,6 +4,7 @@ import {
   normalizeSuggestionBlockLines,
   placeMeaningAfterWordBlocks,
   resolveSuggestionReferences,
+  withoutUnusableBlockLines,
 } from "../suggestionReferences";
 
 describe("AI completion resource references", () => {
@@ -127,6 +128,27 @@ describe("AI completion resource references", () => {
         ":::file[file-uuid]",
       ].join("\n"),
     );
+  });
+
+  it("keeps only block codes the editor can insert in the ghost text", () => {
+    const context = {
+      idByReference: { q1: "question-1", w1: "word-1" },
+      fileById: {},
+      questionById: {},
+    };
+    // No question q2 in this unit: the line goes, the prose stays.
+    expect(withoutUnusableBlockLines(" Smile when you say goodbye.\n\n:::call-response[q2]", context))
+      .toBe(" Smile when you say goodbye.\n");
+    expect(withoutUnusableBlockLines("Practise:\n\n:::quiz[q1]\n\n:::vocab[w1]", context))
+      .toBe("Practise:\n\n:::quiz[q1]\n");
+    // Still streaming: hold back a code or lesson-block fence until complete.
+    expect(withoutUnusableBlockLines("Words:\n:::wo", context)).toBe("Words:");
+    expect(withoutUnusableBlockLines("Quiz:\n```yaml\ntype: quiz\nrefs: [q1]", context)).toBe("Quiz:");
+    expect(withoutUnusableBlockLines("Quiz:\n```yaml\ntype: quiz\nrefs: [q1]\n```", context))
+      .toBe("Quiz:\n:::quiz[q1]");
+    // Other fenced examples are left alone.
+    const example = "Example:\n```text\n:::word[w9]\n```";
+    expect(withoutUnusableBlockLines(example, context)).toBe(example);
   });
 
   it("rejects references missing from the completion snapshot", () => {

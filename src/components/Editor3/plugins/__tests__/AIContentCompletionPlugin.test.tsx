@@ -78,6 +78,8 @@ describe("AI ghost-text completion", () => {
   it.each([
     ["First sentence. Second sentence. Third sentence.", " First sentence. Second sentence.", ["paragraph"]],
     ["First paragraph.\n\nSecond paragraph.", " First paragraph.", ["paragraph"]],
+    // The reply repeats the word the text ends with; it is removed again.
+    ["sunlight to produce glucose. Oxygen is released. Third sentence.", " to produce glucose. Oxygen is released.", ["paragraph"]],
     ["```yaml\ntype: word\nrefs: [w1]\n```\n\n:::meaning[w1]", ":::word[w1]", ["paragraph", "word-block"]],
   ])("limits automatic previews and accepted content, cancelling the stream: %s", async (completion, expected, types) => {
     vi.useFakeTimers();
@@ -124,6 +126,10 @@ describe("AI ghost-text completion", () => {
     await act(async () => editor.dispatchCommand(KEY_TAB_COMMAND, new KeyboardEvent("keydown", { key: "Tab" })));
     editor.getEditorState().read(() => {
       expect($getRoot().getChildren().map((node) => node.getType())).toEqual(types);
+      if (expected.startsWith(" ")) {
+        // The separator shown before the ghost text is kept when it is accepted.
+        expect($getRoot().getFirstChildOrThrow().getTextContent()).toBe(`Plants use sunlight${expected}`);
+      }
       const serialized = JSON.stringify(editor.getEditorState().toJSON());
       expect(serialized).not.toContain("Third sentence");
       expect(serialized).not.toContain("Second paragraph");
@@ -134,7 +140,11 @@ describe("AI ghost-text completion", () => {
 
   it.each([
     ["Plants use sunlight", " to grow.", " to grow.", "Plants use sunlight to grow."],
-    ["Plants use sunli", "ght to grow.", "ght to grow.", "Plants use sunlight to grow."],
+    // Replies repeat the word the text ends with, finished if it was cut off.
+    ["Plants use sunli", "sunlight to grow.", "ght to grow.", "Plants use sunlight to grow."],
+    ["Plants use sunlight", "sunlight to grow.", " to grow.", "Plants use sunlight to grow."],
+    // A reply that repeats nothing starts a new word, space or no space.
+    ["Plants use sunlight", "to grow.", " to grow.", "Plants use sunlight to grow."],
     ["Plants use sunlight.", "They grow.", " They grow.", "Plants use sunlight. They grow."],
   ])("previews and accepts inline spacing after %j", async (before, completion, ghost, accepted) => {
     vi.useFakeTimers();
@@ -403,6 +413,11 @@ describe("AI ghost-text completion", () => {
       $getRoot().clear().append(paragraph);
       paragraph.selectEnd();
     }, { discrete: true }));
+    // Updates that show or grow the suggestion must not scroll the page.
+    const suggestionUpdateTags: Set<string>[] = [];
+    const stopListening = editor!.registerUpdateListener(({ tags }) => {
+      if (tags.has("skip-collab")) suggestionUpdateTags.push(new Set(tags));
+    });
     await act(async () => editor!.dispatchCommand(PROMPT_AI_COMPLETION_COMMAND, {
       prompt: "Introduce a word and add a review sentence",
       nodeKey: editor!.getEditorState().read(() => $getRoot().getFirstChildOrThrow().getKey()),
@@ -423,6 +438,9 @@ describe("AI ghost-text completion", () => {
     expect(container.querySelector('[data-block-type="word"] [inert]')).toBeInTheDocument();
     expect(container.textContent).not.toContain(":::word");
     expect(screen.getByText("Chloroplast")).toBeInTheDocument();
+    stopListening();
+    expect(suggestionUpdateTags.length).toBeGreaterThan(1);
+    expect(suggestionUpdateTags.every((tags) => tags.has("skip-scroll-into-view"))).toBe(true);
   });
 
   it("does not request completions when disabled and aborts in-flight work when disabled", async () => {

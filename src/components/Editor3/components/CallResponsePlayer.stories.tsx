@@ -2,6 +2,7 @@ import * as React from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import UnitContext from "../../../context/unitContext";
+import { blockRefs } from "../../../utils/gradedBlocks";
 import type { UnitContextValue } from "../../../context/unitContext";
 import CallResponsePlayer from "./CallResponsePlayer";
 import type { CallResponseScript } from "../../../utils/callResponse/script";
@@ -458,6 +459,9 @@ export const LexicalSlide: Story = {
 };
 
 const gradedSaveGrade = fn();
+// Answers inside a graded slide are recorded against the learner's grade, as
+// in a workbook, so this story has one.
+const storyGrade = { id: "grade-story", data: {} };
 
 export const GradedSlideDuringResponse: Story = {
   args: {
@@ -467,7 +471,12 @@ export const GradedSlideDuringResponse: Story = {
   decorators: [
     (Story: React.ComponentType) => (
       <UnitContext.Provider
-        value={{ ...unitContext, saveGrade: gradedSaveGrade }}
+        value={{
+          ...unitContext,
+          grade: storyGrade,
+          createGrade: async () => storyGrade,
+          saveGrade: gradedSaveGrade,
+        }}
       >
         <Story />
       </UnitContext.Provider>
@@ -490,13 +499,13 @@ export const GradedSlideDuringResponse: Story = {
         await canvas.findByLabelText("Mercury", {}, { timeout: 10_000 }),
       );
       await waitFor(() => expect(gradedSaveGrade).toHaveBeenCalled());
-      const saved = gradedSaveGrade.mock.calls.at(-1)?.[0] as {
-        "planets-block": {
-          cues: Record<string, { slide?: { complete: boolean; accuracy: number } }>;
-        };
-      };
+      // Grades are saved under the script's block ref, not the node key.
+      const saved = gradedSaveGrade.mock.calls.at(-1)?.[0] as Record<
+        string,
+        { cues: Record<string, { slide?: { complete: boolean; accuracy: number } }> }
+      >;
       await expect(
-        saved["planets-block"].cues["planets-count-response"]?.slide,
+        saved[blockRefs.callResponse(script.id)].cues["planets-count-response"]?.slide,
       ).toMatchObject({ complete: true, accuracy: 100 });
     });
   },

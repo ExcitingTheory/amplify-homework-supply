@@ -3,6 +3,8 @@
  * session lifecycle: generation, state tracking, saving, and XP award.
  */
 
+import { runGradeAction } from "../../utils/gradeActions";
+import { settleGrading } from "../../utils/pendingGrading";
 import { useState, useCallback, useRef } from "react";
 import { getAmplifyClient } from "../../utils/amplifyClient";
 import {
@@ -188,6 +190,9 @@ export function usePracticeDrill(
             complete: false,
             xpAwarded: 0,
             generatedContent: JSON.stringify(blocks),
+            // The server's signature of these blocks: only signed drills are
+            // graded on the server.
+            ...(result.contentToken ? { contentToken: result.contentToken } : {}),
             sourcesEnabled: config.sources as any,
             data: JSON.stringify({}),
           });
@@ -337,6 +342,7 @@ export function usePracticeDrill(
               typeof template.generatedContent === "string"
                 ? template.generatedContent
                 : JSON.stringify(blocks),
+            ...(template.contentToken ? { contentToken: template.contentToken } : {}),
             sourcesEnabled: template.sourcesEnabled as any,
             data: JSON.stringify({}),
           });
@@ -461,8 +467,11 @@ export function usePracticeDrill(
     try {
       const client = getAmplifyClient();
       await answerSaveQueueRef.current;
+      // Answers graded a moment ago may still be on their way to the
+      // attempt's grade, which finishing makes final.
+      await settleGrading();
       const snapshot = answerSnapshotRef.current;
-      const currentSession =
+      const browserSession =
         snapshot && snapshot.sessionId === sessionIdRef.current
           ? {
               ...session,
@@ -471,6 +480,23 @@ export function usePracticeDrill(
               blocksCompleted: snapshot.stats.blocksCompleted,
             }
           : session;
+
+      // The attempt's grade, finished by the backend from the answers it
+      // verified. Its accuracy is the one recorded; this device's estimate
+      // is only a fallback for display.
+      const unitId = session.metadata?.unitId || "";
+      let recordedAccuracy: number | null = null;
+      if (sessionIdRef.current) {
+        const { grade } = await runGradeAction("recordPracticeGrade", {
+          practiceSessionId: sessionIdRef.current,
+        });
+        const accuracy = Number(grade?.accuracy);
+        if (grade?.complete && Number.isFinite(accuracy)) recordedAccuracy = accuracy;
+      }
+      const currentSession = {
+        ...browserSession,
+        accuracy: recordedAccuracy ?? browserSession.accuracy,
+      };
 
       // Calculate XP (we'd need sessionsCompletedToday from server, approximate with 0 for now)
       const drillXP = calculateDrillXP(0);
@@ -492,35 +518,6 @@ export function usePracticeDrill(
         });
         if (errors?.length) throw new Error(errors[0].message);
       }
-
-      // Create Grade record for this practice attempt
-      const unitId = session.metadata?.unitId || "";
-      let attemptNumber = 1;
-      if (sessionIdRef.current) {
-        try {
-          const { data: existingGrades } =
-            await client.models.Grade.listGradeByPracticeSessionID({
-              practiceSessionID: sessionIdRef.current,
-            });
-          attemptNumber = (existingGrades?.length || 0) + 1;
-        } catch (err) {
-          console.error(
-            "[usePracticeDrill] Failed to count existing attempts:",
-            err,
-          );
-        }
-      }
-
-      const { errors: gradeErrors } = await client.models.Grade.create({
-        unitID: unitId,
-        practiceSessionID: sessionIdRef.current || undefined,
-        attempt: attemptNumber,
-        data: JSON.stringify(currentSession.answers),
-        accuracy: currentSession.accuracy,
-        complete: true,
-        percentComplete: 100,
-      });
-      if (gradeErrors?.length) throw new Error(gradeErrors[0].message);
 
       // Build and send student memory feedback
       const feedbackData = buildFeedbackData(
@@ -574,6 +571,7 @@ export function usePracticeDrill(
       setSession((prev) => ({
         ...prev,
         complete: true,
+        accuracy: currentSession.accuracy,
         xpAwarded: totalXP,
       }));
 

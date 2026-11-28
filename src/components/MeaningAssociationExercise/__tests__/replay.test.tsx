@@ -39,8 +39,13 @@ vi.mock("../../Editor3/components/ExerciseProgressMeters", () => ({
   ExerciseProgressMeters: () => null,
 }));
 
+vi.mock("../../../utils/serverGrading", () => ({
+  gradeAnswer: vi.fn(async () => ({ result: { pending: true } })),
+}));
+
 import MeaningAssociationExercise from "../index";
 import UnitContext from "../../../context/unitContext";
+import { blockRefs } from "../../../utils/gradedBlocks";
 
 const completedGrade = {
   id: "grade-1",
@@ -57,7 +62,7 @@ const completedGrade = {
 
 function renderCompletedExercise(
   retryEnabled: boolean,
-  saveGrade = vi.fn(async () => {}),
+  saveGrade = vi.fn(async (_data: Record<string, unknown>) => {}),
 ) {
   function Exercise() {
     const [grade, setGrade] = React.useState(completedGrade);
@@ -74,7 +79,7 @@ function renderCompletedExercise(
 
     return (
       <UnitContext.Provider
-        value={{ grade, retryEnabled, saveGrade: handleSave }}
+        value={{ grade, retryEnabled, saveGrade: handleSave } as any}
       >
         <MeaningAssociationExercise nodeKey="meaning-block" wordIDs={[]} />
       </UnitContext.Provider>
@@ -100,14 +105,16 @@ describe("meaning association replay", () => {
   });
 
   it("resets the completed block and unlocks its modes", async () => {
-    const saveGrade = vi.fn(async () => {});
+    const saveGrade = vi.fn(async (_data: Record<string, unknown>) => {});
     renderCompletedExercise(true, saveGrade);
 
     fireEvent.click(screen.getByRole("button", { name: "Replay" }));
 
+    // Saved under the block's ref from the unit content; the old node key
+    // is only read.
     await waitFor(() =>
       expect(saveGrade).toHaveBeenCalledWith({
-        "meaning-block": { tabIndex: "learn" },
+        [blockRefs.meaningAssociation({ wordIDs: [] })]: { tabIndex: "learn" },
       }),
     );
     await waitFor(() => {

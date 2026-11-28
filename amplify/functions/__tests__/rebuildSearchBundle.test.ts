@@ -527,7 +527,7 @@ describe("rebuildSearchBundle unit-publish", () => {
   });
 
   function seedUnit() {
-    store.set("protected/id-a/units/u1/plain.txt", "Plants turn light into sugar");
+    store.set("private/id-a/units/u1/plain.txt", "Plants turn light into sugar");
     for (const [type, id, axis] of [
       ["word", "w1", 0],
       ["word", "w2", 1],
@@ -591,7 +591,7 @@ describe("rebuildSearchBundle unit-publish", () => {
 
   it("falls back to the published content when plain.txt is missing", async () => {
     seedUnit();
-    store.delete("protected/id-a/units/u1/plain.txt");
+    store.delete("private/id-a/units/u1/plain.txt");
     store.set(
       "protected/units/u1/published.json",
       JSON.stringify({
@@ -662,7 +662,7 @@ describe("rebuildSearchBundle unit-publish", () => {
     store.set("private/id-a/search-index/instructor.json", "{}");
     store.set("protected/id-a/search-index/unit/old.json", "{}");
     store.set("protected/id-a/search-index/section/old.json", "{}");
-    store.set("protected/id-a/units/u1/plain.txt", "keep me");
+    store.set("private/id-a/units/u1/plain.txt", "keep me");
     store.set(embedKey("word", "w1"), embeddingFile([{ page: 0, embedding: vec(0), text: "w1" }]));
     const { handler } = await loadHandler();
     await handler({ source: "platform-reindex" }, {} as any, () => {});
@@ -670,7 +670,7 @@ describe("rebuildSearchBundle unit-publish", () => {
     expect(store.has("private/id-a/search-index/instructor.json")).toBe(false);
     expect(store.has("protected/id-a/search-index/unit/old.json")).toBe(false);
     expect(store.has("protected/id-a/search-index/section/old.json")).toBe(false);
-    expect(store.has("protected/id-a/units/u1/plain.txt")).toBe(true);
+    expect(store.has("private/id-a/units/u1/plain.txt")).toBe(true);
   });
 
   it("requires a unitId", async () => {

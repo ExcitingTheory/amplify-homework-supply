@@ -150,6 +150,26 @@ function CompactLevelSlider({ label, onChange, value, visualLevel }) {
 }
 
 /**
+ * True when `blob` decodes as audio at least half as long as `expectedSeconds`
+ * (any length when that is unknown). Empty or truncated encodes fail.
+ */
+async function decodesToDuration(blob, expectedSeconds) {
+  if (!blob || blob.size === 0) return false;
+  const Ctx = typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext);
+  if (!Ctx) return true;
+  const ctx = new Ctx();
+  try {
+    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+    if (!(decoded.duration > 0)) return false;
+    return !(expectedSeconds > 0) || decoded.duration >= expectedSeconds * 0.5;
+  } catch {
+    return false;
+  } finally {
+    ctx.close?.();
+  }
+}
+
+/**
  * AudioWaveformPlayer - Complete audio player with waveform visualization and recording
  *
  * DO NOT MODIFY the following behaviors without thorough testing across all playback
@@ -200,9 +220,11 @@ function CompactLevelSlider({ label, onChange, value, visualLevel }) {
  * @param {string} props.nodeKey - Node key for upload (required if enableRecording is true)
  * @param {Object} props.metadata - Additional metadata for recording upload
  * @param {Function} props.onRecordingComplete - Callback when recording is complete
+ * @param {Function} [props.ensureGradeId] - Starts the learner's grade when there is none yet and returns its ID, so a first answer given out loud is still uploaded
  * @param {Set|Array} [props.audioFilters] - Active filter names for filtered playback
  * @param {string} [props.cleanupStrength] - Pre-submission cleanup strength: 'off'|'light'|'standard'|'aggressive'
  */
+
 export default function AudioWaveformPlayer({
   audioUrl,
   file,
@@ -219,6 +241,7 @@ export default function AudioWaveformPlayer({
   nodeKey,
   metadata = {},
   onRecordingComplete,
+  ensureGradeId,
   audioFilters = [],
   cleanupStrength = "standard",
   compact = false,
@@ -375,11 +398,26 @@ export default function AudioWaveformPlayer({
       let savedFile = null;
       let uploadResult = null;
 
-      if (gradeId && nodeKey) {
+      // A learner's first answer can be this recording, before any grade
+      // exists; without one the take was never uploaded and grading refused
+      // its local blob URL ("The file is not one of your uploads").
+      let uploadGradeId = gradeId;
+      if (!uploadGradeId && nodeKey && ensureGradeId) {
+        try {
+          uploadGradeId = await ensureGradeId();
+        } catch (error) {
+          console.error(
+            "[AudioWaveformPlayer] Could not start a grade for the recording:",
+            error,
+          );
+        }
+      }
+
+      if (uploadGradeId && nodeKey) {
         try {
           uploadResult = await uploadStudentSubmission({
             file: submissionBlob,
-            gradeId,
+            gradeId: uploadGradeId,
             nodeKey,
             // A name that disagrees with the bytes misleads every later reader;
             // take it from the recording itself.
@@ -432,6 +470,7 @@ export default function AudioWaveformPlayer({
     },
     [
       gradeId,
+      ensureGradeId,
       identityId,
       metadata,
       nodeKey,
@@ -566,6 +605,10 @@ export default function AudioWaveformPlayer({
   // Use audioUrl if provided, otherwise use blob URL, otherwise use recorded blob URL
   const sourceUrl = audioUrl || blobUrl || recordedBlobUrl;
   const useLocalAudio = !!recordedBlobUrl;
+  // StaticWaveform can only load a stored file (one with a path or key).
+  // Recorders pass file={{}} before anything is recorded, which used to show
+  // "Error loading waveform" in place of the empty recording canvas.
+  const hasStoredFile = Boolean(file?.path || file?.key);
 
   // Compute waveform from audioUrl when no file is provided
   useEffect(() => {
@@ -1185,8 +1228,19 @@ export default function AudioWaveformPlayer({
               processedBuffer,
               preferredRecordingMimeType() || actualMimeType,
             );
-            blob = processedBlob;
-            console.log("[AudioWaveformPlayer] Pre-submission cleanup applied");
+            // Re-encoding can come back empty or cut short (it replays the
+            // take through MediaRecorder, which records nothing while the
+            // audio context is suspended); such a file was uploaded and could
+            // not be transcribed. Keep the original take unless the cleaned
+            // one decodes to about the same length.
+            if (await decodesToDuration(processedBlob, realDuration)) {
+              blob = processedBlob;
+              console.log("[AudioWaveformPlayer] Pre-submission cleanup applied");
+            } else {
+              console.warn(
+                "[AudioWaveformPlayer] Cleanup produced no usable audio, using raw recording",
+              );
+            }
           } catch (cleanupErr) {
             console.warn(
               "[AudioWaveformPlayer] Cleanup failed, using raw recording:",
@@ -1802,7 +1856,7 @@ export default function AudioWaveformPlayer({
         }}
       >
         {/* Show static waveform when not recording and we have data */}
-        {!recording && (computedWaveformData || file) && !audioBlob && (
+        {!recording && (computedWaveformData || hasStoredFile) && !audioBlob && (
           <div
             style={{
               position: "relative",
@@ -1849,7 +1903,7 @@ export default function AudioWaveformPlayer({
 
         {/* Canvas - shown for idle, preview, or recording */}
         {enableRecording &&
-          (recording || (!computedWaveformData && !file && !audioBlob)) && (
+          (recording || (!computedWaveformData && !hasStoredFile && !audioBlob)) && (
             <canvas
               ref={recordingCanvasRef}
               width={width}

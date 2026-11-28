@@ -48,7 +48,7 @@ function SquadsPage() {
 
   // Table filter/sort state
   const [nameFilter, setNameFilter] = React.useState([]);
-  const [sortBy, setSortBy] = React.useState("xp");
+  const [sortByChoice, setSortBy] = React.useState("xp");
   const [groupBy, setGroupBy] = React.useState("none");
 
   const isScrolled = useScrolledAppBar();
@@ -64,6 +64,9 @@ function SquadsPage() {
         /^section-.+-instructors$/.test(group),
     );
   }, [session?.groups]);
+
+  // Students have no XP column, so "xp" isn't one of their sort options.
+  const sortBy = showStandings || sortByChoice !== "xp" ? sortByChoice : "name";
 
   // Only show sections the user belongs to (via Cognito group membership)
   const mySections = React.useMemo(() => {

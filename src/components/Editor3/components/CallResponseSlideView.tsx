@@ -41,7 +41,9 @@ function readBlocks(value: unknown): Record<string, unknown> {
 /**
  * Graded workbook blocks (Quiz, MeaningAssociation, ...) read and write grades
  * through UnitContext. Inside a graded slide that context is overridden so the
- * blocks save into the call-response cue instead of the unit grade directly.
+ * blocks keep their display state in the call-response cue instead of the
+ * unit grade directly. Their answers still save to the unit's grade (its id
+ * is kept), where the backend scores them with the cue.
  */
 function GradedSlideContent({
   slide,
@@ -62,7 +64,8 @@ function GradedSlideContent({
 
   const saveGrade = React.useCallback(
     async (next: unknown) => {
-      const nextBlocks = readBlocks(next);
+      // Blocks save only their own entry, so it is merged into the others.
+      const nextBlocks = { ...blocksRef.current, ...readBlocks(next) };
       blocksRef.current = nextBlocks;
       setBlocks(nextBlocks);
       onSlideGradeRef.current?.(cueId, {
@@ -73,9 +76,10 @@ function GradedSlideContent({
     [cueId],
   );
 
+  const parentGrade = (parentContext as { grade?: Record<string, unknown> | null })?.grade;
   const overriddenContext = React.useMemo(
-    () => ({ ...parentContext, grade: { data: blocks }, saveGrade }),
-    [parentContext, blocks, saveGrade],
+    () => ({ ...parentContext, grade: { ...(parentGrade ?? {}), data: blocks }, saveGrade }),
+    [parentContext, parentGrade, blocks, saveGrade],
   );
   const contentJson = React.useMemo(
     () => JSON.stringify(slide.state),

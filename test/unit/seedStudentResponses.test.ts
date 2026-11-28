@@ -10,7 +10,8 @@ import {
   japaneseVocabBlock,
   japaneseVocabScenario,
   replayAnswerSteps,
-  seedGradeResponses,
+  uploadScenarioResponses,
+  writeSeedResponses,
   submissionPath,
   VOCAB_BLOCK_KEY,
 } from "../../amplify/seed/studentResponses";
@@ -176,19 +177,11 @@ describe("recordings", () => {
   });
 });
 
-describe("seedGradeResponses", () => {
-  it("uploads recordings to the owner's folder and writes one item per question", async () => {
+describe("seeded grade responses", () => {
+  it("uploads recordings as the student, then writes one item per question as an admin", async () => {
     const uploads: Array<{ path: string; contentType?: string; bytes: number }> = [];
     const created: any[] = [];
     const ctx = {
-      client: {
-        mutations: {
-          saveStudentResponse: vi.fn(async (input) => {
-            created.push(input);
-            return { data: true };
-          }),
-        },
-      },
       uploadData: vi.fn(({ path, data, options }) => {
         uploads.push({ path, contentType: options?.contentType, bytes: data.length });
         return { result: Promise.resolve({ path }) };
@@ -196,9 +189,20 @@ describe("seedGradeResponses", () => {
       identityId: "us-east-1:student-2",
       assetsDir: ASSETS,
     };
-    const grade = { id: "grade-2", unitID: "unit-0", sectionID: "jpn101" };
+    const admin = {
+      models: {
+        GradeResponse: {
+          create: vi.fn(async (input) => {
+            created.push(input);
+            return { data: { id: input.id } };
+          }),
+        },
+      },
+    };
+    const grade = { id: "grade-2", unitID: "unit-0", sectionID: "jpn101", owner: "sub-2::sub-2" };
     const scenario = japaneseVocabScenario("struggling", words, glyphs, START);
-    const written = await seedGradeResponses(ctx, grade, scenario, START);
+    const records = await uploadScenarioResponses(ctx, grade.id, scenario, START);
+    const written = await writeSeedResponses(admin, grade, scenario.blockKey, records);
 
     expect(written).toBe(3);
     expect(uploads).toHaveLength(1);
@@ -207,17 +211,18 @@ describe("seedGradeResponses", () => {
       contentType: "audio/mp4",
     });
     expect(uploads[0].path.startsWith("private/us-east-1:student-2/user-submissions/grade-2/")).toBe(true);
-    expect(created.map((c) => [c.gradeId, c.blockKey, c.questionKey])).toEqual([
-      ["grade-2", VOCAB_BLOCK_KEY, "0"],
-      ["grade-2", VOCAB_BLOCK_KEY, "1"],
-      ["grade-2", VOCAB_BLOCK_KEY, "2"],
+    expect(created.map((c) => c.id)).toEqual([
+      `grade-2:${VOCAB_BLOCK_KEY}:0`,
+      `grade-2:${VOCAB_BLOCK_KEY}:1`,
+      `grade-2:${VOCAB_BLOCK_KEY}:2`,
     ]);
-    expect(created[0].response).toMatchObject({
+    expect(created.every((c) => c.owner === "sub-2::sub-2")).toBe(true);
+    expect(created[0]).toMatchObject({
       inputMethod: "TEXT",
       verdict: "MISSPELLED",
       instructorGroup: "section-jpn101-instructors",
     });
-    expect(created[2].response).toMatchObject({
+    expect(created[2]).toMatchObject({
       inputMethod: "AUDIO",
       audioPath: uploads[0].path,
       transcript: "さよなら",
@@ -225,8 +230,8 @@ describe("seedGradeResponses", () => {
 
     // Strokes only use fields the ResponseStroke type defines.
     const allowed = new Set(["order", "startMs", "durationMs", "points", "times", "restored", "erasedMs", "color", "width", "pointCount"]);
-    expect(Object.keys(created[1].response.strokes).sort()).toEqual(["startedAt", "strokes", "tolerance", "version"]);
-    for (const stroke of created[1].response.strokes.strokes) {
+    expect(Object.keys(created[1].strokes).sort()).toEqual(["startedAt", "strokes", "tolerance", "version"]);
+    for (const stroke of created[1].strokes.strokes) {
       for (const key of Object.keys(stroke)) expect(allowed.has(key)).toBe(true);
     }
   });

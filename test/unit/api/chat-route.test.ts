@@ -29,7 +29,11 @@ vi.mock("@/utils/amplifyServerClient", () => ({
       PlatformSettings: { list: mockPlatformSettingsList },
       ParsedContent: { list: mockParsedContentList },
       // No relationship loader, so chunks are found with ParsedContent.list.
-      File: { get: vi.fn(async ({ id }: { id: string }) => ({ data: { id } })) },
+      File: {
+        get: vi.fn(async ({ id }: { id: string }) => ({
+          data: { id, owner: "student-1" },
+        })),
+      },
     },
   }),
 }));
@@ -63,6 +67,7 @@ import {
   resolveAgentConfig,
   resolvePersona,
   buildPersonaSystemMessage,
+  buildPersonaContextMessage,
 } from "../../../app/api/_shared/botPersonas";
 
 // ─── Test Helpers ────────────────────────────────────────────────────────────
@@ -145,6 +150,7 @@ describe("Chat Route Agent Integration", () => {
         data: [
           {
             id: "g-1",
+            owner: "student-1",
             unitID: "unit-abc",
             accuracy: 85,
             complete: true,
@@ -152,6 +158,7 @@ describe("Chat Route Agent Integration", () => {
           },
           {
             id: "g-2",
+            owner: "student-1",
             unitID: "unit-abc",
             accuracy: 70,
             complete: false,
@@ -190,6 +197,7 @@ describe("Chat Route Agent Integration", () => {
         data: [
           {
             id: "mem-1",
+            owner: "student-1",
             type: "memory",
             unitID: "unit-abc",
             summary: "Student struggled with verb conjugation",
@@ -395,11 +403,12 @@ describe("Chat Route Agent Integration", () => {
   describe("System prompt budget enforcement", () => {
     it("buildPersonaSystemMessage produces a system message", () => {
       const persona = resolvePersona(["Learners"]);
-      const message = buildPersonaSystemMessage(persona, {
+      const message = buildPersonaSystemMessage(persona);
+      const context = buildPersonaContextMessage(persona, {
         unit: { id: "u1", name: "Test Unit" },
       });
-
-      expect(message).toContain("Test Unit");
+      expect(context).toContain("Test Unit");
+      expect(message).not.toContain("Test Unit");
       expect(typeof message).toBe("string");
     });
   });

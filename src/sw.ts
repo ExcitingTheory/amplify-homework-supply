@@ -266,6 +266,13 @@ self.addEventListener("fetch", (event: FetchEvent) => {
   }
 
   if (isS3MediaRequest(url)) {
+    // On-device model files (hundreds of MB to GB) are cached by the model
+    // libraries themselves; a second copy here would double the storage and
+    // push lesson media out of this cache.
+    if (url.pathname.startsWith("/models/")) {
+      event.respondWith(fetch(event.request));
+      return;
+    }
     // Owner-only files go straight to the network, so no cache rule
     // (including Serwist's cross-origin default) keeps a copy.
     if (isPrivateObject(url)) {

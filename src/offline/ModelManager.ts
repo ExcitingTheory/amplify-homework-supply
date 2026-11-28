@@ -6,6 +6,15 @@
  * as the model is pre-installed.
  */
 
+import {
+  TUTOR_MODEL_BYTES,
+  TUTOR_MODEL_ID,
+  createTutorEngine,
+  deleteTutorModel,
+  isTutorModelCached,
+  modelsBaseUrl,
+} from './modelSources';
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export interface StorageBudget {
@@ -27,8 +36,8 @@ export interface ModelInfo {
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-const WEBLLM_MODEL_ID = 'Phi-3.5-mini-instruct-q4f16_1-MLC';
-const WEBLLM_MODEL_SIZE_BYTES = 2.4 * 1024 * 1024 * 1024; // ~2.4 GB
+const WEBLLM_MODEL_ID = TUTOR_MODEL_ID;
+const WEBLLM_MODEL_SIZE_BYTES = TUTOR_MODEL_BYTES;
 
 // ── Implementation ────────────────────────────────────────────────────────────
 
@@ -53,13 +62,7 @@ export async function getStorageBudget(): Promise<StorageBudget> {
  * Check if the WebLLM model is already cached and ready.
  */
 export async function isWebLLMModelReady(): Promise<boolean> {
-  try {
-    // WebLLM stores models in Cache API under 'webllm/model'
-    const cacheNames = await caches.keys();
-    return cacheNames.some((name) => name.includes('webllm') || name.includes('mlc'));
-  } catch {
-    return false;
-  }
+  return isTutorModelCached();
 }
 
 /**
@@ -84,8 +87,8 @@ export async function getAvailableModels(): Promise<ModelInfo[]> {
     }
   }
 
-  // WebLLM
-  if (typeof navigator !== 'undefined' && 'gpu' in navigator) {
+  // WebLLM, offered only where our CDN can serve it
+  if (typeof navigator !== 'undefined' && 'gpu' in navigator && modelsBaseUrl()) {
     const ready = await isWebLLMModelReady();
     models.push({
       id: WEBLLM_MODEL_ID,
@@ -120,11 +123,8 @@ export async function downloadWebLLMModel(
   }
 
   try {
-    const { CreateMLCEngine } = await import(/* @vite-ignore */ '@mlc-ai/web-llm');
-    const engine = await CreateMLCEngine(WEBLLM_MODEL_ID, {
-      initProgressCallback: (report: { progress: number; text?: string }) => {
-        onProgress?.(Math.round(report.progress * 100));
-      },
+    const engine = await createTutorEngine((report) => {
+      onProgress?.(Math.round(report.progress * 100));
     });
     // Engine created successfully — model is now cached
     // We don't keep the engine running, just wanted to trigger the download
@@ -140,6 +140,8 @@ export async function downloadWebLLMModel(
  * Delete the cached WebLLM model to free storage.
  */
 export async function deleteWebLLMModel(): Promise<void> {
+  await deleteTutorModel();
+  // Copies an earlier version fetched from upstream, under other URLs.
   const cacheNames = await caches.keys();
   for (const name of cacheNames) {
     if (name.includes('webllm') || name.includes('mlc')) {

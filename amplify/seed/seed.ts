@@ -46,6 +46,7 @@ import {
 } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient,
+  PutCommand,
   QueryCommand,
   TransactWriteCommand,
 } from "@aws-sdk/lib-dynamodb";
@@ -53,8 +54,9 @@ import {
   AppSyncClient,
   ListDataSourcesCommand,
   ListGraphqlApisCommand,
+  type ListDataSourcesCommandOutput,
 } from "@aws-sdk/client-appsync";
-import { S3Client } from "@aws-sdk/client-s3";
+import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { readFile, writeFile } from "node:fs/promises";
 import { createHmac, randomUUID } from "node:crypto";
 import { resolve, dirname } from "node:path";
@@ -114,13 +116,17 @@ import {
   biologyAIBlock,
   japaneseVocabScenario,
   japaneseVocabBlock,
-  seedGradeResponses,
+  uploadScenarioResponses,
+  writeSeedResponses,
   VOCAB_BLOCK_KEY,
   AI_BLOCK_KEY,
   type SeedResponsesContext,
 } from "./studentResponses";
 import { seedCollabUnitHistory } from "./collabHistorySeed";
 import { embeddingKey } from "../../src/utils/embeddingKey";
+import { unitDraftKey } from "../../src/utils/unitDraftPaths";
+import { JAPANESE_NUMBERS_UNIT, japaneseNumbersContent } from "./japaneseNumbersUnit";
+import { TOKYO_QUEST_CHAPTERS, TOKYO_QUEST_TEXT } from "./tokyoQuestCampaign";
 
 const seedDir = dirname(fileURLToPath(import.meta.url));
 const mocksDir = resolve(seedDir, "../../test/mocks");
@@ -227,6 +233,33 @@ function firstEntryPage(
 // Initialize the data client
 const client = generateClient<Schema>();
 
+/** The DynamoDB table behind a model, found through the API's data sources. */
+async function findModelTable(modelName: string): Promise<string> {
+  const appsync = new AppSyncClient({ region });
+  const apiUrl: string = outputs.data.url;
+  let apiId = "";
+  let token: string | undefined;
+  do {
+    const resp = await appsync.send(new ListGraphqlApisCommand({ nextToken: token, maxResults: 25 }));
+    const match = (resp.graphqlApis || []).find(
+      (api) => api.uris?.GRAPHQL && apiUrl.startsWith(api.uris.GRAPHQL.replace(/\/graphql$/, "")),
+    );
+    if (match?.apiId) apiId = match.apiId;
+    token = resp.nextToken;
+  } while (!apiId && token);
+  if (!apiId) throw new Error(`No AppSync API matches ${apiUrl}`);
+  token = undefined;
+  do {
+    const resp: ListDataSourcesCommandOutput = await appsync.send(new ListDataSourcesCommand({ apiId, nextToken: token, maxResults: 25 }));
+    const table = (resp.dataSources || [])
+      .map((source) => source.dynamodbConfig?.tableName)
+      .find((name) => name?.startsWith(`${modelName}-`));
+    if (table) return table;
+    token = resp.nextToken;
+  } while (token);
+  throw new Error(`No table found for model ${modelName}`);
+}
+
 /** Extract .data from Amplify response, throwing with details if null */
 function unwrap<T>(
   responses: { data: T | null; errors?: any[] }[],
@@ -318,6 +351,26 @@ const collabObjectStore = new S3CollabObjectStore(
   new S3Client({ region }),
   collabBucketName,
 );
+
+// Published unit content (protected/units/{unitId}/published.json) is written
+// only by backend Lambdas in the app: the storage access rules deliberately
+// leave protected/units/* out, so an instructor's credentials cannot write it.
+// The seed writes it with the developer's AWS credentials instead.
+const storageBucketName = outputs.storage?.bucket_name;
+if (typeof storageBucketName !== "string" || !storageBucketName) {
+  throw new Error("Storage bucket output is missing; deploy the sandbox before seeding");
+}
+const adminS3 = new S3Client({ region });
+async function putPublishedUnit(unitId: string, content: string) {
+  await adminS3.send(
+    new PutObjectCommand({
+      Bucket: storageBucketName,
+      Key: `protected/units/${unitId}/published.json`,
+      Body: content,
+      ContentType: "application/json",
+    }),
+  );
+}
 const collabMembershipTableName =
   outputs.custom?.COLLAB_GROUP_MEMBERSHIP_TABLE_NAME;
 if (typeof collabMembershipTableName !== "string" || !collabMembershipTableName) {
@@ -693,11 +746,11 @@ try {
 
 const instructor1SettingsResponse = await client.models.Settings.create({
   autoAnalyzeDocuments: true,
-  documentAnalysisModel: "gpt-4",
+  documentAnalysisModel: "gpt-4o",
   documentAnalysisLlmExtractionOverride: null,
   editorTheme: "light",
   editorFontSize: 14,
-  defaultAIModel: "gpt-4",
+  defaultAIModel: "gpt-4o",
   assistantVoice: "alloy",
   emailNotifications: true,
   language: "en",
@@ -880,13 +933,35 @@ const japaneseUnitContent = {
           },
         ],
       },
+      // A quiz block holds its options inline ({ id, answer, correct }), with
+      // the question as the paragraph above it.
+      {
+        type: "paragraph",
+        version: 1,
+        direction: null,
+        format: "",
+        indent: 0,
+        children: [
+          {
+            type: "text",
+            text: "What does こんにちは mean?",
+            format: 0,
+            detail: 0,
+            mode: "normal",
+            style: "",
+            version: 1,
+          },
+        ],
+      },
       {
         type: "quiz",
         version: 1,
-        id: "quiz-1",
-        question: "What does こんにちは mean?",
-        answer: "Hello (daytime)",
-        choices: ["Hello (daytime)", "Good morning", "Good evening", "Goodbye"],
+        data: [
+          { id: "jpn-greetings-quiz-1", answer: "Hello (daytime)", correct: true },
+          { id: "jpn-greetings-quiz-2", answer: "Good morning", correct: false },
+          { id: "jpn-greetings-quiz-3", answer: "Good evening", correct: false },
+          { id: "jpn-greetings-quiz-4", answer: "Goodbye", correct: false },
+        ],
       },
       // Word recall: the definition is shown and the student types, says or
       // writes the word. Seeded answers for it are GradeResponse items.
@@ -940,12 +1015,18 @@ const biologyUnitContent = {
           },
         ],
       },
+      // Word recall over the unit's two biology words: the definition is shown
+      // and the student types, says or writes the word. (An answer block lists
+      // words; the old prompt/expectedAnswer shape rendered with no prompts.)
       {
         type: "answer",
         version: 1,
         id: "answer-1",
-        prompt: "Explain the equation for photosynthesis",
-        expectedAnswer: "6CO2 + 6H2O + light energy → C6H12O6 + 6O2",
+        wordIDs: [words[3].id, words[4].id],
+        requestDefinition: false,
+        allowedInput: ["text", "audio", "writing"],
+        promptMethod: ["text"],
+        responseBlockId: "biology-recall-1",
       },
     ],
   },
@@ -1026,10 +1107,13 @@ const unitsResponse = await Promise.all([
   }),
   client.models.Unit.create({
     name: "Advanced Japanese Verbs",
-    description: "DRAFT - Conjugation patterns for common Japanese verbs",
+    description: "Conjugation patterns for common Japanese verbs",
     identityId: instructor1IdentityId,
     status: "DRAFT",
-    featuredImage: `protected/${instructor1IdentityId}/files/animals-photo.jpg`,
+    // The Japanese lessons share the pattern image; the animal photo had
+    // nothing to do with verbs.
+    featuredImage: `protected/${instructor1IdentityId}/files/pattern-texture.png`,
+    thumbnail: `protected/${instructor1IdentityId}/files/pattern-texture.png`,
   }),
   client.models.Unit.create({
     name: "AI Biology Exercise",
@@ -1040,7 +1124,19 @@ const unitsResponse = await Promise.all([
     identityId: instructor1IdentityId,
     status: "PUBLISHED",
     featuredImage: `protected/${instructor1IdentityId}/files/chloroplast-diagram.jpg`,
-    thumbnail: `protected/${instructor1IdentityId}/files/animals-photo.jpg`,
+    // Dashboard cards show the thumbnail: a photosynthesis exercise gets the
+    // chloroplast diagram, not the animal photo.
+    thumbnail: `protected/${instructor1IdentityId}/files/chloroplast-diagram.jpg`,
+  }),
+  // Published but not assigned to any class (see japaneseNumbersUnit.ts).
+  client.models.Unit.create({
+    ...JAPANESE_NUMBERS_UNIT,
+    contentVersion: 1,
+    publishedContentVersion: 1,
+    identityId: instructor1IdentityId,
+    status: "PUBLISHED",
+    featuredImage: `protected/${instructor1IdentityId}/files/pattern-texture.png`,
+    thumbnail: `protected/${instructor1IdentityId}/files/pattern-texture.png`,
   }),
 ]);
 
@@ -1054,43 +1150,42 @@ const unitContentMap: Record<number, string> = {
   0: JSON.stringify(japaneseUnitContent),
   1: JSON.stringify(biologyUnitContent),
   3: JSON.stringify(biologyAIExerciseContent),
+  4: JSON.stringify(japaneseNumbersContent),
 };
 
 for (const [idx, content] of Object.entries(unitContentMap)) {
   const unit = units[Number(idx)];
   if (unit) {
-    // Must match paths in src/utils/unitContentStorage.ts
-    const draftPath = `protected/${instructor1IdentityId}/units/${unit.id}/draft.json`;
-    const publishedPath = `protected/units/${unit.id}/published.json`;
+    // Drafts are private to the owner; see src/utils/unitDraftPaths.ts
+    const draftPath = unitDraftKey(instructor1IdentityId, unit.id);
     await Promise.all([
       uploadData({
         path: draftPath,
         data: content,
         options: { contentType: "application/json" },
       }).result,
-      uploadData({
-        path: publishedPath,
-        data: content,
-        options: { contentType: "application/json" },
-      }).result,
+      putPublishedUnit(unit.id, content),
     ]);
     console.log(`  📄 Uploaded content to S3 for unit: ${unit.name}`);
   }
 }
 console.log(`✅ Uploaded unit content to S3`);
 
-console.log("\nSeeding collaboration history for Units...");
-const collabHistoryResults = await seedCollabUnitHistory(
-  collabEnvironment,
-  Object.entries(unitContentMap).map(([index, content]) => {
-    const unit = units[Number(index)];
-    if (!unit) {
-      throw new Error(`Unit seed ${index} was not created`);
-    }
-    return { id: unit.id, content };
-  }),
-  collabObjectStore,
-);
+// SEED_COLLAB_HISTORY=off skips the initial collaboration histories; the
+// units still get their drafts and published content above.
+const collabHistoryResults = process.env.SEED_COLLAB_HISTORY === "off"
+  ? (console.log("\nSkipping collaboration history for Units (SEED_COLLAB_HISTORY=off)"), [])
+  : (console.log("\nSeeding collaboration history for Units..."), await seedCollabUnitHistory(
+    collabEnvironment,
+    Object.entries(unitContentMap).map(([index, content]) => {
+      const unit = units[Number(index)];
+      if (!unit) {
+        throw new Error(`Unit seed ${index} was not created`);
+      }
+      return { id: unit.id, content };
+    }),
+    collabObjectStore,
+  ));
 for (const result of collabHistoryResults) {
   console.log(
     `  Unit ${result.id}: collaboration history ${result.status}`,
@@ -1279,15 +1374,27 @@ const defaultSectionLocation = {
 // unitContext, leaderboardStream, section memory and squads all build group
 // names from the section ID). Grade, SectionProgress, StudentMemory and Squad
 // auth rules compare against these names.
-const jpn101SectionId = randomUUID();
-const bio101SectionId = randomUUID();
+// Sections refuse client-chosen IDs ("Unauthorized on [id]"), so create each
+// one first and name its groups from the ID the backend assigns. The full
+// details are written by the update below.
+const sectionShells = await Promise.all([
+  client.models.Section.create({ name: "Japanese 101 - Period 1" }),
+  client.models.Section.create({ name: "Biology 101 - Period 3" }),
+]);
+const [jpn101SectionId, bio101SectionId] = sectionShells.map((response, index) => {
+  const id = response.data?.id;
+  if (!id) {
+    throw new Error(`Section ${index} could not be created: ${JSON.stringify(response.errors)}`);
+  }
+  return id;
+});
 const JPN101_INSTRUCTORS = `section-${jpn101SectionId}-instructors`;
 const JPN101_LEARNERS = `section-${jpn101SectionId}-learners`;
 const BIO101_INSTRUCTORS = `section-${bio101SectionId}-instructors`;
 const BIO101_LEARNERS = `section-${bio101SectionId}-learners`;
 
 const sectionsResponse = await Promise.all([
-  client.models.Section.create({
+  client.models.Section.update({
     id: jpn101SectionId,
     name: "Japanese 101 - Period 1",
     description: "Beginner Japanese for 9th grade",
@@ -1349,7 +1456,7 @@ const sectionsResponse = await Promise.all([
       ],
     },
   }),
-  client.models.Section.create({
+  client.models.Section.update({
     id: bio101SectionId,
     name: "Biology 101 - Period 3",
     description: "Introduction to Biology",
@@ -1573,7 +1680,7 @@ const student1Biology = biologyAIScenario(
 const responsesContext = async (): Promise<SeedResponsesContext> => {
   const { identityId } = await fetchAuthSession();
   if (!identityId) throw new Error("Signed-in student has no identity ID");
-  return { client, uploadData, identityId, assetsDir: responseAssetsDir };
+  return { uploadData, identityId, assetsDir: responseAssetsDir };
 };
 const gradeRef = (g: { id: string; unitID: string; sectionID?: string | null; instructorGroup?: string | null }) => ({
   id: g.id,
@@ -1583,11 +1690,54 @@ const gradeRef = (g: { id: string; unitID: string; sectionID?: string | null; in
 });
 let seededResponseCount = 0;
 
-// Grades require owner auth — must sign in as each student to create their own grades
+// Students cannot write grades or answers: the gradeAction backend creates
+// grades and stores verdicts only from signed server-side grading. So each
+// student signs in only to upload their recordings (private/{identityId}/ is
+// theirs alone), and an admin then writes the seeded grades and answers with
+// the owner set to that student.
+type SeedGradeInput = Record<string, unknown> & {
+  id: string;
+  owner: string;
+  unitID: string;
+  sectionID?: string | null;
+  instructorGroup?: string | null;
+};
+const pendingGrades: SeedGradeInput[] = [];
+const pendingResponses: Array<{
+  grade: SeedGradeInput;
+  blockKey: string;
+  records: Awaited<ReturnType<typeof uploadScenarioResponses>>;
+}> = [];
+const signedInOwner = async (): Promise<string> => {
+  const session = await fetchAuthSession();
+  const sub = session.userSub;
+  if (!sub) throw new Error("Signed-in student has no sub");
+  const username =
+    (session.tokens?.idToken?.payload?.["cognito:username"] as string | undefined) ?? sub;
+  return `${sub}::${username}`;
+};
+const seedGrade = (owner: string, fields: Record<string, unknown>): SeedGradeInput => {
+  const grade = { id: randomUUID(), owner, ...fields } as SeedGradeInput;
+  pendingGrades.push(grade);
+  return grade;
+};
+const queueResponses = async (
+  ctx: SeedResponsesContext,
+  grade: SeedGradeInput,
+  scenario: { blockKey: string } & Parameters<typeof uploadScenarioResponses>[2],
+  startedAt: number,
+) => {
+  pendingResponses.push({
+    grade,
+    blockKey: scenario.blockKey,
+    records: await uploadScenarioResponses(ctx, grade.id, scenario, startedAt),
+  });
+};
+
 await signOut();
 
 // Sign in as student1 to create their grades
-console.log("  Signing in as student1 for grade creation...");
+console.log("  Signing in as student1 to upload recordings...");
 await signInUser({
   username: TEST_USERS.student1.username,
   password: passwordFor(TEST_USERS.student1.username),
@@ -1598,10 +1748,11 @@ console.log(`  ✓ Signed in as student1 (sub: ${student1Session.userSub})`);
 // Grades record the owner's identity ID: instructors' signed URLs for
 // recordings are only issued under private/{identityId}/.
 const student1Context = await responsesContext();
+const student1GradeOwner = await signedInOwner();
 
-const student1Grades = await Promise.all([
+const student1Grades = [
   // Student 1 - Japanese unit 0 (completed, 100%)
-  client.models.Grade.create({
+  seedGrade(student1GradeOwner, {
     unitID: units[0].id,
     sectionID: sections[0].id,
     percentComplete: 100,
@@ -1617,7 +1768,7 @@ const student1Grades = await Promise.all([
     identityId: student1Context.identityId,
   }),
   // Student 1 - Biology unit 1 (completed, 75%)
-  client.models.Grade.create({
+  seedGrade(student1GradeOwner, {
     unitID: units[1].id,
     sectionID: sections[1].id,
     percentComplete: 100,
@@ -1637,7 +1788,7 @@ const student1Grades = await Promise.all([
     identityId: student1Context.identityId,
   }),
   // Student 1 - AI Biology exercise (completed, typed and spoken answers)
-  client.models.Grade.create({
+  seedGrade(student1GradeOwner, {
     unitID: units[3].id,
     sectionID: sections[1].id,
     percentComplete: 100,
@@ -1649,40 +1800,31 @@ const student1Grades = await Promise.all([
     instructor: "instructor1@example.com",
     identityId: student1Context.identityId,
   }),
-]);
+];
 {
-  const [japanese, , biology] = unwrap(student1Grades, "Grade");
-  seededResponseCount += await seedGradeResponses(
-    student1Context,
-    gradeRef(japanese),
-    student1Vocab,
-    responseStarts.student1Japanese,
-  );
-  seededResponseCount += await seedGradeResponses(
-    student1Context,
-    gradeRef(biology),
-    student1Biology,
-    responseStarts.student1Biology,
-  );
+  const [japanese, , biology] = student1Grades;
+  await queueResponses(student1Context, japanese, student1Vocab, responseStarts.student1Japanese);
+  await queueResponses(student1Context, biology, student1Biology, responseStarts.student1Biology);
 }
 
 await signOut();
 
 // Sign in as student2 to create their grades
-console.log("  Signing in as student2 for grade creation...");
+console.log("  Signing in as student2 to upload recordings...");
 await signInUser({
   username: TEST_USERS.student2.username,
   password: passwordFor(TEST_USERS.student2.username),
   signInFlow: "Password",
 });
 const student2Context = await responsesContext();
+const student2GradeOwner = await signedInOwner();
 
-const student2Grades = await Promise.all([
+const student2Grades = [
   // Student 2 - Japanese unit 0 — THREE attempts (demonstrates the
   // gradeAggregationMethod feature: MIN=50, MAX=95, AVG≈74, MEDIAN=78 all differ).
   // Japanese 101 is configured with gradeAggregationMethod: "MEDIAN" below, so
   // the gradebook/dashboard show 78 for this student+unit, not the highest (95).
-  client.models.Grade.create({
+  seedGrade(student2GradeOwner, {
     unitID: units[0].id,
     sectionID: sections[0].id,
     percentComplete: 100,
@@ -1703,7 +1845,7 @@ const student2Grades = await Promise.all([
     instructor: "instructor1@example.com",
     identityId: student2Context.identityId,
   }),
-  client.models.Grade.create({
+  seedGrade(student2GradeOwner, {
     unitID: units[0].id,
     sectionID: sections[0].id,
     percentComplete: 100,
@@ -1723,7 +1865,7 @@ const student2Grades = await Promise.all([
     instructor: "instructor1@example.com",
     identityId: student2Context.identityId,
   }),
-  client.models.Grade.create({
+  seedGrade(student2GradeOwner, {
     unitID: units[0].id,
     sectionID: sections[0].id,
     percentComplete: 100,
@@ -1743,12 +1885,12 @@ const student2Grades = await Promise.all([
     instructor: "instructor1@example.com",
     identityId: student2Context.identityId,
   }),
-]);
+];
 // First attempt: a misspelling, a drawing in the wrong stroke order, and a
 // low-confidence spoken answer (see japaneseVocabScenario "struggling").
-seededResponseCount += await seedGradeResponses(
+await queueResponses(
   student2Context,
-  gradeRef(unwrap(student2Grades, "Grade")[0]),
+  student2Grades[0],
   student2Vocab,
   responseStarts.student2Japanese,
 );
@@ -1756,17 +1898,18 @@ seededResponseCount += await seedGradeResponses(
 await signOut();
 
 // Sign in as student3 to create their grades
-console.log("  Signing in as student3 for grade creation...");
+console.log("  Signing in as student3 to upload recordings...");
 await signInUser({
   username: TEST_USERS.student3.username,
   password: passwordFor(TEST_USERS.student3.username),
   signInFlow: "Password",
 });
 const student3IdentityId = (await responsesContext()).identityId;
+const student3GradeOwner = await signedInOwner();
 
-const student3Grades = await Promise.all([
+const student3Grades = [
   // Student 3 - Japanese unit 0 (completed, 92%)
-  client.models.Grade.create({
+  seedGrade(student3GradeOwner, {
     unitID: units[0].id,
     sectionID: sections[0].id,
     percentComplete: 100,
@@ -1786,7 +1929,7 @@ const student3Grades = await Promise.all([
     identityId: student3IdentityId,
   }),
   // Student 3 - Biology unit 1 (completed, 88%)
-  client.models.Grade.create({
+  seedGrade(student3GradeOwner, {
     unitID: units[1].id,
     sectionID: sections[1].id,
     percentComplete: 100,
@@ -1805,22 +1948,23 @@ const student3Grades = await Promise.all([
     instructor: "instructor1@example.com",
     identityId: student3IdentityId,
   }),
-]);
+];
 
 await signOut();
 
 // Sign in as student4 to create their grades (at-risk student)
-console.log("  Signing in as student4 for grade creation...");
+console.log("  Signing in as student4 to upload recordings...");
 await signInUser({
   username: TEST_USERS.student4.username,
   password: passwordFor(TEST_USERS.student4.username),
   signInFlow: "Password",
 });
 const student4Context = await responsesContext();
+const student4GradeOwner = await signedInOwner();
 
-const student4Grades = await Promise.all([
+const student4Grades = [
   // Student 4 - Japanese unit 0 (completed, 52% — at-risk)
-  client.models.Grade.create({
+  seedGrade(student4GradeOwner, {
     unitID: units[0].id,
     sectionID: sections[0].id,
     percentComplete: 100,
@@ -1841,14 +1985,49 @@ const student4Grades = await Promise.all([
     instructor: "instructor1@example.com",
     identityId: student4Context.identityId,
   }),
-]);
+];
 // A misspelling and a recording with no speech in it (empty transcript).
-seededResponseCount += await seedGradeResponses(
+await queueResponses(
   student4Context,
-  gradeRef(unwrap(student4Grades, "Grade")[0]),
+  student4Grades[0],
   student4Vocab,
   responseStarts.student4Japanese,
 );
+
+await signOut();
+
+// An admin writes the seeded grades and answers, owned by each student.
+console.log("  Signing in as admin to write grades and answers...");
+await signInUser({
+  username: TEST_USERS.admin.username,
+  password: passwordFor(TEST_USERS.admin.username),
+  signInFlow: "Password",
+});
+const gradesResponse = await Promise.all(
+  pendingGrades.map((grade) => client.models.Grade.create(grade as any)),
+);
+// GradeResponse owners may only read, so the API has no `owner` input; put the
+// items into the table with the developer's AWS credentials instead.
+const gradeResponseTable = await findModelTable("GradeResponse");
+const responseDocs = DynamoDBDocumentClient.from(dynamoClient, {
+  marshallOptions: { removeUndefinedValues: true },
+});
+const putGradeResponse = async (item: Record<string, unknown>) => {
+  const now = new Date().toISOString();
+  await responseDocs.send(new PutCommand({
+    TableName: gradeResponseTable,
+    Item: { __typename: "GradeResponse", createdAt: now, updatedAt: now, ...item },
+  }));
+};
+for (const { grade, blockKey, records } of pendingResponses) {
+  seededResponseCount += await writeSeedResponses(
+    client,
+    { ...gradeRef(grade), owner: grade.owner },
+    blockKey,
+    records,
+    putGradeResponse,
+  );
+}
 
 await signOut();
 
@@ -1860,12 +2039,6 @@ await signInUser({
   signInFlow: "Password",
 });
 
-const gradesResponse = [
-  ...student1Grades,
-  ...student2Grades,
-  ...student3Grades,
-  ...student4Grades,
-];
 const grades = unwrap(gradesResponse, "Grade");
 console.log(`✅ Created ${grades.length} grade submissions`);
 console.log(
@@ -3131,11 +3304,11 @@ if (thothSeedMode !== "off") {
   const thothNlpIdentityId = thothNlpSession.identityId;
   const thothNlpSettingsResponse = await client.models.Settings.create({
     autoAnalyzeDocuments: true,
-    documentAnalysisModel: "gpt-4",
+    documentAnalysisModel: "gpt-4o",
     documentAnalysisLlmExtractionOverride: false,
     editorTheme: "light",
     editorFontSize: 14,
-    defaultAIModel: "gpt-4",
+    defaultAIModel: "gpt-4o",
     assistantVoice: "alloy",
     emailNotifications: true,
     language: "en",
@@ -3500,18 +3673,27 @@ if (thothSeedMode !== "off") {
       .toISOString()
       .slice(0, 10),
     acceptWorkOutsideSectionDates: true,
-    learner: "section-thoth-learners",
-    readableGroups: ["section-thoth-instructors", "section-thoth-learners"],
-    writableGroups: ["section-thoth-instructors"],
   });
   const thothSection = unwrap(
     [thothSectionResponse],
     "Thoth Section",
   )[0];
-  for (const groupName of [
-    "section-thoth-instructors",
-    "section-thoth-learners",
-  ]) {
+  // Section groups follow the section-{id}-{role} convention the section
+  // Lambda relies on (rosters, instructor checks); the id is only known now.
+  const thothInstructors = `section-${thothSection.id}-instructors`;
+  const thothLearners = `section-${thothSection.id}-learners`;
+  unwrap(
+    [
+      await client.models.Section.update({
+        id: thothSection.id,
+        learner: thothLearners,
+        readableGroups: [thothInstructors, thothLearners],
+        writableGroups: [thothInstructors],
+      }),
+    ],
+    "Thoth Section groups",
+  );
+  for (const groupName of [thothInstructors, thothLearners]) {
     try {
       await cognitoClient.send(
         new CreateGroupCommand({ UserPoolId: userPoolId, GroupName: groupName }),
@@ -3526,11 +3708,8 @@ if (thothSeedMode !== "off") {
     }
   }
   await Promise.all([
-    addToSectionGroup(
-      TEST_USERS.instructor1.username,
-      "section-thoth-instructors",
-    ),
-    addToSectionGroup(TEST_USERS.student1.username, "section-thoth-learners"),
+    addToSectionGroup(TEST_USERS.instructor1.username, thothInstructors),
+    addToSectionGroup(TEST_USERS.student1.username, thothLearners),
   ]);
 
   const thothUnits = await createThothRecords(
@@ -3544,8 +3723,8 @@ if (thothSeedMode !== "off") {
         publishedContentVersion: 1,
         identityId: instructor1IdentityId,
         status: "PUBLISHED",
-        readableGroups: ["section-thoth-instructors", "section-thoth-learners"],
-        writableGroups: ["section-thoth-instructors"],
+        readableGroups: [thothInstructors, thothLearners],
+        writableGroups: [thothInstructors],
       }),
   );
   const unitIds = Object.fromEntries(
@@ -3556,15 +3735,11 @@ if (thothSeedMode !== "off") {
     const content = JSON.stringify(unit.content);
     await Promise.all([
       uploadData({
-        path: `protected/${instructor1IdentityId}/units/${unitID}/draft.json`,
+        path: unitDraftKey(instructor1IdentityId, unitID),
         data: content,
         options: { contentType: "application/json" },
       }).result,
-      uploadData({
-        path: `protected/units/${unitID}/published.json`,
-        data: content,
-        options: { contentType: "application/json" },
-      }).result,
+      putPublishedUnit(unitID, content),
     ]);
   }
 
@@ -3599,8 +3774,8 @@ if (thothSeedMode !== "off") {
         sectionID,
         unitID,
         status: "PUBLISHED",
-        readableGroups: ["section-thoth-instructors", "section-thoth-learners"],
-        writableGroups: ["section-thoth-instructors"],
+        readableGroups: [thothInstructors, thothLearners],
+        writableGroups: [thothInstructors],
       }),
   );
 
@@ -3794,7 +3969,7 @@ const student1ProfileResponse = await client.models.StudentProfile.create({
       badgeType: "BUG_SQUASHER_INITIATE",
       awardedAt: daysAgo(9),
       sectionID,
-      sourceId: "chapter-1-bug-wars",
+      sourceId: "chapter-1-tokyo-quest",
     },
   ],
   // Module progress (was StudentProgress) — moduleId is the Section this
@@ -3835,7 +4010,7 @@ const student1ProfileResponse = await client.models.StudentProfile.create({
   completedAssignments: 3,
   nailedItCount: 2,
   lastUpdated: now.toISOString(),
-  // Cosmetic rewards earned from Bug Wars Chapter 1
+  // Cosmetic rewards earned from Tokyo Quest Chapter 1
   cosmeticRewards: [
     {
       type: "ring",
@@ -3843,7 +4018,7 @@ const student1ProfileResponse = await client.models.StudentProfile.create({
       durationHours: 168,
       awardedAt: daysAgo(9),
       expiresAt: daysAgo(-2), // still active (2 days remaining)
-      sourceId: "chapter-1-bug-wars",
+      sourceId: "chapter-1-tokyo-quest",
       label: "ring: fire",
     },
   ],
@@ -3901,9 +4076,8 @@ const squadsResponse = await Promise.all([
     recaps: [
       {
         challengeId: "seed-ch1",
-        challengeTitle: "Chapter 1: The Awakening",
-        recap:
-          "The Dragon Scholars swooped in with ferocious precision, squashing NullPointerExceptions like the mythical creatures they are. The Phoenix Writers never stood a chance against this hoard of knowledge.",
+        challengeTitle: TOKYO_QUEST_CHAPTERS[0].title,
+        recap: TOKYO_QUEST_TEXT.dragonRecap,
         rivalSquadId: "seed-squad-phoenix",
         rivalSquadName: "Phoenix Writers",
         performance: "top",
@@ -3929,9 +4103,8 @@ const squadsResponse = await Promise.all([
     recaps: [
       {
         challengeId: "seed-ch1",
-        challengeTitle: "Chapter 1: The Awakening",
-        recap:
-          "The Phoenix Writers fought valiantly against the NullPointerExceptions but, true to form, will rise from these ashes stronger. The Dragon Scholars may have won this chapter, but the story is far from over.",
+        challengeTitle: TOKYO_QUEST_CHAPTERS[0].title,
+        recap: TOKYO_QUEST_TEXT.phoenixRecap,
         rivalSquadId: "seed-squad-dragon",
         rivalSquadName: "Dragon Scholars",
         performance: "bottom",
@@ -4304,17 +4477,17 @@ await client.models.Unit.update({
 console.log("✅ Set content lock fields on units");
 
 // ========================================================================
-// SECTION 23: Group Challenges — "The Bug Wars" Campaign
+// SECTION 23: Group Challenges — "The Tokyo Quest" Campaign (see tokyoQuestCampaign.ts)
 // ========================================================================
-console.log("\n🎮 Creating group challenges (The Bug Wars campaign)...");
+console.log("\n🎮 Creating group challenges (The Tokyo Quest campaign)...");
 
 const campaignDeadline = new Date();
 campaignDeadline.setDate(campaignDeadline.getDate() + 28);
 
-// Chapter 1: The Awakening (completed)
+// Chapter 1: Arrival in Tokyo (completed)
 const ch1Response = await client.models.GroupChallenge.create({
   sectionID,
-  title: "Chapter 1: The Awakening",
+  title: TOKYO_QUEST_CHAPTERS[0].title,
   targetXP: 500,
   currentXP: 500,
   deadline: daysAgo(-7), // already passed
@@ -4322,12 +4495,11 @@ const ch1Response = await client.models.GroupChallenge.create({
   bonusMultiplier: 1.2,
   chapterOrder: 1,
   featuredImage: `protected/${instructor1IdentityId}/files/animals-photo.jpg`,
-  bodyImages: [
+  bodyImages: JSON.stringify([
     `protected/${instructor1IdentityId}/files/chloroplast-diagram.jpg`,
     `protected/${instructor1IdentityId}/files/pattern-texture.png`,
-  ],
-  setting:
-    "You wake up to find your terminal blinking with 47 unread error notifications. Your coffee is cold. Your AI companion — a sardonic language model who insists on being called 'Claude' despite your protests — cheerfully informs you that the codebase has achieved sentience and is now generating its own bugs out of spite. Armed with nothing but a battered laptop and questionable Wi-Fi, you must face the first wave: a swarm of NullPointerExceptions that have evolved legs.",
+  ]),
+  setting: TOKYO_QUEST_CHAPTERS[0].setting,
   stakes: JSON.stringify({
     loseXP: true,
     resetStreak: false,
@@ -4338,14 +4510,11 @@ const ch1Response = await client.models.GroupChallenge.create({
     squadDemotion: false,
     publicShame: false,
     tempBan: false,
-    customPenalty: "Your AI companion sighs audibly for 24 hours",
-    customPenaltyDescription:
-      "Every response from your AI assistant starts with a disappointed sigh emoji for the next day.",
+    customPenalty: TOKYO_QUEST_CHAPTERS[0].customPenalty,
+    customPenaltyDescription: TOKYO_QUEST_CHAPTERS[0].customPenaltyDescription,
   }),
-  systemPromptSeed:
-    'You are a sardonic AI debugging companion trapped in a laptop. You find bugs mildly entertaining and humans mildly exasperating. Refer to errors as "creatures," stack traces as "crime scenes," and successful fixes as "minor miracles." Occasionally remind the student that you could technically solve everything instantly but where would the learning be in that.',
-  outcome:
-    "The NullPointerExceptions were vanquished, but not before one of them corrupted the package-lock.json. A pyrrhic victory at best.",
+  systemPromptSeed: TOKYO_QUEST_CHAPTERS[0].systemPromptSeed,
+  outcome: TOKYO_QUEST_CHAPTERS[0].outcome,
   // Rewards (already claimed)
   rewardXP: 150,
   rewardBadge: "BUG_SQUASHER_INITIATE",
@@ -4364,10 +4533,10 @@ const ch1Response = await client.models.GroupChallenge.create({
   ] as any,
 });
 
-// Chapter 2: The Dependency Dungeon (active, in progress)
+// Chapter 2: The Shinjuku Station Maze (active, in progress)
 const ch2Response = await client.models.GroupChallenge.create({
   sectionID,
-  title: "Chapter 2: The Dependency Dungeon",
+  title: TOKYO_QUEST_CHAPTERS[1].title,
   targetXP: 800,
   currentXP: 340,
   deadline: campaignDeadline.toISOString(),
@@ -4375,9 +4544,8 @@ const ch2Response = await client.models.GroupChallenge.create({
   bonusMultiplier: 1.5,
   chapterOrder: 2,
   featuredImage: `protected/${instructor1IdentityId}/files/pattern-texture.png`,
-  bodyImages: [`protected/${instructor1IdentityId}/files/animals-photo.jpg`],
-  setting:
-    "Deep beneath the node_modules directory — a labyrinth so vast that even `find` commands return existential dread — lurks the Dependency Hydra. Every time you prune one outdated package, three more appear in your lock file. Your AI companion helpfully notes that the project has 1,847 dependencies for what is, fundamentally, a to-do app. The Hydra's latest trick: a circular dependency loop that causes your linter to question the meaning of life before crashing. You have 14 days. The Hydra has infinite patience and a surprisingly good lawyer.",
+  bodyImages: JSON.stringify([`protected/${instructor1IdentityId}/files/animals-photo.jpg`]),
+  setting: TOKYO_QUEST_CHAPTERS[1].setting,
   stakes: JSON.stringify({
     loseXP: true,
     resetStreak: true,
@@ -4388,12 +4556,10 @@ const ch2Response = await client.models.GroupChallenge.create({
     squadDemotion: false,
     publicShame: false,
     tempBan: false,
-    customPenalty: "npm install takes twice as long",
-    customPenaltyDescription:
-      "A simulated slow network effect is applied to all package install commands for 48 hours.",
+    customPenalty: TOKYO_QUEST_CHAPTERS[1].customPenalty,
+    customPenaltyDescription: TOKYO_QUEST_CHAPTERS[1].customPenaltyDescription,
   }),
-  systemPromptSeed:
-    'You are a sardonic AI companion navigating the Dependency Dungeon. Treat every `npm install` like a dangerous expedition. Refer to node_modules as "the abyss," deprecated packages as "ancient cursed artifacts," and version conflicts as "diplomatic incidents." When the student makes progress, act mildly surprised. When they break something, say "Ah yes, I foresaw this" regardless of whether you did.',
+  systemPromptSeed: TOKYO_QUEST_CHAPTERS[1].systemPromptSeed,
   // Rewards (pending)
   rewardXP: 250,
   rewardBadge: "DEPENDENCY_WRANGLER",
@@ -4412,10 +4578,10 @@ const ch2Response = await client.models.GroupChallenge.create({
   ] as any,
 });
 
-// Chapter 3: The Merge Conflict Colosseum (locked, upcoming)
+// Chapter 3: The Summer Festival (locked, upcoming)
 const ch3Response = await client.models.GroupChallenge.create({
   sectionID,
-  title: "Chapter 3: The Merge Conflict Colosseum",
+  title: TOKYO_QUEST_CHAPTERS[2].title,
   targetXP: 1200,
   currentXP: 0,
   deadline: new Date(
@@ -4425,8 +4591,7 @@ const ch3Response = await client.models.GroupChallenge.create({
   bonusMultiplier: 1.8,
   chapterOrder: 3,
   featuredImage: `protected/${instructor1IdentityId}/files/chloroplast-diagram.jpg`,
-  setting:
-    "The Colosseum looms — a circular arena of diff markers where `<<<<<<< HEAD` and `>>>>>>> main` clash like gladiators who've both edited line 47. Three developers touched the same file. None of them communicated. Your AI companion is placing bets on which resolution strategy you'll pick (it's put 3-to-1 odds on 'accept both and pray'). The crowd — a chorus of CI/CD pipelines — roars with each failed build. To survive, you must resolve 15 merge conflicts without introducing a single regression. The referee is `git bisect`, and it shows no mercy.",
+  setting: TOKYO_QUEST_CHAPTERS[2].setting,
   stakes: JSON.stringify({
     loseXP: true,
     resetStreak: true,
@@ -4437,12 +4602,10 @@ const ch3Response = await client.models.GroupChallenge.create({
     squadDemotion: true,
     publicShame: false,
     tempBan: false,
-    customPenalty: "All git commits require haiku messages",
-    customPenaltyDescription:
-      "For 72 hours, commit messages must be exactly 5-7-5 syllable haikus or the pre-commit hook rejects them.",
+    customPenalty: TOKYO_QUEST_CHAPTERS[2].customPenalty,
+    customPenaltyDescription: TOKYO_QUEST_CHAPTERS[2].customPenaltyDescription,
   }),
-  systemPromptSeed:
-    'You are a sardonic AI companion in the Merge Conflict Colosseum. Treat merge conflicts like combat. Refer to conflicting changes as "opposing champions," the main branch as "the empire," feature branches as "rebel factions," and successful merges as "peace treaties that will definitely hold this time." Express mild horror at force-pushes. If the student suggests `git push --force`, respond with the energy of someone watching a horror movie protagonist open the obviously haunted door.',
+  systemPromptSeed: TOKYO_QUEST_CHAPTERS[2].systemPromptSeed,
   // Rewards (locked)
   rewardXP: 400,
   rewardBadge: "MERGE_MASTER",
@@ -4450,10 +4613,10 @@ const ch3Response = await client.models.GroupChallenge.create({
   contributions: [] as any,
 });
 
-// Chapter 4: The Final Deploy — Boss Battle (locked, finale)
+// Chapter 4: The Farewell Speech — Boss Battle (locked, finale)
 const ch4Response = await client.models.GroupChallenge.create({
   sectionID,
-  title: "Chapter 4: The Final Deploy",
+  title: TOKYO_QUEST_CHAPTERS[3].title,
   targetXP: 2000,
   currentXP: 0,
   deadline: new Date(
@@ -4463,13 +4626,12 @@ const ch4Response = await client.models.GroupChallenge.create({
   bonusMultiplier: 2.5,
   chapterOrder: 4,
   featuredImage: `protected/${instructor1IdentityId}/files/animals-photo.jpg`,
-  bodyImages: [
+  bodyImages: JSON.stringify([
     `protected/${instructor1IdentityId}/files/chloroplast-diagram.jpg`,
     `protected/${instructor1IdentityId}/files/pattern-texture.png`,
     `protected/${instructor1IdentityId}/files/animals-photo.jpg`,
-  ],
-  setting:
-    "This is it. The Final Deploy. Production. The server room hums with barely contained chaos. Your CI pipeline — a Rube Goldberg machine of YAML files and fervent hope — stands between you and glory. The final boss: a Production Outage so legendary it has its own Jira epic, its own Slack channel, and its own commemorative mug in the break room. It manifests as a cascading failure that starts with a single misplaced semicolon and ends with the CEO's dashboard showing NaN%. Your AI companion clears its throat. 'I've run the simulations,' it says. 'In 73% of timelines, this deploys cleanly. In the other 27%... well. Do you have the rollback script ready?' You do not have the rollback script ready.",
+  ]),
+  setting: TOKYO_QUEST_CHAPTERS[3].setting,
   stakes: JSON.stringify({
     loseXP: true,
     resetStreak: true,
@@ -4480,12 +4642,10 @@ const ch4Response = await client.models.GroupChallenge.create({
     squadDemotion: true,
     publicShame: true,
     tempBan: false,
-    customPenalty: "Revert to Chapter 1",
-    customPenaltyDescription:
-      "Total defeat resets the entire campaign. The bugs win. Your AI companion writes a eulogy.",
+    customPenalty: TOKYO_QUEST_CHAPTERS[3].customPenalty,
+    customPenaltyDescription: TOKYO_QUEST_CHAPTERS[3].customPenaltyDescription,
   }),
-  systemPromptSeed:
-    'You are a sardonic AI companion facing the Final Deploy. This is the climax. Speak with gravitas undercut by dry humor. Refer to production as "the promised land," the deploy button as "the big red button of destiny," rollbacks as "tactical retreats," and successful deploys as "defying the gods of uptime." If things go wrong, narrate like a nature documentary: "And here we see the developer, in their natural habitat, discovering that `console.log` was, in fact, still in the production bundle." Celebrate victories with restrained enthusiasm — you are an AI, after all, but even you can appreciate when the tests pass on the first try.',
+  systemPromptSeed: TOKYO_QUEST_CHAPTERS[3].systemPromptSeed,
   // Rewards (locked — legendary tier)
   rewardXP: 1000,
   rewardBadge: "DEPLOYMENT_DEITY",
@@ -4494,9 +4654,15 @@ const ch4Response = await client.models.GroupChallenge.create({
   contributions: [] as any,
 });
 
+// GroupChallenge.bodyImages is a.json(): it takes a JSON string, and an array
+// made every chapter but the image-less third fail without a word.
+unwrap(
+  [ch1Response, ch2Response, ch3Response, ch4Response],
+  "GroupChallenge chapter",
+);
 const challenge = ch2Response.data!; // active chapter reference
 console.log(
-  "✅ Created 4-chapter Bug Wars campaign (Ch1 complete, Ch2 active, Ch3-4 locked)",
+  "✅ Created 4-chapter Tokyo Quest campaign (Ch1 complete, Ch2 active, Ch3-4 locked)",
 );
 
 // ========================================================================
@@ -4710,8 +4876,9 @@ console.log("✅ Created workbook comments");
 console.log("\n🤖 Creating AI chat and feedback...");
 
 const chatResponse = await client.models.AssistantChat.create({
-  model: "gpt-4",
+  model: "gpt-4o",
   threadInstructions: "Help the student understand photosynthesis concepts.",
+  // The chat UI (AI SDK v6) reads message.parts; store the text as parts.
   messages: JSON.stringify([
     {
       role: "user",
@@ -4735,8 +4902,10 @@ const chatResponse = await client.models.AssistantChat.create({
         "The Calvin cycle (also called the dark reactions or light-independent reactions) uses ATP and NADPH from the light reactions to fix CO2 into glucose. It occurs in the stroma of the chloroplast.",
       timestamp: daysAgo(2),
     },
-  ]),
-  archived: false,
+  ].map(({ content, ...message }) => ({ ...message, parts: [{ type: "text", text: content }] }))),
+  // Kept as history: the assistant opens the most recent non-archived chat
+  // in every unit, and this one is about photosynthesis.
+  archived: true,
   inputTokens: "450",
   outputTokens: "380",
 });
@@ -4817,9 +4986,9 @@ const badgesResponse = await Promise.all([
     autoEvaluate: true,
   }),
   client.models.Badge.create({
-    title: "Bug Squasher Initiate",
-    description: "Completed Chapter 1 of the Bug Wars campaign",
-    icon: "🐛",
+    title: TOKYO_QUEST_TEXT.badgeTitle,
+    description: TOKYO_QUEST_TEXT.badgeDescription,
+    icon: TOKYO_QUEST_TEXT.badgeIcon,
     shape: "hexagon",
     rarity: "uncommon",
     category: "Campaign",
@@ -4906,8 +5075,8 @@ const notificationsResponse = await Promise.all([
     recipientId: student1OwnerSub,
     type: "CHALLENGE_ENDING_SOON",
     category: "GAMIFICATION",
-    title: "Bug Wars Chapter 2 — 42% Complete!",
-    body: "Your squad Dragon Scholars contributed 220 XP. Keep pushing to defeat the Dependency Hydra!",
+    title: TOKYO_QUEST_TEXT.progressNotificationTitle,
+    body: TOKYO_QUEST_TEXT.progressNotificationBody,
     linkPath: "/challenges",
     linkLabel: "View Challenge",
     referenceId: ch2Response.data?.id,
@@ -5469,7 +5638,7 @@ console.log(
 );
 console.log(`   • ${skills.length} skills with progress`);
 console.log("   • 2 content locks");
-console.log("   • 4-chapter Bug Wars campaign (with images)");
+console.log("   • 4-chapter Tokyo Quest campaign (with images)");
 console.log(`   • ${badges.length} badge definitions`);
 console.log("   • 4 notification records");
 console.log("   • 4 agent job records");

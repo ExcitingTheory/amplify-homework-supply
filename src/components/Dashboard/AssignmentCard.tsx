@@ -105,7 +105,22 @@ export function AssignmentCard({
           />
         )
       }
-      prefetchBadge={<PrefetchBadge unitId={assignment.unitID} />}
+      prefetchBadge={
+        <PrefetchBadge
+          unitId={assignment.unitID}
+          assignment={
+            assignment.sectionID
+              ? {
+                  id: assignment.id,
+                  unitID: assignment.unitID,
+                  sectionID: assignment.sectionID,
+                  unitName: unit?.name,
+                  dueDate: assignment.dueDate,
+                }
+              : undefined
+          }
+        />
+      }
       peerReviewButton={
         isCompleted && latestGrade && onCreateReviewRoom ? (
           <OpenPeerReviewButton

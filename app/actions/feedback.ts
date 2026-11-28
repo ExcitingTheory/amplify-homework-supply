@@ -53,3 +53,74 @@ Summarize the student's performance. Identify what they did well and where they 
 
   return text;
 }
+
+/**
+ * Summarizes a student's own grade, read from the backend rather than from
+ * the browser, and signs the summary so the gradeAction backend will store it
+ * as Grade.feedback (see src/utils/gradingSignature.ts).
+ */
+export async function summarizeGradeForSave(params: {
+  gradeId: string;
+}): Promise<{ feedback: string; token: string } | null> {
+  const { getGradingCaller } = await import("./gradingDeps");
+  const { getServerClient } = await import("@/utils/amplifyServerClient");
+  const { exactDigest, signSummary } = await import("@/utils/gradingSignature");
+  const yaml = (await import("js-yaml")).default;
+
+  const caller = await getGradingCaller();
+  if (!caller || typeof params?.gradeId !== "string") return null;
+  const client = getServerClient() as any;
+  const { data: grade } = await client.models.Grade.get(
+    { id: params.gradeId },
+    { selectionSet: ["id", "owner", "unitID", "data", "complete"] },
+  );
+  const owner = typeof grade?.owner === "string" ? grade.owner : "";
+  if (!grade || (owner !== caller.sub && !owner.startsWith(`${caller.sub}::`))) {
+    return null;
+  }
+  const { data: unit } = await client.models.Unit.get(
+    { id: grade.unitID },
+    { selectionSet: ["id", "name", "description"] },
+  );
+
+  let gradeData: Record<string, any> = {};
+  try {
+    gradeData =
+      typeof grade.data === "string" ? JSON.parse(grade.data) : grade.data || {};
+  } catch {
+    gradeData = {};
+  }
+  const blocks: Record<string, unknown> = {};
+  for (const [blockId, block] of Object.entries(gradeData)) {
+    blocks[blockId] = {
+      complete: !!block?.complete,
+      accuracy: block?.accuracy ?? null,
+      ...(block?.userAnswer && { userAnswer: String(block.userAnswer).slice(0, 200) }),
+      ...(typeof block?.feedback === "string" && {
+        aiFeedback: block.feedback.slice(0, 200),
+      }),
+    };
+  }
+
+  const text = await summarizeFeedback({
+    assignmentData: yaml.dump({
+      name: unit?.name || "",
+      description: unit?.description || "",
+    }),
+    gradeData: yaml.dump({ blocks }),
+  });
+  if (!text) return null;
+  let feedback: string;
+  try {
+    feedback = JSON.stringify(JSON.parse(String(text).match(/\{[\s\S]*\}/)?.[0] ?? ""));
+  } catch {
+    feedback = JSON.stringify({ overall: text });
+  }
+  const token = signSummary({
+    kind: "summary",
+    sub: caller.sub,
+    gradeId: grade.id,
+    digest: exactDigest(feedback),
+  });
+  return { feedback, token };
+}

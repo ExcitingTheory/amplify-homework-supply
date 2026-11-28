@@ -25,6 +25,10 @@ vi.mock("openai", () => ({
 
 import { handler } from "./handler";
 
+const PNG_BYTES = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01,
+]);
+
 const context: Context = {
   callbackWaitsForEmptyEventLoop: false,
   functionName: "moderation",
@@ -76,9 +80,13 @@ describe("File moderation", () => {
       }],
     });
     transcribe.mockResolvedValue({ text: "transcribed content" });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("audio", {
-      headers: { "Content-Type": "audio/mpeg" },
-    })));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+      url.endsWith(".png")
+        ? new Response(PNG_BYTES, {
+            headers: { "Content-Type": "binary/octet-stream" },
+          })
+        : new Response("audio", { headers: { "Content-Type": "audio/mpeg" } }),
+    ));
   });
 
   afterEach(() => {
@@ -152,6 +160,32 @@ describe("File moderation", () => {
 
     await expect(invoke("moderateContent", { content: "file text" }))
       .rejects.toThrow("Failed to persist moderation to File");
+  });
+
+  it("sends the image to OpenAI inline instead of asking it to download the URL", async () => {
+    await invoke("moderateImage", { imageUrl: "https://example.com/image.png" });
+
+    expect(fetch).toHaveBeenCalledWith("https://example.com/image.png");
+    expect(moderate.mock.calls[0][0].input[0].image_url.url).toBe(
+      `data:image/png;base64,${Buffer.from(PNG_BYTES).toString("base64")}`,
+    );
+  });
+
+  it("rejects an image URL that does not return an image", async () => {
+    await expect(
+      invoke("moderateImage", { imageUrl: "https://example.com/page.html" }),
+    ).rejects.toThrow("URL is not an image");
+    expect(moderate).not.toHaveBeenCalled();
+  });
+
+  it("reports a rejected GraphQL call by name, not as [object Object]", async () => {
+    graphql.mockReset().mockRejectedValueOnce({
+      data: {},
+      errors: [new Error("No GraphQL endpoint configured")],
+    });
+
+    await expect(invoke("moderateContent", { content: "file text" }))
+      .rejects.toThrow("Failed to fetch File for moderation update");
   });
 
   it.each([429, 500])("does not approve a file when OpenAI returns %s", async (status) => {

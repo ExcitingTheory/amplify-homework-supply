@@ -37,6 +37,25 @@ describe("MqttConnectionShards", () => {
     );
   });
 
+  it("keeps per-entity rooms off the document's connection", () => {
+    const shards = new MqttConnectionShards();
+    const unit = shards.assignRoom("unit:unit-1");
+    const chat = shards.assignRoom("chat:unit.unit-1");
+    const word = shards.assignRoom("word:word-1");
+    const question = shards.assignRoom("question:question-1");
+
+    expect(chat.shardId).toBe(unit.shardId);
+    expect(word.shardId).not.toBe(unit.shardId);
+    expect(question.shardId).toBe(word.shardId);
+    // A previous shard from the other pool is not reused.
+    shards.releaseRoom("word:word-1");
+    expect(shards.assignRoom("word:word-1", unit.shardId).shardId).toBe(word.shardId);
+    expect(shards.getRoomsForShard(unit.shardId)).toEqual([
+      "unit:unit-1",
+      "chat:unit.unit-1",
+    ]);
+  });
+
   it("reuses a room's previous shard after close when that shard has capacity", () => {
     const shards = new MqttConnectionShards(2);
     const first = shards.assignRoom("unit-1");

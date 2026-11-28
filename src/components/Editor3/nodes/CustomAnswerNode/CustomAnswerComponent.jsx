@@ -1,6 +1,5 @@
 import React, { lazy, Suspense } from "react";
 import { useTranslations } from "next-intl";
-import { getAmplifyClient } from "../../../../utils/amplifyClient";
 
 import { useEffect, useState, useRef } from "react";
 
@@ -30,7 +29,8 @@ import DictionaryContext from "../../../../context/dictionaryContext";
 import { WorkbookBlockEnhancements } from "../../components/WorkbookBlockEnhancements";
 import { useVerifyContext } from "../../../../hooks/useVerifyContext";
 import { getCustomAnswerDirectionPair } from "./direction";
-import { transcribeSubmission } from "../../../../utils/transcribeSubmission";
+import { gradeAnswer } from "../../../../utils/serverGrading";
+import getCachedUrl from "../../../../utils/getCachedUrl";
 import {
   buildResponse,
   createResponseAttemptId,
@@ -38,22 +38,6 @@ import {
   INPUT_METHOD,
 } from "../../../../utils/studentResponses";
 import { useResponseRecorder } from "../../../../hooks/useResponseRecorder";
-
-/**
- * verifyShortAnswer returns `{ correct, score, feedback }` as text (sometimes in
- * a code fence); this component reads `{ answer, reason }`. Used by the text and
- * audio paths so both show results.
- */
-function parseShortAnswerResult(rawText) {
-  const raw = JSON.parse(
-    String(rawText ?? "").match(/\{[\s\S]*\}/)?.[0] ?? "{}",
-  );
-  return {
-    ...raw,
-    answer: raw.answer ?? raw.correct,
-    reason: raw.reason ?? raw.feedback,
-  };
-}
 
 /** { questionId: { answer, reason } } for the block's grade data. */
 function summarizeResults(questionIDs, feedback) {
@@ -102,6 +86,7 @@ export function CustomAnswerView({
   workbook,
   responseBlockId,
   createGrade,
+  unitId,
 }) {
   const t = useTranslations("workbook");
   const tEditor = useTranslations("editor");
@@ -342,8 +327,10 @@ export function CustomAnswerView({
             }
 
             const isAnswerToQuestion = direction === "answer-to-question";
-            const { prompt: questionPrompt, expected: expectedAnswer } =
-              getCustomAnswerDirectionPair(question, direction);
+            const { prompt: questionPrompt } = getCustomAnswerDirectionPair(
+              question,
+              direction,
+            );
             const { phrase, definition, pronunciation } = question;
             console.log("CustomAnswerComponent.question", question);
             console.log("CustomAnswerComponent.prompt", prompt);
@@ -517,60 +504,50 @@ export function CustomAnswerView({
                         });
                       }}
                       onAutoSubmit={async (text) => {
-                        try {
-                          const client = getAmplifyClient();
-
-                          const response =
-                            await client.queries.verifyShortAnswer({
-                              answer: text,
-                              prompt: questionPrompt,
-                              expected: expectedAnswer,
-                              // eslint-disable-next-line i18next/no-literal-string -- model identifier
-                              model: "gpt-3.5-turbo",
-                              studentMemory,
-                              contentContext,
-                            });
-
-                          console.log("response", response);
-
-                          const data = parseShortAnswerResult(response?.data);
-
-                          recordResponse(
-                            questionID,
-                            buildResponse({
-                              inputMethod: INPUT_METHOD.text,
-                              prompt: questionPrompt,
-                              text,
-                              result: data,
-                            }),
-                          );
-                          setFeedback((prev) => ({
-                            ...prev,
-                            [questionID]: data,
-                          }));
-                          // Broadcast to collaborators via Yjs
-                          workbook?.setFeedback?.(nodeKey, {
-                            text: data?.reason || "",
-                            timestamp: Date.now(),
-                          });
-                        } catch (error) {
-                          console.error(error);
-                          recordResponse(
-                            questionID,
-                            buildResponse({
-                              inputMethod: INPUT_METHOD.text,
-                              prompt: questionPrompt,
-                              text,
-                              result: { error: error?.message || String(error) },
-                            }),
-                          );
+                        const graded = await gradeAnswer(
+                          {
+                            unitId,
+                            blockRef: responseBlockId,
+                            questionKey: questionID,
+                            answer: { inputMethod: INPUT_METHOD.text, text },
+                          },
+                          // The browser's result shows at once; the server's
+                          // verdict replaces it when it arrives.
+                          (result) =>
+                            setFeedback((prev) => ({
+                              ...prev,
+                              [questionID]: result,
+                            })),
+                        );
+                        const data = graded.result;
+                        recordResponse(
+                          questionID,
+                          buildResponse({
+                            inputMethod: INPUT_METHOD.text,
+                            prompt: questionPrompt,
+                            text,
+                            result: data?.pending ? undefined : data,
+                          }),
+                          { token: graded.token, pending: graded.pending },
+                        );
+                        if (data?.error) {
                           setFeedback((prev) => ({
                             ...prev,
                             [questionID]: t(
                               "customAnswerComponent.errorOccurred",
                             ),
                           }));
+                          return;
                         }
+                        setFeedback((prev) => ({
+                          ...prev,
+                          [questionID]: data,
+                        }));
+                        // Broadcast to collaborators via Yjs
+                        workbook?.setFeedback?.(nodeKey, {
+                          text: data?.reason || "",
+                          timestamp: Date.now(),
+                        });
                       }}
                       historyState={sharedHistoryState.current}
                       placeholder={t("customAnswerComponent.answerPlaceholder")}
@@ -617,8 +594,7 @@ export function CustomAnswerView({
                                   ...currentGradeData[audioNodeKey],
                                   audioFilePath: audioFile?.path || null,
                                   audioFileId: audioFile?.id || null,
-                                  // eslint-disable-next-line i18next/no-literal-string -- stored enum value
-                                  inputMethod: "audio",
+                                  inputMethod: INPUT_METHOD.audio,
                                 },
                               };
                               saveGrade(updatedGradeData);
@@ -639,14 +615,30 @@ export function CustomAnswerView({
                                 );
                               }
 
-                              // Verify the recorded audio. The grader reads text, so the
-                              // recording is transcribed first; sending the file path
-                              // graded the path instead of what the student said.
-                              try {
-                                const client = getAmplifyClient();
-                                if (audioPath) {
-                                  const transcript =
-                                    await transcribeSubmission(audioPath);
+                              // Graded on the server, which transcribes the
+                              // recording and checks it against the question
+                              // in the unit. Offline, it waits to be graded.
+                              if (audioPath) {
+                                const audioUrl =
+                                  typeof navigator !== "undefined" &&
+                                  navigator.onLine === false
+                                    ? undefined
+                                    : await getCachedUrl(audioPath).catch(
+                                        () => undefined,
+                                      );
+                                const graded = await gradeAnswer({
+                                  unitId,
+                                  blockRef: responseBlockId,
+                                  questionKey: questionID,
+                                  answer: {
+                                    inputMethod: INPUT_METHOD.audio,
+                                    audioPath,
+                                    audioUrl,
+                                  },
+                                });
+                                const feedbackData = graded.result;
+                                const transcript = feedbackData?.transcript;
+                                if (transcript) {
                                   // Keep the transcript with the grade so the
                                   // instructor can see what was actually heard.
                                   saveGrade({
@@ -656,76 +648,38 @@ export function CustomAnswerView({
                                       transcript,
                                     },
                                   });
-                                  const { data, errors } =
-                                    await client.queries.verifyShortAnswer({
-                                      answer: transcript,
-                                      prompt: questionPrompt,
-                                      expected: expectedAnswer,
-                                      // eslint-disable-next-line i18next/no-literal-string -- model identifier
-                                      model: "gpt-3.5-turbo",
-                                      studentMemory,
-                                      contentContext,
-                                    });
-                                  if (!errors && data) {
-                                    const feedbackData =
-                                      parseShortAnswerResult(data);
-                                    recordResponse(
-                                      questionID,
-                                      buildResponse({
-                                        inputMethod: INPUT_METHOD.audio,
-                                        prompt: questionPrompt,
-                                        transcript,
-                                        result: feedbackData,
-                                        attemptId,
-                                      }),
-                                      { sameAttempt: true, attemptId },
-                                    );
-                                    setFeedback((prev) => ({
-                                      ...prev,
-                                      [questionID]: feedbackData,
-                                    }));
-                                    // Broadcast to collaborators via Yjs
-                                    workbook?.setFeedback?.(nodeKey, {
-                                      text: feedbackData?.reason || "",
-                                      timestamp: Date.now(),
-                                    });
-                                  } else {
-                                    // Keep the transcript even when grading fails.
-                                    recordResponse(
-                                      questionID,
-                                      buildResponse({
-                                        inputMethod: INPUT_METHOD.audio,
-                                        prompt: questionPrompt,
-                                        transcript,
-                                        result: {
-                                          error:
-                                            errors?.[0]?.message ||
-                                            GRADING_FAILED,
-                                        },
-                                        attemptId,
-                                      }),
-                                      { sameAttempt: true, attemptId },
-                                    );
-                                  }
                                 }
-                              } catch (err) {
-                                console.error(
-                                  "[CustomAnswerComponent] Audio verification error:",
-                                  err,
+                                recordResponse(
+                                  questionID,
+                                  buildResponse({
+                                    inputMethod: INPUT_METHOD.audio,
+                                    prompt: questionPrompt,
+                                    audioPath,
+                                    transcript,
+                                    result: feedbackData?.pending
+                                      ? undefined
+                                      : feedbackData?.error
+                                        ? { error: feedbackData.error || GRADING_FAILED }
+                                        : feedbackData,
+                                    attemptId,
+                                  }),
+                                  {
+                                    sameAttempt: true,
+                                    attemptId,
+                                    token: graded.token,
+                                    pending: graded.pending,
+                                  },
                                 );
-                                if (audioPath) {
-                                  recordResponse(
-                                    questionID,
-                                    buildResponse({
-                                      inputMethod: INPUT_METHOD.audio,
-                                      prompt: questionPrompt,
-                                      result: {
-                                        error: err?.message || String(err),
-                                      },
-                                      attemptId,
-                                    }),
-                                    { sameAttempt: true, attemptId },
-                                  );
+                                if (!feedbackData?.error && !feedbackData?.pending) {
+                                  setFeedback((prev) => ({
+                                    ...prev,
+                                    [questionID]: feedbackData,
+                                  }));
+                                  // Broadcast to collaborators via Yjs
+                                  workbook?.setFeedback?.(nodeKey, {
+                                    text: feedbackData?.reason || "",
+                                    timestamp: Date.now(),
+                                  });
                                 }
                               }
                             },
@@ -749,7 +703,6 @@ export function CustomAnswerView({
                       <SketchPad
                         excalidrawData={inProgress?.excalidrawData ?? {}}
                         className={className}
-                        expect={expectedAnswer}
                         questionID={questionID}
                         setFeedback={(data) => {
                           setFeedback((prev) => ({
@@ -762,15 +715,24 @@ export function CustomAnswerView({
                             timestamp: Date.now(),
                           });
                         }}
-                        onDrawingSaved={({ result, ...drawing }) =>
+                        gradeDrawing={(imageBase64) =>
+                          gradeAnswer({
+                            unitId,
+                            blockRef: responseBlockId,
+                            questionKey: questionID,
+                            answer: { inputMethod: INPUT_METHOD.drawing, imageBase64 },
+                          })
+                        }
+                        onDrawingSaved={({ result, token, pending, ...drawing }) =>
                           recordResponse(
                             questionID,
                             buildResponse({
                               inputMethod: INPUT_METHOD.drawing,
                               prompt: questionPrompt,
                               ...drawing,
-                              result,
+                              result: result?.pending ? undefined : result,
                             }),
+                            { token, pending },
                           )
                         }
                         feedback={feedback}
@@ -798,7 +760,7 @@ export default function CustomAnswerComponent({
   direction = "question-to-answer",
   responseBlockId,
 }) {
-  const { grade, saveGrade, workbook, createGrade, readOnly } =
+  const { grade, saveGrade, workbook, createGrade, readOnly, unit } =
     React.useContext(UnitContext);
   // Keep verify-context hook for parity (memory/personalization side effects).
   useVerifyContext();
@@ -823,6 +785,7 @@ export default function CustomAnswerComponent({
           workbook={workbook}
           responseBlockId={responseBlockId}
           createGrade={createGrade}
+          unitId={unit?.id}
         />
       </WorkbookBlockEnhancements>
     </div>

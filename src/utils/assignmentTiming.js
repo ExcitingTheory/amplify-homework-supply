@@ -67,11 +67,14 @@ function getMeetingTimeInfo(meetingDate, classSchedule = []) {
     .filter((entry) => entry && entry.startTime)
     .sort((a, b) => Number(a.dayOfWeek ?? 0) - Number(b.dayOfWeek ?? 0));
 
-  const matching =
-    schedule.find((entry) => {
-      const day = new Date(target);
-      return day.getDay() === Number(entry.dayOfWeek ?? 0);
-    }) || schedule[0];
+  // On a day the class does not meet there is no class start or end, so the
+  // chosen time is used as it is (as with no schedule at all). Borrowing
+  // another weekday's class time used to open work assigned on a weekend at,
+  // say, 10:30 that morning, though the instructor assigned it for now.
+  const matching = schedule.find((entry) => {
+    const day = new Date(target);
+    return day.getDay() === Number(entry.dayOfWeek ?? 0);
+  });
 
   if (!matching) {
     return {

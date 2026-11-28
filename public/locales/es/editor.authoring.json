@@ -12,6 +12,7 @@
     "meetingCalendar": "Fecha de entrega",
     "meetingDayHint": "Los puntos marcan los días de reunión de la sección.",
     "noDueDateSet": "Sin fecha de vencimiento establecida",
+    "removeAssignment": "Quitar la asignación de {section}",
     "noSectionSet": "Ninguna sección configurada",
     "retryEnabled": "Permitir a los estudiantes reintentar después de completar",
     "retryEnabledDescription": "Cuando está habilitado, los estudiantes ven un botón \"Intentar de nuevo\" en la pantalla de finalización.",

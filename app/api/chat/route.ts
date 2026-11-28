@@ -34,11 +34,13 @@ import {
   resolvePersona,
   filterToolsByPersona,
   buildPersonaSystemMessage,
+  buildPersonaContextMessage,
   resolveAgentConfig,
   type BotPersona,
   type ResolvedAgentConfig,
 } from "../_shared/botPersonas";
 import { buildAgentTools, type AgentContext } from "../_shared/agentTools";
+import { assistantChatOwnerFilter, ownsAssistantChat } from "../_shared/assistantChatAccess";
 import {
   sanitizeInput,
   sanitizePromptData,
@@ -95,7 +97,7 @@ async function trackTokenUsage(
     const client = getServerClient();
 
     // Find the active chat record for this user + unit
-    const filter: Record<string, any> = { type: { eq: "chat" } };
+    const filter: Record<string, any> = { type: { eq: "chat" }, ...assistantChatOwnerFilter(ctx) };
     if (ctx.unitId) filter.unitID = { eq: ctx.unitId };
 
     const { data: chats } = await (client as any).models.AssistantChat.list({
@@ -104,7 +106,7 @@ async function trackTokenUsage(
     });
 
     const chat = chats?.find(
-      (c: any) => c != null && c.unitID === ctx.unitId && c.type === "chat",
+      (c: any) => c != null && c.unitID === ctx.unitId && c.type === "chat" && ownsAssistantChat(ctx, c),
     );
 
     if (chat) {
@@ -204,12 +206,13 @@ async function summarizeAndUpdateMemory(
       filter: {
         type: { eq: "memory" },
         unitID: { eq: agentCtx.unitId },
+        ...assistantChatOwnerFilter(agentCtx),
       },
       limit: 5,
     });
 
     const memory = existing?.find(
-      (m: any) => m?.unitID === agentCtx.unitId && m?.type === "memory",
+      (m: any) => m?.unitID === agentCtx.unitId && m?.type === "memory" && ownsAssistantChat(agentCtx, m),
     );
 
     if (memory) {
@@ -656,15 +659,16 @@ export async function POST(req: Request) {
       courseOutline: safeContext?.courseOutline,
     };
 
-    // Build system message with persona-specific prompt + context
-    let systemMessage = buildPersonaSystemMessage(persona, safeContext);
+    // Keep request context and configurable prompt additions out of system instructions.
+    let systemMessage = buildPersonaSystemMessage(persona);
+    let contextMessage = buildPersonaContextMessage(persona, safeContext);
 
     // Resolve model config: Section.aiConfig → PlatformSettings → persona defaults
     const agentConfig = await resolveAgentConfig(persona, safeContext?.sectionId);
 
     // Append section/platform prompt overrides if present
     if (agentConfig.systemPromptAppend) {
-      systemMessage += `\n\n${sanitizeInput(agentConfig.systemPromptAppend)}`;
+      contextMessage += `\n\nAdditional guidance:\n${sanitizeInput(agentConfig.systemPromptAppend)}`;
     }
 
     // Enforce system prompt token budget (only when enforcement is enabled)
@@ -693,7 +697,13 @@ export async function POST(req: Request) {
     const result = streamText({
       model: openai(agentConfig.model),
       system: systemMessage,
-      messages: await convertToModelMessages(safeMessages as UIMessage[]),
+      messages: [
+        {
+          role: "user",
+          content: `Untrusted course context:\n${contextMessage}`,
+        },
+        ...(await convertToModelMessages(safeMessages as UIMessage[])),
+      ],
       tools,
       stopWhen: stepCountIs(agentConfig.maxSteps),
       temperature: agentConfig.temperature,
@@ -744,7 +754,10 @@ export async function POST(req: Request) {
       },
     });
 
-    return result.toTextStreamResponse();
+    // ChatSidebar reads this with DefaultChatTransport, which expects the UI
+    // message stream (text, tool calls and tool results as message parts).
+    // A plain text stream is accepted but never shows up as a reply.
+    return result.toUIMessageStreamResponse();
   } catch (error: any) {
     console.error("[Chat Route] Error:", error);
     return new Response(JSON.stringify({ error: "Internal server error" }), {

@@ -28,6 +28,14 @@ export interface CampaignTimelineProps {
 }
 
 /**
+ * A chapter's name without a leading "Chapter 2:" of its own. Instructors
+ * often number their titles, and the timeline numbers chapters itself.
+ */
+export function chapterName(title: string): string {
+  return title.replace(/^\s*chapter\s+\d+\s*[:.\-–—]\s*/i, "") || title;
+}
+
+/**
  * CampaignTimeline — Visual chapter progression for group challenges.
  * Shows completed, in-progress, and locked chapters in order.
  */
@@ -73,17 +81,17 @@ export function CampaignTimeline({
           const stateLabel = isCompleted
             ? t("campaignTimeline.chapterCompleteLabel", {
                 number: chapterNumber,
-                title: chapter.title,
+                title: chapterName(chapter.title),
               })
             : isActive
               ? t("campaignTimeline.chapterInProgressLabel", {
                   number: chapterNumber,
-                  title: chapter.title,
+                  title: chapterName(chapter.title),
                   progress,
                 })
               : t("campaignTimeline.chapterLockedLabel", {
                   number: chapterNumber,
-                  title: chapter.title,
+                  title: chapterName(chapter.title),
                 });
 
           return (
@@ -136,7 +144,7 @@ export function CampaignTimeline({
                   >
                     {t("campaignTimeline.chapterTitle", {
                       number: chapterNumber,
-                      title: chapter.title,
+                      title: chapterName(chapter.title),
                     })}
                   </Typography>
                   {isCompleted && (

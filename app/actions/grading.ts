@@ -1,17 +1,19 @@
-"use server";
-
 /**
- * AI Grading Server Actions
+ * Model-backed grading steps, used by server-side grading (gradingDeps.ts).
  *
- * Replaces the GraphQL → Lambda → OpenAI → Lambda → GraphQL round-trip with
- * a direct Server Action → OpenAI call. Eliminates Lambda cold starts (~300-1500ms)
- * and API Gateway overhead (~20ms).
+ * Plain server module, not a Server Action file. Every export of a
+ * "use server" module can be called from any browser with any arguments,
+ * and these take the expected answer as an argument, so they must not be
+ * reachable from the browser: a caller could have its own answer judged
+ * against an expected answer it chose. Browser code grades through the
+ * submitAnswer Server Action, which reads expected answers from the
+ * published unit and signs the verdict.
  *
  * Environment: OPENAI_API_KEY must be set in .env.local or deployment env vars.
  *
- * IMPORTANT: Return shapes must match what components expect:
- * - gradeDefinition → { answer: boolean, reason: string, score?: number }
- * - transcribeAudio → { answer: boolean, reason: string, transcript: string, score?: number, moderation?: object }
+ * Return shapes:
+ * - gradeDefinition → { answer: boolean, reason: string, score: number }
+ * - transcribeAudio → { answer: boolean, reason: string, transcript: string, score: number, moderation?: object }
  * - verifySketchImage → { answer: boolean, reason: string, accuracy: number }
  */
 
@@ -275,8 +277,7 @@ export async function gradeImage(params: {
  * Transcribe audio from a URL using Whisper, then verify against expected answer.
  * Includes moderation piggyback (same as old Lambda).
  *
- * Returns { answer: boolean, reason: string, transcript: string, score: number, moderation?: object }
- * matching what AnswerComponent and RecordingStudio2 expect:
+ * Returns { answer: boolean, reason: string, transcript: string, score: number, moderation?: object }:
  * - feedbackData?.answer (boolean)
  * - feedbackData?.reason (string)
  * - feedbackData?.moderation?.flagged (boolean)
@@ -420,7 +421,6 @@ export async function transcribeAudio(params: {
 
 /**
  * Verify a sketch/drawn image (base64) against expected content.
- * Used by SketchPad component.
  */
 export async function verifySketchImage(params: {
   expected: string;
