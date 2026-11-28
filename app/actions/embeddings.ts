@@ -9,19 +9,13 @@
 
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from "./embedding-constants";
 import { pipeline } from "@huggingface/transformers";
-import { useWritableModelCache } from "../api/_shared/transformersCache";
+import { configureServerModelLoading, loadOnce } from "../api/_shared/transformersCache";
 
 // Singleton pipeline cached across requests in the same server instance
-let embeddingPipeline: any = null;
-
-async function getEmbeddingPipeline() {
-  if (embeddingPipeline) return embeddingPipeline;
-  useWritableModelCache();
-  embeddingPipeline = await pipeline("feature-extraction", EMBEDDING_MODEL, {
-    dtype: "q8",
-  });
-  return embeddingPipeline;
-}
+const getEmbeddingPipeline = loadOnce<any>(() => {
+  configureServerModelLoading();
+  return pipeline("feature-extraction", EMBEDDING_MODEL, { dtype: "q8" });
+});
 
 export async function generateEmbedding(params: {
   content: string;

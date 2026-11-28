@@ -4576,6 +4576,11 @@ const ch2Response = await client.models.GroupChallenge.create({
       contributedAt: daysAgo(2),
     },
   ] as any,
+  // The leaderboard stream credits XP logs to the active chapter as it
+  // catches up, and the logs above (section 14) reach it after this create:
+  // without this they pushed the chapter past its target and ended it
+  // before anyone saw it.
+  creditedXpLogIds: xpLogs.map((log: any) => log.id).filter(Boolean),
 });
 
 // Chapter 3: The Summer Festival (locked, upcoming)

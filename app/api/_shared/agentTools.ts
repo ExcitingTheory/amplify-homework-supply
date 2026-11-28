@@ -12,7 +12,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { trace, SpanStatusCode } from "@opentelemetry/api";
 import { pipeline } from "@huggingface/transformers";
-import { useWritableModelCache } from "./transformersCache";
+import { configureServerModelLoading, loadOnce } from "./transformersCache";
 import {
   EMBEDDING_DIMENSIONS,
   EMBEDDING_MODEL,
@@ -187,18 +187,10 @@ async function getAgentTranslations(
 }
 
 // Singleton pipeline cached across requests in the same server instance
-let agentEmbeddingPipeline: any = null;
-
-async function getAgentEmbeddingPipeline() {
-  if (agentEmbeddingPipeline) return agentEmbeddingPipeline;
-  useWritableModelCache();
-  agentEmbeddingPipeline = await pipeline(
-    "feature-extraction",
-    EMBEDDING_MODEL,
-    { dtype: "q8" },
-  );
-  return agentEmbeddingPipeline;
-}
+const getAgentEmbeddingPipeline = loadOnce<any>(() => {
+  configureServerModelLoading();
+  return pipeline("feature-extraction", EMBEDDING_MODEL, { dtype: "q8" });
+});
 
 async function embedQuery(text: string, _apiKey: string): Promise<number[]> {
   const pipe = await getAgentEmbeddingPipeline();
