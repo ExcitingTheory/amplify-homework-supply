@@ -231,6 +231,45 @@ export const UpNext: Story = {
   },
 };
 
+/**
+ * The dashboard's "Today" card sits on the hero gradient (DashboardClient passes
+ * onGradient). Every chip on it, including the "Save offline" prefetch chip, must be
+ * white: dark chip text is unreadable on the gradient.
+ */
+export const OnHeroGradient: Story = {
+  args: {
+    assignment: {
+      ...baseAssignment,
+      dueDate: new Date(Date.now() + 2 * 86400000).toISOString(),
+    },
+    unit: baseUnit,
+    onGradient: true,
+    eyebrowLabel: "Today",
+    hideThumbnail: true,
+  },
+  decorators: [
+    (Story) => (
+      // The default theme's heroCardGradient (src/themes/editorThemes.ts).
+      <div
+        style={{
+          padding: 24,
+          borderRadius: 16,
+          background:
+            "linear-gradient(135deg, rgba(76,107,135,0.92) 0%, rgba(47,125,108,0.95) 100%)",
+        }}
+      >
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const chip = await canvas.findByText(/Save offline/i, undefined, { timeout: 5000 });
+    // MUI's default chip text is rgba(0, 0, 0, 0.87); on the gradient it must be white.
+    expect(getComputedStyle(chip.closest(".MuiChip-root")!).color).toBe("rgb(255, 255, 255)");
+  },
+};
+
 export const EasyDifficulty: Story = {
   args: {
     assignment: baseAssignment,

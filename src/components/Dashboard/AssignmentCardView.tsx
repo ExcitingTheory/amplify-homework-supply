@@ -267,6 +267,20 @@ export function AssignmentCardView({
         "& .MuiChip-icon": { color: "common.white" },
       }
     : {};
+  // The prefetch badge ("Save offline") arrives as a ready-made node, so its chip
+  // can't take gradientTextSx directly; restyle it from here instead. Without this
+  // it keeps the theme's dark text, which is unreadable on the gradient.
+  const gradientBadgeSx = onGradient
+    ? {
+        "& .MuiChip-root": {
+          color: "common.white",
+          borderColor: alpha("#fff", 0.6),
+          bgcolor: "transparent",
+        },
+        "& .MuiChip-root .MuiChip-icon": { color: "common.white" },
+        "& .MuiIconButton-root": { color: "common.white" },
+      }
+    : {};
 
   return (
     <Box sx={{ position: "relative" }}>
@@ -506,7 +520,7 @@ export function AssignmentCardView({
                 {t("estimatedMinutes", { minutes: estimatedMinutes })}
               </Typography>
             )}
-            <Box sx={{ display: { xs: "none", sm: "block" } }}>
+            <Box sx={{ display: { xs: "none", sm: "block" }, ...gradientBadgeSx }}>
               {prefetchBadge}
             </Box>
             {isCompleted && nailedItCount > 0 && (
