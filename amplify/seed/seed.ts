@@ -127,6 +127,11 @@ import { embeddingKey } from "../../src/utils/embeddingKey";
 import { unitDraftKey } from "../../src/utils/unitDraftPaths";
 import { JAPANESE_NUMBERS_UNIT, japaneseNumbersContent } from "./japaneseNumbersUnit";
 import { TOKYO_QUEST_CHAPTERS, TOKYO_QUEST_TEXT } from "./tokyoQuestCampaign";
+import {
+  buildDemoAnalytics,
+  DEMO_ANALYTICS_DAYS_AFTER,
+  DEMO_ANALYTICS_DAYS_BEFORE,
+} from "./demoAnalytics";
 
 const seedDir = dirname(fileURLToPath(import.meta.url));
 const mocksDir = resolve(seedDir, "../../test/mocks");
@@ -5487,10 +5492,9 @@ console.log(`✅ Authenticated as admin (sub: ${adminSession.userSub})`);
 // PlatformSettings was created earlier, before Thoth analysis.
 
 // ========================================================================
-// SECTION: Seed Analytics Summary Data (30 days of mock data)
+// SECTION: Seed Analytics Summary Data (growing sample series)
 // ========================================================================
 console.log("\n📈 Creating analytics summary seed data...");
-
 // AnalyticsSummary is Admins-only for writes, so this runs inside the admin
 // session above. Fail fast rather than surfacing opaque NoSignedUser errors
 // from every concurrent write.
@@ -5498,95 +5502,13 @@ if (!adminSession.tokens?.accessToken) {
   throw new Error("Admin session has no tokens for analytics seeding");
 }
 
-function randomBetween(min: number, max: number): number {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
-}
+// Platform + per-section rows from DEMO_ANALYTICS_DAYS_BEFORE days ago to
+// DEMO_ANALYTICS_DAYS_AFTER days ahead, so the admin analytics page shows
+// steady growth and stays current (see ./demoAnalytics).
+const analyticsSeedData: Schema["AnalyticsSummary"]["createType"][] =
+  buildDemoAnalytics(sections.map((section) => section.id));
 
-const analyticsSeedData: Schema["AnalyticsSummary"]["createType"][] = [];
-const analyticsNow = new Date();
-for (let i = 29; i >= 0; i--) {
-  const d = new Date(analyticsNow);
-  d.setDate(d.getDate() - i);
-  const dateStr = d.toISOString().split("T")[0];
-
-  // Weekend days have lower engagement
-  const isWeekend = d.getDay() === 0 || d.getDay() === 6;
-  const dauBase = isWeekend ? 5 : 20;
-  const dau = randomBetween(dauBase, dauBase + 15);
-  const sessions = randomBetween(dau, dau * 3);
-  const pageViews = randomBetween(sessions * 3, sessions * 8);
-  const gradesSubmitted = randomBetween(isWeekend ? 2 : 8, isWeekend ? 8 : 25);
-  const workbooksStarted = gradesSubmitted + randomBetween(2, 8);
-  const avgAccuracy = randomBetween(65, 95);
-  const avgSessionMs = randomBetween(180_000, 900_000); // 3-15 min
-  const avgEngagedMs = randomBetween(120_000, 600_000); // 2-10 min per grade
-
-  // Platform-wide summary (no sectionId)
-  analyticsSeedData.push({
-    date: dateStr,
-    scope: "platform",
-    scopeId: "all",
-    dailyActiveUsers: dau,
-    totalPageViews: pageViews,
-    totalSessions: sessions,
-    avgSessionDurationMs: avgSessionMs,
-    totalEngagedTimeMs: avgEngagedMs * gradesSubmitted,
-    avgEngagedTimeMs: avgEngagedMs,
-    gradesSubmitted,
-    avgAccuracy,
-    workbooksStarted,
-    workbooksCompleted: gradesSubmitted,
-    studentChatMessagesSent: randomBetween(4, 30),
-    instructorChatMessagesSent: randomBetween(1, 10),
-    documentsAnalyzed: randomBetween(0, 5),
-    topPages: JSON.stringify([
-      { path: "/workbook", views: randomBetween(20, 80) },
-      { path: "/", views: randomBetween(15, 50) },
-      { path: "/skills", views: randomBetween(5, 30) },
-      { path: "/section", views: randomBetween(5, 20) },
-    ]),
-  });
-
-  // Per-section summaries — each section gets proportional subset of platform data
-  for (const section of sections) {
-    const sectionDau = randomBetween(
-      Math.max(1, Math.floor(dau * 0.3)),
-      Math.floor(dau * 0.6),
-    );
-    const sectionGrades = randomBetween(
-      Math.max(1, Math.floor(gradesSubmitted * 0.2)),
-      Math.floor(gradesSubmitted * 0.5),
-    );
-    const sectionStarted = sectionGrades + randomBetween(1, 3);
-    const sectionEngagedMs = randomBetween(120_000, 600_000);
-
-    analyticsSeedData.push({
-      date: dateStr,
-      scope: "section",
-      scopeId: section.id,
-      sectionId: section.id,
-      dailyActiveUsers: sectionDau,
-      totalPageViews: randomBetween(sectionDau * 3, sectionDau * 8),
-      totalSessions: randomBetween(sectionDau, sectionDau * 2),
-      avgSessionDurationMs: randomBetween(180_000, 600_000),
-      totalEngagedTimeMs: sectionEngagedMs * sectionGrades,
-      avgEngagedTimeMs: sectionEngagedMs,
-      gradesSubmitted: sectionGrades,
-      avgAccuracy: randomBetween(60, 98),
-      workbooksStarted: sectionStarted,
-      workbooksCompleted: sectionGrades,
-      studentChatMessagesSent: randomBetween(1, 12),
-      instructorChatMessagesSent: randomBetween(0, 4),
-      documentsAnalyzed: randomBetween(0, 2),
-      topPages: JSON.stringify([
-        { path: "/workbook", views: randomBetween(5, 30) },
-        { path: `/section/${section.id}`, views: randomBetween(3, 15) },
-      ]),
-    });
-  }
-}
-
-const ANALYTICS_BATCH_SIZE = 10;
+const ANALYTICS_BATCH_SIZE = 25;
 const analyticsErrors: unknown[] = [];
 const analyticsSummaries: Schema["AnalyticsSummary"]["type"][] = [];
 for (let i = 0; i < analyticsSeedData.length; i += ANALYTICS_BATCH_SIZE) {
@@ -5607,7 +5529,7 @@ if (analyticsErrors.length > 0) {
   );
 }
 console.log(
-  `✅ Created ${analyticsSummaries.length}/${analyticsSeedData.length} analytics summary records (30 days, platform + per-section)`,
+  `✅ Created ${analyticsSummaries.length}/${analyticsSeedData.length} analytics summary records (${DEMO_ANALYTICS_DAYS_BEFORE} days back, ${DEMO_ANALYTICS_DAYS_AFTER} ahead, platform + per-section)`,
 );
 
 await signOut();

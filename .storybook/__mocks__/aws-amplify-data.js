@@ -757,7 +757,19 @@ const mockClient = {
     WorkbookComment: createMockModel("WorkbookComment"),
     GradeResponse: createMockModel("GradeResponse"),
     AgentJob: createMockModel("AgentJob"),
-    AnalyticsSummary: createMockModel("AnalyticsSummary"),
+    AnalyticsSummary: {
+      ...createMockModel("AnalyticsSummary"),
+      // byScope secondary index (scope + date), used by the admin analytics page
+      listAnalyticsSummaryByScopeAndDate: async ({ scope, date }, options = {}) =>
+        createMockModel("AnalyticsSummary").list({
+          ...options,
+          filter: {
+            ...(options.filter || {}),
+            scope: { eq: scope },
+            ...(date ? { date } : {}),
+          },
+        }),
+    },
     SectionProgress: createMockModel("SectionProgress"),
   },
 

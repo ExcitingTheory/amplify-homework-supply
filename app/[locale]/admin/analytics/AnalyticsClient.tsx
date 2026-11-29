@@ -35,29 +35,47 @@ import {
   type Anomaly,
   type TrendPoint,
 } from "./analyticsInsights";
+import {
+  periodTrend,
+  rollupByDate,
+  splitPeriods,
+  utcDateRange,
+  type AnalyticsSummaryRecord,
+  type DailyAnalytics,
+  type TrendInfo,
+} from "./analyticsRollup";
 
 // ============================================================================
-// Types
+// Data
 // ============================================================================
 
-interface AnalyticsSummaryRecord {
-  id: string;
-  date: string;
-  sectionId?: string | null;
-  dailyActiveUsers: number;
-  totalPageViews: number;
-  totalSessions: number;
-  avgSessionDurationMs?: number | null;
-  totalEngagedTimeMs: number;
-  avgEngagedTimeMs?: number | null;
-  gradesSubmitted: number;
-  avgAccuracy?: number | null;
-  workbooksStarted: number;
-  workbooksCompleted: number;
-  studentChatMessagesSent?: number;
-  instructorChatMessagesSent?: number;
-  documentsAnalyzed: number;
-  topPages?: { path: string; views: number }[] | null;
+/**
+ * Loads every AnalyticsSummary row for one scope between two dates through
+ * the byScope (scope + date) index, following nextToken until the end so a
+ * busy range isn't cut off at the first page.
+ */
+async function fetchScopeRange(
+  scope: "platform" | "section",
+  start: string,
+  end: string,
+  sectionId?: string,
+): Promise<AnalyticsSummaryRecord[]> {
+  const model = (getAmplifyClient().models as any).AnalyticsSummary;
+  const items: AnalyticsSummaryRecord[] = [];
+  let nextToken: string | null | undefined;
+  do {
+    const response = await model.listAnalyticsSummaryByScopeAndDate(
+      { scope, date: { between: [start, end] } },
+      {
+        filter: sectionId ? { sectionId: { eq: sectionId } } : undefined,
+        limit: 1000,
+        nextToken,
+      },
+    );
+    for (const item of response?.data || []) if (item) items.push(item);
+    nextToken = response?.nextToken;
+  } while (nextToken);
+  return items;
 }
 
 // ============================================================================
@@ -76,45 +94,13 @@ function formatDuration(ms: number | null | undefined): string {
   return `${hours}h ${remainingMinutes}m`;
 }
 
-function getDateRange(days: number): string[] {
-  const dates: string[] = [];
-  const now = new Date();
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(now);
-    d.setDate(d.getDate() - i);
-    dates.push(d.toISOString().split("T")[0]);
-  }
-  return dates;
-}
-
-interface TrendInfo {
-  direction: "up" | "down" | "flat";
-  changePct: number;
-}
-
-/** First-half vs second-half of the selected date range — a simple, dependency-free trend signal. */
-function computeTrend(
-  summaries: AnalyticsSummaryRecord[],
-  extract: (s: AnalyticsSummaryRecord) => number,
-): TrendInfo | undefined {
-  if (summaries.length < 4) return undefined;
-  const midpoint = Math.floor(summaries.length / 2);
-  const average = (records: AnalyticsSummaryRecord[]) =>
-    records.reduce((sum, s) => sum + extract(s), 0) / (records.length || 1);
-  const firstHalfAvg = average(summaries.slice(0, midpoint));
-  const secondHalfAvg = average(summaries.slice(midpoint));
-  if (firstHalfAvg === 0 && secondHalfAvg === 0) return undefined;
-  const changePct =
-    firstHalfAvg === 0
-      ? 100
-      : Math.round(((secondHalfAvg - firstHalfAvg) / firstHalfAvg) * 100);
-  // Treat small fluctuations (< 3%) as flat rather than noisy up/down churn.
-  const direction =
-    Math.abs(changePct) < 3 ? "flat" : changePct > 0 ? "up" : "down";
-  return { direction, changePct };
-}
-
-function TrendIndicator({ trend }: { trend: TrendInfo }) {
+function TrendIndicator({
+  trend,
+  comparedTo,
+}: {
+  trend: TrendInfo;
+  comparedTo?: string;
+}) {
   const Icon =
     trend.direction === "up"
       ? ArrowUpwardIcon
@@ -127,8 +113,17 @@ function TrendIndicator({ trend }: { trend: TrendInfo }) {
       : trend.direction === "down"
         ? "error.main"
         : "text.secondary";
+  const label =
+    trend.direction === "flat"
+      ? `About the same as ${comparedTo ?? "the previous period"}`
+      : `${trend.direction === "up" ? "Up" : "Down"} ${Math.abs(trend.changePct)}% from ${comparedTo ?? "the previous period"}`;
   return (
     <Box
+      role="img"
+      aria-label={label}
+      title={label}
+      data-testid="analytics-trend"
+      data-direction={trend.direction}
       sx={{ display: "inline-flex", alignItems: "center", gap: 0.25, color }}
     >
       <Icon sx={{ fontSize: "0.9rem" }} />
@@ -150,6 +145,7 @@ function StatCard({
   loading,
   icon,
   trend,
+  comparedTo,
 }: {
   title: string;
   value: string | number;
@@ -157,6 +153,7 @@ function StatCard({
   loading?: boolean;
   icon?: React.ReactNode;
   trend?: TrendInfo;
+  comparedTo?: string;
 }) {
   return (
     <Card
@@ -187,7 +184,7 @@ function StatCard({
             <Typography variant="h4" component="div">
               {value}
             </Typography>
-            {trend && <TrendIndicator trend={trend} />}
+            {trend && <TrendIndicator trend={trend} comparedTo={comparedTo} />}
           </Box>
         )}
         {subtitle && (
@@ -212,46 +209,51 @@ const DATE_RANGE_OPTIONS = [
 // ============================================================================
 
 function AnalyticsDashboard() {
-  const [summaries, setSummaries] = React.useState<AnalyticsSummaryRecord[]>(
-    [],
-  );
+  // One rolled-up row per day for the selected range and for the equal-length
+  // range before it (used only for the trend arrows).
+  const [summaries, setSummaries] = React.useState<DailyAnalytics[]>([]);
+  const [previousSummaries, setPreviousSummaries] = React.useState<
+    DailyAnalytics[]
+  >([]);
   const [loading, setLoading] = React.useState(true);
   const [dateRange, setDateRange] = React.useState(7);
   const [selectedSection, setSelectedSection] = React.useState<string>(ALL_SECTIONS_ID);
+  const comparedTo = `the previous ${dateRange} days`;
 
   React.useEffect(() => {
+    let cancelled = false;
     async function fetchSummaries() {
       setLoading(true);
       try {
-        const client = getAmplifyClient();
-        const dates = getDateRange(dateRange);
-        const filter: any = {
-          date: { between: [dates[0], dates[dates.length - 1]] },
-        };
-        if (selectedSection === ALL_SECTIONS_ID) {
-          filter.sectionId = { attributeExists: false };
-        } else {
-          filter.sectionId = { eq: selectedSection };
-        }
-        const { data: items } = await (
-          client.models as any
-        ).AnalyticsSummary.list({
-          filter,
-        });
-        const valid = (items || []).filter(
-          (item: any) => item != null,
-        ) as AnalyticsSummaryRecord[];
-        valid.sort((a: AnalyticsSummaryRecord, b: AnalyticsSummaryRecord) =>
-          a.date.localeCompare(b.date),
+        // The selected range plus the same number of days before it.
+        const dates = utcDateRange(dateRange * 2);
+        const records =
+          selectedSection === ALL_SECTIONS_ID
+            ? await fetchScopeRange("platform", dates[0], dates[dates.length - 1])
+            : await fetchScopeRange(
+                "section",
+                dates[0],
+                dates[dates.length - 1],
+                selectedSection,
+              );
+        const { current, previous } = splitPeriods(
+          rollupByDate(records),
+          dateRange,
         );
-        setSummaries(valid);
+        if (!cancelled) {
+          setSummaries(current);
+          setPreviousSummaries(previous);
+        }
       } catch (err) {
         console.warn("[Analytics] Failed to fetch summaries:", err);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
     fetchSummaries();
+    return () => {
+      cancelled = true;
+    };
   }, [dateRange, selectedSection]);
 
   // Aggregate stats across the date range
@@ -328,34 +330,34 @@ function AnalyticsDashboard() {
     };
   }, [summaries]);
 
-  // First-half vs second-half trend per stat card metric
-  const statTrends = React.useMemo(
-    () => ({
-      dau: computeTrend(summaries, (s) => s.dailyActiveUsers || 0),
-      pageViews: computeTrend(summaries, (s) => s.totalPageViews || 0),
-      sessions: computeTrend(summaries, (s) => s.totalSessions || 0),
-      avgSession: computeTrend(summaries, (s) => s.avgSessionDurationMs || 0),
-      engagedTime: computeTrend(summaries, (s) => s.totalEngagedTimeMs || 0),
-      avgEngaged: computeTrend(summaries, (s) => s.avgEngagedTimeMs || 0),
-      started: computeTrend(summaries, (s) => s.workbooksStarted || 0),
-      completed: computeTrend(summaries, (s) => s.workbooksCompleted || 0),
-      grades: computeTrend(summaries, (s) => s.gradesSubmitted || 0),
-      avgAccuracy: computeTrend(summaries, (s) => s.avgAccuracy || 0),
-      chatMessages: computeTrend(
-        summaries,
-        (s) =>
-          (s.studentChatMessagesSent || 0) +
-          (s.instructorChatMessagesSent || 0),
+  // Each stat card's daily average vs the previous period of the same length
+  const statTrends = React.useMemo(() => {
+    const trend = (extract: (s: DailyAnalytics) => number | null) =>
+      periodTrend(summaries, previousSummaries, extract);
+    return {
+      dau: trend((s) => s.dailyActiveUsers),
+      pageViews: trend((s) => s.totalPageViews),
+      sessions: trend((s) => s.totalSessions),
+      avgSession: trend((s) => s.avgSessionDurationMs),
+      engagedTime: trend((s) => s.totalEngagedTimeMs),
+      avgEngaged: trend((s) =>
+        s.gradesSubmitted ? s.totalEngagedTimeMs / s.gradesSubmitted : null,
       ),
-      documents: computeTrend(summaries, (s) => s.documentsAnalyzed || 0),
-    }),
-    [summaries],
-  );
+      started: trend((s) => s.workbooksStarted),
+      completed: trend((s) => s.workbooksCompleted),
+      grades: trend((s) => s.gradesSubmitted),
+      avgAccuracy: trend((s) => s.avgAccuracy),
+      chatMessages: trend(
+        (s) => s.studentChatMessagesSent + s.instructorChatMessagesSent,
+      ),
+      documents: trend((s) => s.documentsAnalyzed),
+    };
+  }, [summaries, previousSummaries]);
 
   // Per-day trend series for the chart cards
   const trendSeries = React.useMemo(() => {
     const toPoints = (
-      extract: (s: AnalyticsSummaryRecord) => number,
+      extract: (s: DailyAnalytics) => number,
     ): TrendPoint[] =>
       summaries.map((s) => ({ date: s.date, value: extract(s) }));
     return {
@@ -432,7 +434,12 @@ function AnalyticsDashboard() {
           gap: 2,
         }}
       >
-        <Typography variant="h4">Platform Analytics</Typography>
+        <Box>
+          <Typography variant="h4">Platform Analytics</Typography>
+          <Typography variant="body2" color="text.secondary">
+            Arrows compare each figure with {comparedTo}.
+          </Typography>
+        </Box>
         <Box sx={{ display: "flex", gap: 2 }}>
           <AdminSectionSelect
             value={selectedSection}
@@ -488,6 +495,7 @@ function AnalyticsDashboard() {
             loading={loading}
             icon={<PeopleIcon fontSize="small" />}
             trend={statTrends.dau}
+            comparedTo={comparedTo}
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -497,6 +505,7 @@ function AnalyticsDashboard() {
             loading={loading}
             icon={<VisibilityIcon fontSize="small" />}
             trend={statTrends.pageViews}
+            comparedTo={comparedTo}
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -506,6 +515,7 @@ function AnalyticsDashboard() {
             loading={loading}
             icon={<DevicesIcon fontSize="small" />}
             trend={statTrends.sessions}
+            comparedTo={comparedTo}
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -515,6 +525,7 @@ function AnalyticsDashboard() {
             loading={loading}
             icon={<AccessTimeIcon fontSize="small" />}
             trend={statTrends.avgSession}
+            comparedTo={comparedTo}
           />
         </Grid>
       </Grid>
@@ -531,6 +542,7 @@ function AnalyticsDashboard() {
             loading={loading}
             icon={<TimerIcon fontSize="small" />}
             trend={statTrends.engagedTime}
+            comparedTo={comparedTo}
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -540,6 +552,7 @@ function AnalyticsDashboard() {
             loading={loading}
             icon={<HourglassBottomIcon fontSize="small" />}
             trend={statTrends.avgEngaged}
+            comparedTo={comparedTo}
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -549,6 +562,7 @@ function AnalyticsDashboard() {
             loading={loading}
             icon={<PlayCircleOutlineIcon fontSize="small" />}
             trend={statTrends.started}
+            comparedTo={comparedTo}
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -563,6 +577,7 @@ function AnalyticsDashboard() {
             loading={loading}
             icon={<CheckCircleIcon fontSize="small" />}
             trend={statTrends.completed}
+            comparedTo={comparedTo}
           />
         </Grid>
       </Grid>
@@ -579,6 +594,7 @@ function AnalyticsDashboard() {
             loading={loading}
             icon={<AssignmentTurnedInIcon fontSize="small" />}
             trend={statTrends.grades}
+            comparedTo={comparedTo}
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -588,6 +604,7 @@ function AnalyticsDashboard() {
             loading={loading}
             icon={<GradeIcon fontSize="small" />}
             trend={statTrends.avgAccuracy}
+            comparedTo={comparedTo}
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -597,6 +614,7 @@ function AnalyticsDashboard() {
             loading={loading}
             icon={<ChatBubbleOutlineIcon fontSize="small" />}
             trend={statTrends.chatMessages}
+            comparedTo={comparedTo}
           />
         </Grid>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -606,6 +624,7 @@ function AnalyticsDashboard() {
             loading={loading}
             icon={<DescriptionIcon fontSize="small" />}
             trend={statTrends.documents}
+            comparedTo={comparedTo}
           />
         </Grid>
       </Grid>
@@ -691,7 +710,7 @@ function AnalyticsDashboard() {
                 <tbody>
                   {summaries.map((s) => (
                     <tr
-                      key={s.id}
+                      key={s.date}
                       style={{ borderBottom: "1px solid #f0f0f0" }}
                     >
                       <td style={{ padding: "8px 16px" }}>{s.date}</td>
