@@ -1,9 +1,10 @@
 /**
  * Sample AnalyticsSummary rows for seeded sandboxes and the public demo.
  *
- * The series grows about 0.7% a day, so any date range on the admin analytics
- * page is up on the range before it. Days follow a school-week rhythm (quiet
- * weekends) with a little noise. The numbers are deterministic for a given
+ * The series grows about 0.8% a day, so any date range on the admin analytics
+ * page is up on the range before it and its charts climb. There's no weekly
+ * rhythm (a weekend dip at the end of a 7-day chart reads as a decline) and
+ * only slight noise. The numbers are deterministic for a given
  * run date: noise is keyed by date, so the same date always gets the same
  * values, and re-running updates rows instead of reshuffling them.
  *
@@ -16,16 +17,15 @@
 export const DEMO_ANALYTICS_DAYS_BEFORE = 180;
 export const DEMO_ANALYTICS_DAYS_AFTER = 365;
 
-/** Daily active users on the run date (a weekday at 1.0). */
-const BASE_DAILY_ACTIVE_USERS = 28;
+/** Platform daily active users on the run date. */
+const BASE_DAILY_ACTIVE_USERS = 40;
 /** Compound daily growth: about +6% week on week, +27% month on month. */
 const DAILY_GROWTH = 0.008;
-/** Relative spread of the day-to-day noise on each metric. */
-const NOISE = 0.025;
+/** Relative spread of the day-to-day noise. Kept below a day's growth so the
+ * 7-day charts, which scale to their own min and max, climb instead of zigzag. */
+const NOISE = 0.003;
 /** Spread of the per-user ratios (sessions, views, grades...) around their typical value. */
-const RATIO_NOISE = 0.01;
-/** Activity by UTC weekday, Sunday first. */
-const WEEKDAY_FACTOR = [0.88, 1.0, 1.03, 1.02, 0.99, 0.94, 0.86];
+const RATIO_NOISE = 0.002;
 /** Share of platform activity in each section, in seed order. */
 const SECTION_SHARES = [0.56, 0.38, 0.3, 0.24];
 
@@ -80,11 +80,10 @@ function buildRow(
   const day = date.toISOString().slice(0, 10);
   const key = (metric: string) => `${day}:${scopeId}:${metric}`;
   const level = BASE_DAILY_ACTIVE_USERS * Math.exp(DAILY_GROWTH * offsetDays);
-  const weekday = WEEKDAY_FACTOR[date.getUTCDay()];
 
   // One activity swing per day drives every count, the way a busy day is busy
   // across the board; per-user ratios only wobble a little on top of it.
-  const activity = noisy(level * weekday * share, key("activity"));
+  const activity = noisy(level * share, key("activity"));
   const dailyActiveUsers = Math.max(1, Math.round(activity));
   const totalSessions = Math.max(dailyActiveUsers, Math.round(activity * noisy(1.9, key("sessions"), RATIO_NOISE)));
   const totalPageViews = Math.round(totalSessions * noisy(6.2, key("views"), RATIO_NOISE));
@@ -92,7 +91,7 @@ function buildRow(
   const avgSessionDurationMs = Math.round(noisy((7.5 + 0.004 * offsetDays) * 60_000, key("session")));
   const gradesSubmitted = Math.round(activity * noisy(0.72, key("grades"), RATIO_NOISE));
   const avgAccuracy =
-    Math.round(Math.min(96, Math.max(60, 81 + 0.03 * offsetDays + 1.2 * jitter(key("accuracy")))) * 10) / 10;
+    Math.round(Math.min(96, Math.max(60, 81 + 0.05 * offsetDays + 0.15 * jitter(key("accuracy")))) * 10) / 10;
   const workbooksStarted = Math.max(gradesSubmitted, Math.round(gradesSubmitted * noisy(1.25, key("started"), RATIO_NOISE)));
   const completionRate = Math.min(0.95, 0.78 + 0.0004 * offsetDays + 0.02 * jitter(key("completed")));
   const workbooksCompleted = Math.min(workbooksStarted, Math.round(workbooksStarted * completionRate));
