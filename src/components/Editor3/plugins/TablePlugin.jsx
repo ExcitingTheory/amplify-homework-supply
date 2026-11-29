@@ -101,14 +101,11 @@ export function InsertNewTableDialog({editor, onClose}) {
 
     return (
         <>
-        <MenuItem
-        
-        onClick={handleOpen}
-        >
-
-            <TableViewIcon />{t('tablePlugin.table')}
-              <span className="text">Table</span>
-            </MenuItem>
+        <MenuItem tabIndex={-1} onClick={handleOpen} className="item">
+            <TableViewIcon />
+            &nbsp;
+            <span className="text">{t('tablePlugin.table')}</span>
+        </MenuItem>
             <Box sx={{
                 display: 'flex',
                 alignItems: 'center',
