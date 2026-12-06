@@ -11,6 +11,7 @@ import {
   type VocabularySelection,
   type VocabularyCandidate,
 } from "./vocabularySelection.js";
+import { entryWithWrappedLines, isHeadingLike, pageLines } from "./sourceLines.js";
 
 export type AnalysisProfile = "standard" | "exhaustive";
 
@@ -477,34 +478,37 @@ export function segmentTextIntoPages(text: string): AnalysisPage[] {
  * Headings and titles share the `Label: value` / `term — definition` shapes
  * but are not facts, so the model rightly never extracts them.
  */
-function isHeadingLike(line: string): boolean {
-  if (/^#{1,6}\s/.test(line)) return true;
-  if (/^(?:chapter|section|unit|part|lesson|module|appendix)\b/i.test(line)) {
-    return true;
-  }
-  // "All caps" only means something for scripts that have case.
-  const isAllCaps = /\p{Lu}/u.test(line) && !/\p{Ll}/u.test(line);
-  const words = line.match(/\p{L}{2,}/gu) ?? [];
-  return isAllCaps && words.length >= 3;
-}
+const LABEL_ENTRY = /^([^:\n]{1,100}):\s*(\S.*)$/;
+const opensBracket = (text: string) =>
+  (text.match(/[([]/g) ?? []).length > (text.match(/[)\]]/g) ?? []).length;
+const GLOSSARY_ENTRY = /^([^—–-]{1,100}?)\s+[—–-]\s+(\S.*)$/;
 
 export function extractCoverageCandidates(
   page: AnalysisPage,
 ): CoverageCandidate[] {
   const entries: Array<{ kind: "label" | "glossary"; candidate: CoverageCandidate }> =
     [];
-  for (const rawLine of page.text.split(/\r?\n/)) {
-    const sourceText = rawLine.trim();
-    if (!sourceText || isHeadingLike(sourceText)) continue;
+  const lines = pageLines(page.text);
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index].text;
+    if (!line || isHeadingLike(line)) continue;
+    if (!LABEL_ENTRY.test(line) && !GLOSSARY_ENTRY.test(line)) continue;
+    // An entry that ran past the margin goes on in the next lines.
+    const entry = entryWithWrappedLines(page.text, lines, index);
+    index = entry.lastIndex;
+    const { sourceText } = entry;
 
-    const labelMatch = sourceText.match(/^([^:\n]{1,100}):\s*(\S.*)$/);
-    const glossaryMatch = labelMatch
-      ? null
-      : sourceText.match(/^([^—–-]{1,100}?)\s+[—–-]\s+(\S.*)$/);
+    // A colon inside brackets ("Mitochondria (singular: mitochondrion) - ...")
+    // is not a label.
+    const label = entry.text.match(LABEL_ENTRY);
+    const labelMatch = label && !opensBracket(label[1]) ? label : null;
+    const glossaryMatch = labelMatch ? null : entry.text.match(GLOSSARY_ENTRY);
     const match = labelMatch ?? glossaryMatch;
     if (!match) continue;
 
-    const field = match[1].trim();
+    const field = labelMatch
+      ? match[1].trim()
+      : match[1].replace(/\s*\(singular:[^)]+\)\s*$/i, "").trim();
     const answer = match[2].trim();
     if (field && answer) {
       entries.push({
@@ -527,7 +531,8 @@ export function analyzePageWithoutLLM(
   vocabularyCandidates: VocabularyCandidate[] = [],
 ): AnalysisResult {
   const questionsJSON = extractCoverageCandidates(page).map((candidate) => {
-    const isLabel = /^([^:\n]{1,100}):\s*(\S.*)$/.test(candidate.sourceText);
+    const label = candidate.sourceText.replace(/\s*\r?\n\s*/g, " ").match(LABEL_ENTRY);
+    const isLabel = Boolean(label && !opensBracket(label[1]));
     const subject = isLabel ? "Document" : candidate.field;
     const field = isLabel ? candidate.field : "definition";
     return {
@@ -1033,7 +1038,9 @@ async function analyzeExhaustivePage(
   // Labelled lines in the header context are extractable facts; a gap-fill
   // that sees them answers about those instead of the lines it was asked for.
   const labelledLines = new Set(
-    extractCoverageCandidates(page).map(({ sourceText }) => sourceText),
+    extractCoverageCandidates(page).flatMap(({ sourceText }) =>
+      sourceText.split(/\r?\n/).map((line) => line.trim()),
+    ),
   );
   const gapFillContext = page.text
     .split(/\r?\n/)

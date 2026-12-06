@@ -27,6 +27,7 @@ import {
   placeMeaningAfterWordBlocks,
   resolveSuggestionReferences,
 } from "./suggestionReferences";
+import { definitionsAsWordCards } from "./wordCardDefinitions";
 
 function categorizeNode(node) {
   if (!node) return null;
@@ -135,7 +136,11 @@ export default function BlockSuggestionPlugin({ useAI = false }) {
         if (controller.signal.aborted) return;
         markdown += decoder.decode(value, { stream: true });
       }
-      markdown = placeMeaningAfterWordBlocks((markdown + decoder.decode()).trim());
+      // Listed words are defined by their cards, not in prose.
+      markdown = placeMeaningAfterWordBlocks(definitionsAsWordCards(
+        (markdown + decoder.decode()).trim(),
+        catalog.resources.vocabulary,
+      ));
       if (controller.signal.aborted) return;
       if (!markdown) throw new Error("No block suggestion returned");
       resolveSuggestionReferences(markdown, catalog.idByReference, catalog.fileById, catalog.questionById);

@@ -52,6 +52,7 @@ import {
   resolveSuggestionReferences,
   withoutUnusableBlockLines,
 } from './suggestionReferences';
+import { definitionsAsWordCards } from './wordCardDefinitions';
 import UnitContext from '../../../context/unitContext';
 import SectionContext from '../../../context/sectionContext';
 import SettingsContext from '../../../context/settingsContext';
@@ -146,6 +147,7 @@ function AIContentCompletion({ enabled }) {
   const suggestionReferences = useRef({});
   const suggestionFiles = useRef({});
   const suggestionQuestions = useRef({});
+  const suggestionVocabulary = useRef([]);
   const suggestionPreviewContext = useRef(null);
   const [lastAcceptedSuggestion, setLastAcceptedSuggestion] = useState(null); // Track for feedback
   const debounceTimer = useRef(null);
@@ -280,6 +282,7 @@ function AIContentCompletion({ enabled }) {
     suggestionReferences.current = catalog.idByReference;
     suggestionFiles.current = catalog.fileById;
     suggestionQuestions.current = catalog.questionById;
+    suggestionVocabulary.current = catalog.resources.vocabulary;
     suggestionPreviewContext.current = {
       idByReference: catalog.idByReference,
       fileById: catalog.fileById,
@@ -300,6 +303,11 @@ function AIContentCompletion({ enabled }) {
     const withoutRepeat = (text) => (context?.mode
       ? { text, pending: false }
       : removeRepeatedText(text, prompt));
+    // Listed words are defined by their cards, not in prose. A plain
+    // continuation's first sentence may finish the instructor's own.
+    const asWordCards = (text) => definitionsAsWordCards(text, suggestionVocabulary.current, {
+      continuesText: !context?.mode,
+    });
     
     // Show loading indicator
     editor.update(() => {
@@ -390,7 +398,7 @@ function AIContentCompletion({ enabled }) {
             ? { text: completion, complete: false }
             : limitContentCompletion(echo.text);
           const usable = withoutUnusableBlockLines(
-            placeMeaningAfterWordBlocks(bounded.text),
+            placeMeaningAfterWordBlocks(asWordCards(bounded.text)),
             suggestionPreviewContext.current,
           );
           // Keep "Generating..." until there is something Tab could insert.
@@ -414,7 +422,7 @@ function AIContentCompletion({ enabled }) {
         ? completion
         : limitContentCompletion(withoutRepeat(completion).text).text;
       const usable = withoutUnusableBlockLines(
-        placeMeaningAfterWordBlocks(finalCompletion.trimEnd()),
+        placeMeaningAfterWordBlocks(asWordCards(finalCompletion.trimEnd())),
         suggestionPreviewContext.current,
       ).trimEnd();
       if (!usable.trim()) {

@@ -1,0 +1,207 @@
+import { normalizeSuggestionBlockLines } from "./suggestionReferences";
+
+/**
+ * Definitions of listed vocabulary words go in word cards, not prose.
+ *
+ * The completion route asks the model to insert a word's :::word card instead
+ * of defining it in a sentence, but the model still writes definitions as
+ * prose ("The **nucleus** serves as the control center..."), often with the
+ * cards repeated further down. Here a sentence that opens by defining a listed
+ * word becomes that word's card, a later card for the same word is dropped,
+ * and a sentence defining a word whose card is already shown above is dropped.
+ */
+
+export interface CardWord {
+  ref: string;
+  phrase: string;
+}
+
+export interface WordCardOptions {
+  /**
+   * The completion carries on the text before the caret, so its first sentence
+   * may finish one the instructor started and must stay prose.
+   */
+  continuesText?: boolean;
+}
+
+const WORD_CARD_LINE = /^[ \t]*:::word\[(w\d+)\][ \t]*$/;
+const BLOCK_CODE_LINE = /^[ \t]{0,3}(?:[-+*][ \t]+|\d{1,9}[.)][ \t]+)?:::/;
+const FENCE_LINE = /^[ \t]{0,3}(`{3,}|~{3,})/;
+const LIST_ITEM = /^([ \t]*(?:[-+*]|\d{1,9}[.)])[ \t]+)(.*)$/;
+const NON_PROSE = /^[ \t]*(?:#{1,6}[ \t]|>|\|)/;
+const SENTENCE_BREAK = /(?<=[.!?]["'”’)\]*_]*)\s+(?=[*_"“‘(\[]*\p{Lu})/u;
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** The phrase, and its plural or singular, longest first. */
+function termVariants(phrase: string): string[] {
+  const term = phrase.trim();
+  const variants = new Set([term]);
+  if (/es$/i.test(term)) variants.add(term.slice(0, -2));
+  if (/s$/i.test(term)) variants.add(term.slice(0, -1));
+  else {
+    variants.add(`${term}s`);
+    variants.add(`${term}es`);
+  }
+  return [...variants]
+    .filter((variant) => variant.length >= 2)
+    .sort((a, b) => b.length - a.length);
+}
+
+// "is" or "are" alone defines unless it introduces a state or a place
+// ("is surrounded by", "are found in", "is often called" ...).
+const NOT_A_DEFINITION =
+  "(?:not|also|often|usually|sometimes|typically|only|found|made|seen|held|kept|located|surrounded|\\p{L}+ed)\\b";
+
+function definitionPattern(phrase: string): RegExp {
+  const term = termVariants(phrase).map(escapeRegExp).join("|");
+  const marked = `(?:\\*\\*|__|\\*|_)?(?:${term})(?:\\*\\*|__|\\*|_)?`;
+  return new RegExp(
+    `^(?:(?:the|a|an)\\s+)?${marked}(?:\\s*\\([^)]{0,80}\\))?(?:` +
+      `,?\\s+(?:` +
+      `(?:is|are)\\s+(?:defined|known|described)\\s+as` +
+      `|can\\s+be\\s+(?:defined|described)\\s+as` +
+      `|(?:is|are|was|were)\\s+(?!${NOT_A_DEFINITION})` +
+      `|refers?\\s+to|means?|serves?\\s+as|acts?\\s+as|functions?\\s+as|describes?` +
+      `)` +
+      `|\\s*(?::|[—–]|\\s-)\\s+\\S)`,
+    "iu",
+  );
+}
+
+type Piece = { kind: "text"; text: string } | { kind: "card"; ref: string };
+
+/**
+ * Turns prose definitions of the listed words into their word cards. Returns
+ * the markdown unchanged when no listed word is defined in prose.
+ */
+export function definitionsAsWordCards(
+  markdown: string,
+  vocabulary: CardWord[] | undefined,
+  options: WordCardOptions = {},
+): string {
+  const words = (vocabulary ?? [])
+    .filter((word) => /^w\d+$/.test(word.ref) && word.phrase?.trim())
+    .map((word) => ({ ref: word.ref, pattern: definitionPattern(word.phrase) }))
+    // Longer phrases first, so "Nuclear envelope" wins over "Nucleus"-like stems.
+    .sort((a, b) => b.pattern.source.length - a.pattern.source.length);
+  if (words.length === 0) return markdown;
+
+  // Leading whitespace decides where an inline completion lands; keep it.
+  const leading = /^\s*/.exec(markdown)![0];
+  const lines = normalizeSuggestionBlockLines(markdown.slice(leading.length)).split("\n");
+  const definedWord = (sentence: string) =>
+    words.find(({ pattern }) => pattern.test(sentence.trim()))?.ref;
+
+  const shown = new Set<string>();
+  const placed = new Set<string>();
+  const output: Array<{ pieces: Piece[]; prose: boolean }> = [];
+  const leadIns = new Set<number>();
+  let changed = false;
+  let fence: { marker: string; length: number } | null = null;
+  let firstContent = true;
+
+  // Splits prose into sentences and replaces defining ones with cards.
+  const rewrite = (text: string, protectFirstSentence: boolean): Piece[] => {
+    const pieces: Piece[] = [];
+    let buffer: string[] = [];
+    const flush = () => {
+      if (buffer.length) pieces.push({ kind: "text", text: buffer.join(" ") });
+      buffer = [];
+    };
+    text.split(SENTENCE_BREAK).forEach((sentence, index) => {
+      const ref = protectFirstSentence && index === 0 ? undefined : definedWord(sentence);
+      if (!ref) {
+        buffer.push(sentence.trim());
+        return;
+      }
+      changed = true;
+      if (shown.has(ref)) return; // Its card is already above.
+      flush();
+      pieces.push({ kind: "card", ref });
+      shown.add(ref);
+      placed.add(ref);
+    });
+    flush();
+    return pieces;
+  };
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const fenceMatch = FENCE_LINE.exec(line);
+    if (fence || fenceMatch) {
+      if (fenceMatch) {
+        const marker = fenceMatch[1][0];
+        if (!fence) fence = { marker, length: fenceMatch[1].length };
+        else if (fence.marker === marker && fenceMatch[1].length >= fence.length) fence = null;
+      }
+      output.push({ pieces: [{ kind: "text", text: line }], prose: false });
+      firstContent = false;
+      continue;
+    }
+    if (!line.trim()) {
+      output.push({ pieces: [{ kind: "text", text: line }], prose: false });
+      continue;
+    }
+    const card = WORD_CARD_LINE.exec(line);
+    if (card) {
+      if (placed.has(card[1])) {
+        // Moved up to where the word was defined.
+        changed = true;
+        const before = [...output].reverse().find((entry) => entry.pieces.some((piece) => piece.kind === "card" || piece.text.trim()));
+        if (before?.prose && before.pieces.at(-1)?.kind === "text" &&
+            /:\s*$/.test((before.pieces.at(-1) as { text: string }).text)) {
+          leadIns.add(output.indexOf(before));
+        }
+        continue;
+      }
+      shown.add(card[1]);
+      output.push({ pieces: [{ kind: "text", text: line }], prose: false });
+      firstContent = false;
+      continue;
+    }
+    if (BLOCK_CODE_LINE.test(line) || NON_PROSE.test(line)) {
+      output.push({ pieces: [{ kind: "text", text: line }], prose: false });
+      firstContent = false;
+      continue;
+    }
+    const protect = Boolean(options.continuesText) && firstContent && index === 0;
+    firstContent = false;
+    const item = LIST_ITEM.exec(line);
+    if (item) {
+      const pieces = rewrite(item[2], protect);
+      if (pieces[0]?.kind === "text") pieces[0] = { kind: "text", text: item[1] + pieces[0].text };
+      output.push({ pieces, prose: true });
+      continue;
+    }
+    // A paragraph runs until a blank line or a line that is not prose.
+    let end = index;
+    while (
+      end + 1 < lines.length && lines[end + 1].trim() &&
+      !FENCE_LINE.test(lines[end + 1]) && !BLOCK_CODE_LINE.test(lines[end + 1]) &&
+      !NON_PROSE.test(lines[end + 1]) && !LIST_ITEM.test(lines[end + 1])
+    ) end += 1;
+    output.push({ pieces: rewrite(lines.slice(index, end + 1).join("\n"), protect), prose: true });
+    index = end;
+  }
+  if (!changed) return markdown;
+
+  // A lead-in such as "Let's look at these words:" whose cards moved away.
+  for (const position of leadIns) {
+    const next = output.slice(position + 1).find((entry) =>
+      entry.pieces.some((piece) => piece.kind === "card" || piece.text.trim()));
+    const leadsIntoBlock = next && (!next.prose || next.pieces[0]?.kind === "card");
+    if (!leadsIntoBlock) output[position] = { pieces: [], prose: true };
+  }
+
+  const text = output
+    .map(({ pieces }) => pieces
+      .map((piece) => (piece.kind === "card" ? `\n:::word[${piece.ref}]\n` : piece.text))
+      .join("\n"))
+    .join("\n");
+  // Cards need a blank line on each side; collapse the extra ones.
+  const body = text.replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "").replace(/\n+$/, "");
+  return leading + body + (/\n$/.test(markdown) && !/^\s*$/.test(markdown) ? "\n" : "");
+}
