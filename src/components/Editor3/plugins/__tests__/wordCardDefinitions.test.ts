@@ -84,6 +84,15 @@ describe("definitionsAsWordCards", () => {
       "",
       ":::word[w2]",
     ].join("\n"));
+    // A sentence naming two listed words defines the one it repeats most closely.
+    const envelope = [
+      ...words,
+      { ref: "w3", phrase: "Nuclear envelope", definition: "A double membrane with pores that regulates the passage of materials between the nucleus and cytoplasm." },
+    ];
+    expect(definitionsAsWordCards(
+      "The nucleus is enclosed by the nuclear envelope, a double membrane with pores that regulates the passage of materials between the nucleus and cytoplasm.",
+      envelope,
+    )).toBe(":::word[w3]");
     // Mentioning a word without restating its definition is left alone.
     const mention = "Ribosomes in the cytoplasm make what the cell needs.";
     expect(definitionsAsWordCards(mention, words)).toBe(mention);

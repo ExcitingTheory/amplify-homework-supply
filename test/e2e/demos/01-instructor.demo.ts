@@ -629,6 +629,7 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         expect(completionResult.ok()).toBe(true);
         expect(await completionResult.finished()).toBeNull();
         const completionMarkdown = await completionResult.text();
+        console.log(`Vocabulary completion:\n${completionMarkdown}`);
         expect(completionMarkdown, "Autocomplete must suggest vocabulary word cards")
           .toMatch(/:::word[\[{]/);
         const ghostText = editor.locator('span[contenteditable="false"][spellcheck="false"]')
@@ -941,9 +942,12 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           node.children?.forEach(collectExercises);
         };
         collectExercises(savedDraft.root);
-        expect(exerciseOrder, "The saved lesson must preserve the demonstrated activity order").toEqual([
-          "word-block", "word-block", "meaning-association", "answer", "custom-answer", "quiz", "custom-ai",
-          "meaning-association",
+        // The explanation brings at least the Nucleus and Ribosomes cards; any
+        // other listed word it defines becomes a card too.
+        const leadingCards = exerciseOrder.findIndex((type) => type !== "word-block");
+        expect(leadingCards, "The explanation must bring its word cards first").toBeGreaterThanOrEqual(2);
+        expect(exerciseOrder.slice(leadingCards), "The saved lesson must preserve the demonstrated activity order").toEqual([
+          "meaning-association", "answer", "custom-answer", "quiz", "custom-ai", "meaning-association",
         ]);
         // Practice early with Learn and Easy; the pasted copy at the end is the
         // Hard-only knowledge check on the same words, graded as its own block.

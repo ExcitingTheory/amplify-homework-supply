@@ -106,21 +106,23 @@ const SUBJECT_WITHIN_WORDS = 12;
  * A sentence that names the word early and repeats its definition is a prose
  * definition, however it is phrased ("is often referred to as the control
  * center of eukaryotic cells" against "The control center of eukaryotic
- * cells, ...").
+ * cells, ..."). Returns the share of the sentence's words that come from the
+ * definition, or 0 when it is not a restatement.
  */
-function restatesDefinition(sentence: string, phrase: string, definition: string | undefined): boolean {
-  if (!definition?.trim()) return false;
+function definitionOverlap(sentence: string, phrase: string, definition: string | undefined): number {
+  if (!definition?.trim()) return 0;
   const terms = termVariants(phrase).map(escapeRegExp).join("|");
   const mention = new RegExp(`(?:^|[^\\p{L}])(?:${terms})(?![\\p{L}])`, "iu").exec(sentence);
-  if (!mention) return false;
+  if (!mention) return 0;
   const before = sentence.slice(0, mention.index).match(/\S+/g)?.length ?? 0;
-  if (before >= SUBJECT_WITHIN_WORDS) return false;
+  if (before >= SUBJECT_WITHIN_WORDS) return 0;
   const own = new Set(contentWords(phrase));
   const words = [...new Set(contentWords(sentence))].filter((word) => !own.has(word));
-  if (words.length === 0) return false;
+  if (words.length === 0) return 0;
   const defined = new Set(contentWords(definition));
   const shared = words.filter((word) => defined.has(word)).length;
-  return shared >= MIN_SHARED_WORDS && shared / words.length >= MIN_SHARED_SHARE;
+  const share = shared / words.length;
+  return shared >= MIN_SHARED_WORDS && share >= MIN_SHARED_SHARE ? share : 0;
 }
 
 type Piece = { kind: "text"; text: string } | { kind: "card"; ref: string };
@@ -149,11 +151,23 @@ export function definitionsAsWordCards(
   // Leading whitespace decides where an inline completion lands; keep it.
   const leading = /^\s*/.exec(markdown)![0];
   const lines = normalizeSuggestionBlockLines(markdown.slice(leading.length)).split("\n");
+  // A sentence can name two listed words ("The nucleus is enclosed by the
+  // nuclear envelope, a double membrane with pores..."): it defines the one
+  // whose definition it repeats most closely.
+  const bestRestatement = (text: string) => {
+    let best: (typeof words)[number] | undefined;
+    let bestShare = 0;
+    for (const word of words) {
+      const share = definitionOverlap(text, word.phrase, word.definition);
+      if (share > bestShare) [best, bestShare] = [word, share];
+    }
+    return best;
+  };
   const definedWord = (sentence: string) => {
     const text = sentence.trim();
     return (
       words.find(({ pattern }) => pattern.test(text)) ??
-      words.find((word) => restatesDefinition(text, word.phrase, word.definition))
+      bestRestatement(text)
     )?.ref;
   };
 
