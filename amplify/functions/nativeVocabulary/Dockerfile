@@ -2,7 +2,7 @@ FROM node:22-bookworm-slim AS build
 WORKDIR /build
 COPY amplify/functions/nativeVocabulary/package.json amplify/functions/nativeVocabulary/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
-COPY amplify/functions/documentAnalysis/vocabularyGlossary.ts amplify/functions/documentAnalysis/
+COPY amplify/functions/documentAnalysis/vocabularyGlossary.ts amplify/functions/documentAnalysis/sourceLines.ts amplify/functions/documentAnalysis/
 COPY amplify/functions/nativeVocabulary/handler.ts amplify/functions/nativeVocabulary/pythonBridge.ts amplify/functions/nativeVocabulary/protocol.ts amplify/functions/nativeVocabulary/
 COPY amplify/functions/nativeVocabulary/modelAssets.ts amplify/functions/nativeVocabulary/modelReleases.json amplify/functions/nativeVocabulary/
 RUN node_modules/.bin/esbuild amplify/functions/nativeVocabulary/handler.ts \
