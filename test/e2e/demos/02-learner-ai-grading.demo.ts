@@ -45,6 +45,15 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
         }
       });
 
+      // The dashboard shows the next lesson once Emma's grades load; until
+      // then an earlier, already finished lesson can sit in its place. Wait
+      // for the new lesson's card off camera before the take starts.
+      const card = page.getByRole("article", { name: /^Cell Biology and Photosynthesis/ }).first();
+      await demo.offCamera(
+        () => card.waitFor({ state: "visible", timeout: 45_000 }).catch(() => {}),
+        { keepMs: 0 },
+      );
+
       await demo.chapter(
         "Learner: AI-graded homework",
         "Answer in your own words and get instant, personalised feedback",
@@ -52,7 +61,6 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
 
       // Open the lesson from its card on the dashboard, the way a learner
       // would; fall back to its address if the card is not shown.
-      const card = page.getByRole("article", { name: /^Cell Biology and Photosynthesis/ }).first();
       if (await card.isVisible().catch(() => false)) {
         await demo.hover(card, { dwellMs: 900 });
         // The card's Start link (it also has Save offline, Practice and others).
