@@ -386,8 +386,13 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         await demo.offCamera(async () => {
           // Re-selecting the file reloads its detail pane with the finished
           // analysis; that housekeeping stays out of the video.
-          await analysisSnackbar.getByRole("button", { name: /close/i }).click();
-          await expect(analysisSnackbar).toBeHidden();
+          // The progress notice follows the analysis live, so it may have
+          // closed by itself by now.
+          const closeNotice = analysisSnackbar.getByRole("button", { name: /close/i });
+          if (await closeNotice.isVisible().catch(() => false)) {
+            await closeNotice.click({ timeout: 5000 }).catch(() => {});
+          }
+          await expect(analysisSnackbar).toBeHidden({ timeout: 15_000 });
           await pdfRow.getByRole("checkbox").uncheck();
           await pdfRow.getByRole("checkbox").check();
           await expect(extractedTabs.first()).toBeVisible({ timeout: 240_000 });

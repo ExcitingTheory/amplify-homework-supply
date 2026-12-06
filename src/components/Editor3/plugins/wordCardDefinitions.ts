@@ -14,6 +14,8 @@ import { normalizeSuggestionBlockLines } from "./suggestionReferences";
 export interface CardWord {
   ref: string;
   phrase: string;
+  /** The word's dictionary definition, which its card shows. */
+  definition?: string;
 }
 
 export interface WordCardOptions {
@@ -77,6 +79,50 @@ function definitionPattern(phrase: string): RegExp {
   );
 }
 
+const STOP_WORDS = new Set([
+  "about", "also", "among", "and", "are", "because", "been", "being", "between", "both",
+  "but", "called", "can", "could", "does", "each", "either", "even", "every", "for", "from",
+  "have", "here", "into", "its", "known", "like", "many", "more", "most", "much", "often",
+  "only", "other", "over", "referred", "same", "some", "such", "than", "that", "their",
+  "them", "then", "there", "these", "they", "this", "those", "through", "under", "very",
+  "well", "were", "what", "when", "where", "which", "while", "with", "within", "would",
+]);
+
+/** Meaningful words, lightly stemmed: "Cells" and "cell's" both give "cell". */
+function contentWords(text: string): string[] {
+  return (text.toLowerCase().match(/\p{L}[\p{L}'’-]*/gu) ?? [])
+    .map((word) => word.replace(/['’]s$/u, "").replace(/(?<=\p{L}{3})s$/u, ""))
+    .filter((word) => word.length >= 4 && !STOP_WORDS.has(word));
+}
+
+/** Content words a sentence needs to share with the definition, at least. */
+const MIN_SHARED_WORDS = 3;
+/** Share of the sentence's own content words that must come from the definition. */
+const MIN_SHARED_SHARE = 0.4;
+/** The word must come this early, as the sentence's subject. */
+const SUBJECT_WITHIN_WORDS = 12;
+
+/**
+ * A sentence that names the word early and repeats its definition is a prose
+ * definition, however it is phrased ("is often referred to as the control
+ * center of eukaryotic cells" against "The control center of eukaryotic
+ * cells, ...").
+ */
+function restatesDefinition(sentence: string, phrase: string, definition: string | undefined): boolean {
+  if (!definition?.trim()) return false;
+  const terms = termVariants(phrase).map(escapeRegExp).join("|");
+  const mention = new RegExp(`(?:^|[^\\p{L}])(?:${terms})(?![\\p{L}])`, "iu").exec(sentence);
+  if (!mention) return false;
+  const before = sentence.slice(0, mention.index).match(/\S+/g)?.length ?? 0;
+  if (before >= SUBJECT_WITHIN_WORDS) return false;
+  const own = new Set(contentWords(phrase));
+  const words = [...new Set(contentWords(sentence))].filter((word) => !own.has(word));
+  if (words.length === 0) return false;
+  const defined = new Set(contentWords(definition));
+  const shared = words.filter((word) => defined.has(word)).length;
+  return shared >= MIN_SHARED_WORDS && shared / words.length >= MIN_SHARED_SHARE;
+}
+
 type Piece = { kind: "text"; text: string } | { kind: "card"; ref: string };
 
 /**
@@ -90,7 +136,12 @@ export function definitionsAsWordCards(
 ): string {
   const words = (vocabulary ?? [])
     .filter((word) => /^w\d+$/.test(word.ref) && word.phrase?.trim())
-    .map((word) => ({ ref: word.ref, pattern: definitionPattern(word.phrase) }))
+    .map((word) => ({
+      ref: word.ref,
+      phrase: word.phrase,
+      definition: word.definition,
+      pattern: definitionPattern(word.phrase),
+    }))
     // Longer phrases first, so "Nuclear envelope" wins over "Nucleus"-like stems.
     .sort((a, b) => b.pattern.source.length - a.pattern.source.length);
   if (words.length === 0) return markdown;
@@ -98,8 +149,13 @@ export function definitionsAsWordCards(
   // Leading whitespace decides where an inline completion lands; keep it.
   const leading = /^\s*/.exec(markdown)![0];
   const lines = normalizeSuggestionBlockLines(markdown.slice(leading.length)).split("\n");
-  const definedWord = (sentence: string) =>
-    words.find(({ pattern }) => pattern.test(sentence.trim()))?.ref;
+  const definedWord = (sentence: string) => {
+    const text = sentence.trim();
+    return (
+      words.find(({ pattern }) => pattern.test(text)) ??
+      words.find((word) => restatesDefinition(text, word.phrase, word.definition))
+    )?.ref;
+  };
 
   const shown = new Set<string>();
   const placed = new Set<string>();

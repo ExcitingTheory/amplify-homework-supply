@@ -58,6 +58,37 @@ describe("definitionsAsWordCards", () => {
     ].join("\n"));
   });
 
+  it("catches a definition by what it says, however it is phrased", () => {
+    const words = [
+      { ref: "w1", phrase: "Nucleus", definition: "The control center of eukaryotic cells, containing the cell's genetic material (DNA). It is surrounded by a double membrane called the nuclear envelope." },
+      { ref: "w2", phrase: "Ribosomes", definition: "Small structures composed of RNA and proteins where protein synthesis occurs. They can be free-floating in the cytoplasm or attached to the endoplasmic reticulum." },
+    ];
+    // What the model wrote in a third demo run.
+    const completion = [
+      "In the world of cell biology, understanding the function and structure of cell components is crucial. Two essential components are the nucleus and ribosomes, each playing a vital role in the life of a cell.",
+      "",
+      "The **nucleus** is often referred to as the control center of eukaryotic cells. It houses the cell's genetic material (DNA) and coordinates activities such as growth.",
+      "",
+      "**Ribosomes** float freely in the cytoplasm or sit on the endoplasmic reticulum, where protein synthesis occurs.",
+      "",
+      ":::word[w1]",
+      "",
+      ":::word[w2]",
+    ].join("\n");
+    expect(definitionsAsWordCards(completion, words)).toBe([
+      "In the world of cell biology, understanding the function and structure of cell components is crucial. Two essential components are the nucleus and ribosomes, each playing a vital role in the life of a cell.",
+      "",
+      ":::word[w1]",
+      "",
+      "It houses the cell's genetic material (DNA) and coordinates activities such as growth.",
+      "",
+      ":::word[w2]",
+    ].join("\n"));
+    // Mentioning a word without restating its definition is left alone.
+    const mention = "Ribosomes in the cytoplasm make what the cell needs.";
+    expect(definitionsAsWordCards(mention, words)).toBe(mention);
+  });
+
   it("drops a prose definition when the word's card is already above it", () => {
     expect(definitionsAsWordCards(
       ":::word[w1]\n\nThe nucleus is the control center of the cell. It holds the DNA.",
