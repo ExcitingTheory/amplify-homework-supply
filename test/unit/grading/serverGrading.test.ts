@@ -96,6 +96,29 @@ describe("serverGrading", () => {
     expect(graded.token).toBeUndefined();
   });
 
+  it("online, waits for the server instead of showing a free-text estimate", async () => {
+    gradeAnswerLocally.mockResolvedValue({ accurate: false, score: 10, feedback: "Try to include: dog" });
+    submitAnswer.mockResolvedValue({
+      ok: true,
+      token: "t",
+      result: { answer: true, correct: true, verdict: "correct", score: 95, reason: "Right idea" },
+    });
+    const seen: Array<Record<string, any>> = [];
+    const graded = await gradeAnswer({ ...recall("a pet that barks"), blockRef: "defs" }, (r) => seen.push(r));
+    expect(seen).toEqual([expect.objectContaining({ answer: true, score: 95, reason: "Right idea" })]);
+    expect(graded.token).toBe("t");
+  });
+
+  it("shows the free-text estimate when the server can't be reached", async () => {
+    gradeAnswerLocally.mockResolvedValue({ accurate: true, score: 80, feedback: "Close" });
+    submitAnswer.mockRejectedValue(new TypeError("Failed to fetch"));
+    const seen: Array<Record<string, any>> = [];
+    const request = { ...recall("a dog"), blockRef: "defs" };
+    const graded = await gradeAnswer(request, (r) => seen.push(r));
+    expect(seen).toEqual([expect.objectContaining({ answer: true, estimate: true, provisional: true })]);
+    expect(graded.pending).toEqual(request);
+  });
+
   it("keeps the browser's result but stores no verdict when the server fails", async () => {
     submitAnswer.mockResolvedValue({ ok: false, error: "Grading failed" });
     const graded = await gradeAnswer(recall("inu"));

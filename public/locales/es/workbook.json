@@ -41,7 +41,8 @@
     },
     "recordYourAnswer": "Grabe su respuesta",
     "defaultPromptByDefinition": "Escriba las palabras que mejor correspondan a la(s) siguiente(s) definición(es):",
-    "defaultPromptByWord": "Defina las siguientes palabras:"
+    "defaultPromptByWord": "Defina las siguientes palabras:",
+    "gradedWhenOnline": "Guardado. Su respuesta se calificará cuando vuelva a estar en línea."
   },
   "customAIComponent": {
     "accuracyDescription": "Porcentaje de respuestas enviadas que la IA ha marcado como correctas.",

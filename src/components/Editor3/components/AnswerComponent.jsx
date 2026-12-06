@@ -8,6 +8,7 @@ import React, { Suspense } from "react";
 import { useTranslations } from "next-intl";
 import { gradeAnswer } from "../../../utils/serverGrading";
 import { asksForDefinition } from "../../../utils/gradedBlocks";
+import { ANSWER_GRADED_EVENT } from "../../../offline/gradeSync";
 
 import { useEffect, useState, useRef } from "react";
 
@@ -47,6 +48,21 @@ import { useResponseRecorder } from "../../../hooks/useResponseRecorder";
 
 const ANSWER_BLOCK_TYPE = "answer";
 const ANSWER_INPUT_TEST_ID = "answer-input";
+
+/**
+ * What to show for a grading result. Offline, typed answers are only
+ * estimated on the device (keyword heuristic or a small model), and that
+ * guess often disagrees with the real grader, so it isn't shown as a verdict:
+ * the answer shows as saved, waiting for the server's grade at sync.
+ */
+function shownResult(result) {
+  return result?.provisional && result?.estimate && !result?.serverError
+    ? { pending: true, provisional: true }
+    : result;
+}
+
+/** Results still waiting for the server's grade don't count as answered yet. */
+const isSettled = (result) => !!result && result.pending !== true;
 
 /**
  * Grade a recorded answer. The original recording is stored with the answer
@@ -283,12 +299,28 @@ export function AnswerView({
     ? t("answerComponent.defaultPromptByWord")
     : thisPrompt;
 
+  // An answer saved offline is graded when the device syncs; show its verdict
+  // if this exercise is still on screen.
+  React.useEffect(() => {
+    if (typeof window === "undefined" || !blockDataKey) return undefined;
+    const onAnswerGraded = (event) => {
+      const { blockKey, questionKey, result } = event.detail || {};
+      if (blockKey !== blockDataKey || questionKey == null || !result) return;
+      setFeedback((prev) => ({ ...prev, [questionKey]: result }));
+    };
+    window.addEventListener(ANSWER_GRADED_EVENT, onAnswerGraded);
+    return () => window.removeEventListener(ANSWER_GRADED_EVENT, onAnswerGraded);
+  }, [blockDataKey]);
+
   // Track completion and save grade
   React.useEffect(() => {
     if (!wordIDs || !feedback || !saveGrade || !blockDataKey) return;
 
-    // Check if all words have been answered correctly
-    const answeredWords = Object.keys(feedback);
+    // Check if all words have been answered correctly. Answers still waiting
+    // for the server's grade (offline) count once they are graded.
+    const answeredWords = Object.keys(feedback).filter((wordId) =>
+      isSettled(feedback[wordId]),
+    );
     const correctAnswers = answeredWords.filter(
       (wordId) => feedback[wordId]?.answer === true,
     );
@@ -313,7 +345,9 @@ export function AnswerView({
           totalWords,
           correctCount,
           answeredCount,
-          feedback: feedback,
+          feedback: Object.fromEntries(
+            answeredWords.map((wordId) => [wordId, feedback[wordId]]),
+          ),
         },
       };
 
@@ -322,7 +356,7 @@ export function AnswerView({
   }, [feedback, wordIDs, saveGrade, blockDataKey]);
 
   const totalWords = wordIDs?.length || 0;
-  const answeredCount = Object.keys(feedback).length;
+  const answeredCount = Object.values(feedback).filter(isSettled).length;
   const correctCount = Object.values(feedback).filter(
     (result) => result?.answer === true,
   ).length;
@@ -589,6 +623,16 @@ function ByWordList(
                 ))}
 
               {/* Feedback display */}
+              {feedback[key]?.pending && (
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{ my: 1 }}
+                  data-testid="answer-pending"
+                >
+                  {t("answerComponent.gradedWhenOnline")}
+                </Typography>
+              )}
               {isCorrect !== undefined && (
                 <Box
                   sx={{
@@ -626,7 +670,7 @@ function ByWordList(
                     },
                     // The browser's result shows at once; the server's
                     // verdict replaces it when it arrives.
-                    (result) => setFeedback((prev) => ({ ...prev, [key]: result })),
+                    (result) => setFeedback((prev) => ({ ...prev, [key]: shownResult(result) })),
                   );
                   const data = graded.result;
 
@@ -642,7 +686,7 @@ function ByWordList(
                   );
                   setFeedback((prev) => ({
                     ...prev,
-                    [key]: data,
+                    [key]: shownResult(data),
                   }));
                 }}
                 historyState={historyState}
@@ -652,7 +696,7 @@ function ByWordList(
                 })}
                 testId={ANSWER_INPUT_TEST_ID}
                 wordId={wordId}
-                disabled={isCorrect !== undefined}
+                disabled={isCorrect !== undefined || feedback[key]?.pending === true}
               />
             </li>
           );
@@ -706,6 +750,16 @@ function ByWordList(
                 ))}
 
               {/* Feedback display */}
+              {feedback[key]?.pending && (
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{ my: 1 }}
+                  data-testid="answer-pending"
+                >
+                  {t("answerComponent.gradedWhenOnline")}
+                </Typography>
+              )}
               {isCorrect !== undefined && (
                 <Box
                   sx={{
@@ -814,6 +868,16 @@ function ByWordList(
                 ))}
 
               {/* Feedback display */}
+              {feedback[key]?.pending && (
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{ my: 1 }}
+                  data-testid="answer-pending"
+                >
+                  {t("answerComponent.gradedWhenOnline")}
+                </Typography>
+              )}
               {isCorrect !== undefined && (
                 <Box
                   sx={{
@@ -970,6 +1034,16 @@ function ByDefinitionWordList(
                 ))}
 
               {/* Feedback display */}
+              {feedback[key]?.pending && (
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{ my: 1 }}
+                  data-testid="answer-pending"
+                >
+                  {t("answerComponent.gradedWhenOnline")}
+                </Typography>
+              )}
               {isCorrect !== undefined && (
                 <Box
                   sx={{
@@ -1008,7 +1082,7 @@ function ByDefinitionWordList(
                     },
                     // The browser's result shows at once; the server's
                     // verdict replaces it when it arrives.
-                    (result) => setFeedback((prev) => ({ ...prev, [key]: result })),
+                    (result) => setFeedback((prev) => ({ ...prev, [key]: shownResult(result) })),
                   );
                   const data = graded.result;
 
@@ -1024,7 +1098,7 @@ function ByDefinitionWordList(
                   );
                   setFeedback((prev) => ({
                     ...prev,
-                    [key]: data,
+                    [key]: shownResult(data),
                   }));
                 }}
                 historyState={historyState}
@@ -1034,7 +1108,7 @@ function ByDefinitionWordList(
                 })}
                 testId={ANSWER_INPUT_TEST_ID}
                 wordId={wordId}
-                disabled={isCorrect !== undefined}
+                disabled={isCorrect !== undefined || feedback[key]?.pending === true}
               />
             </li>
           );
@@ -1089,6 +1163,16 @@ function ByDefinitionWordList(
                 ))}
 
               {/* Feedback display */}
+              {feedback[key]?.pending && (
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{ my: 1 }}
+                  data-testid="answer-pending"
+                >
+                  {t("answerComponent.gradedWhenOnline")}
+                </Typography>
+              )}
               {isCorrect !== undefined && (
                 <Box
                   sx={{
@@ -1195,6 +1279,16 @@ function ByDefinitionWordList(
                 ))}
 
               {/* Feedback display */}
+              {feedback[key]?.pending && (
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  sx={{ my: 1 }}
+                  data-testid="answer-pending"
+                >
+                  {t("answerComponent.gradedWhenOnline")}
+                </Typography>
+              )}
               {isCorrect !== undefined && (
                 <Box
                   sx={{

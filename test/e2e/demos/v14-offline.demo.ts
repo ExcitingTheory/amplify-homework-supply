@@ -108,9 +108,12 @@ test("Feature 14: Working offline", async ({ browser }) => {
       await expect(offlineNotice).toBeVisible({ timeout: 15_000 });
       await demo.beat(2500);
 
-      // Keep working: answer the next prompt while offline.
+      // Keep working: answer the next prompt while offline. It is saved on
+      // the device and waits for the real grader.
       await demo.type(input, answer);
       await demo.click(panel.getByRole("button", { name: /^Submit/i }), { label: "Submit" });
+      const waiting = panel.getByTestId("answer-pending");
+      await expect(waiting).toBeVisible({ timeout: 15_000 });
       await demo.rest();
       await demo.beat(3500);
 
@@ -118,6 +121,8 @@ test("Feature 14: Working offline", async ({ browser }) => {
       await page.context().setOffline(false);
       await demo.offCamera(async () => {
         await expect(offlineNotice).toBeHidden({ timeout: 60_000 }).catch(() => {});
+        // Synced and graded: the verdict replaces the waiting note.
+        await expect(waiting).toBeHidden({ timeout: 120_000 });
         await expect(input).toHaveAttribute("contenteditable", "false", { timeout: 90_000 });
         await expect(panel).toContainText(answer);
       }, { keepMs: 3000 });

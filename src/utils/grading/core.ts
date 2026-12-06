@@ -161,6 +161,11 @@ export interface GradedAnswer {
   confidence?: number;
   needsReview: boolean;
   moderation?: unknown;
+  /**
+   * Set on a browser grade that came from the on-device model or keyword
+   * heuristic rather than an exact check: a guess at the server's verdict.
+   */
+  estimate?: boolean;
 }
 
 export interface GradingOutcome {

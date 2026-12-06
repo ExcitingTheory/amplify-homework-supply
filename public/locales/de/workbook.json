@@ -29,7 +29,8 @@
     },
     "recordYourAnswer": "Antwort aufnehmen",
     "defaultPromptByDefinition": "Geben Sie Wörter an, die am besten zu der/den folgenden Definition(en) passen:",
-    "defaultPromptByWord": "Bitte definieren Sie das/die folgende(n) Wort/Wörter:"
+    "defaultPromptByWord": "Bitte definieren Sie das/die folgende(n) Wort/Wörter:",
+    "gradedWhenOnline": "Gespeichert. Ihre Antwort wird bewertet, sobald Sie wieder online sind."
   },
   "customAIComponent": {
     "accuracyDescription": "Prozentsatz der eingereichten Antworten, die von der KI als richtig bewertet wurden.",

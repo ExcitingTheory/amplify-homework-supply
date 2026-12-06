@@ -29,7 +29,8 @@
     },
     "recordYourAnswer": "Record your answer",
     "defaultPromptByDefinition": "Provide words that best match the following definition(s):",
-    "defaultPromptByWord": "Please define the following word(s):"
+    "defaultPromptByWord": "Please define the following word(s):",
+    "gradedWhenOnline": "Saved. It will be graded when you're back online."
   },
   "common": {
     "copied": "Copied"

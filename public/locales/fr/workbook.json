@@ -29,7 +29,8 @@
     },
     "recordYourAnswer": "Enregistrez votre réponse",
     "defaultPromptByDefinition": "Indiquez les mots qui correspondent le mieux à la ou aux définitions suivantes :",
-    "defaultPromptByWord": "Veuillez définir le ou les mots suivants :"
+    "defaultPromptByWord": "Veuillez définir le ou les mots suivants :",
+    "gradedWhenOnline": "Enregistré. Votre réponse sera notée dès que vous serez de nouveau en ligne."
   },
   "customAIComponent": {
     "accuracyDescription": "Pourcentage de réponses soumises considérées comme correctes par l'IA.",

@@ -7,8 +7,10 @@
  *
  * 1. The browser grades the answer straight away from the unit it has loaded
  *    (exact checks for word recall, quizzes, matching; the on-device model or
- *    heuristic for free text), so the student sees a result without waiting.
- *    This result is provisional and is never stored as a verdict.
+ *    heuristic for free text). An exact check shows at once. A free-text
+ *    estimate shows at once only offline: online the server's verdict follows
+ *    in seconds, and a weaker guess shown first makes right answers flash
+ *    wrong. Browser results are provisional and never stored as verdicts.
  * 2. The server grades it again. Online, the submitAnswer Server Action
  *    returns its verdict with a signed token, which the component saves with
  *    the answer (useResponseRecorder); its result replaces the browser's.
@@ -94,16 +96,19 @@ async function gradeBothWays(
   onResult?: (result: Record<string, any>) => void,
 ): Promise<AnswerGrading> {
   const browser = await gradeInBrowser(request);
-  if (browser) onResult?.(browser);
+  const shownEarly = !!browser && (!browser.estimate || isOffline());
+  if (browser && shownEarly) onResult?.(browser);
   const server = await gradeOnServer(request);
   if (server.token) {
     onResult?.(server.result);
     return server;
   }
   if (server.pending) {
+    if (browser && !shownEarly) onResult?.(browser);
     return browser ? { ...server, result: browser } : server;
   }
-  // Server error: keep the browser's result on screen, store no verdict.
+  // Server error: show the browser's result, store no verdict.
   if (!browser) onResult?.(server.result);
+  else if (!shownEarly) onResult?.({ ...browser, serverError: server.error });
   return browser ? { ...server, result: { ...browser, serverError: server.error } } : server;
 }

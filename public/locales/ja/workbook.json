@@ -29,7 +29,8 @@
     },
     "recordYourAnswer": "回答を録音する",
     "defaultPromptByDefinition": "次の定義に最もよく当てはまる単語を入力してください。",
-    "defaultPromptByWord": "次の単語の意味を説明してください:"
+    "defaultPromptByWord": "次の単語の意味を説明してください:",
+    "gradedWhenOnline": "保存しました。オンラインに戻ると採点されます。"
   },
   "customAIComponent": {
     "accuracyDescription": "AIによって正解と判定された、提出済みの回答の割合です。",

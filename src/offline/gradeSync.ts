@@ -21,6 +21,14 @@ import getCachedUrl from "../utils/getCachedUrl";
 export const GRADE_ACTION_MODEL = "GradeAction";
 export const GRADE_ANSWER_MODEL = "GradeAnswer";
 
+/**
+ * Window event fired when an answer queued offline has been graded at sync,
+ * so an exercise still on screen can show the verdict. Detail:
+ * { gradeId, blockKey, questionKey, result }, where result is the verdict
+ * in the shape exercise components read.
+ */
+export const ANSWER_GRADED_EVENT = "homework:answer-graded";
+
 export interface QueuedGradeAnswer {
   gradeId: string;
   blockKey: string;
@@ -80,5 +88,17 @@ export async function executeGradeSync(
     response: entry.response,
     token: graded.token,
   });
+  if (typeof window !== "undefined" && typeof CustomEvent === "function") {
+    window.dispatchEvent(
+      new CustomEvent(ANSWER_GRADED_EVENT, {
+        detail: {
+          gradeId: entry.gradeId,
+          blockKey: entry.blockKey,
+          questionKey: entry.questionKey,
+          result: graded.result,
+        },
+      }),
+    );
+  }
   return true;
 }

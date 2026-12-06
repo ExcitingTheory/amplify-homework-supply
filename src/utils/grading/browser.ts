@@ -68,9 +68,24 @@ export async function gradeOnDevice(
 ): Promise<GradedAnswer | null> {
   const data = getUnitGradingData(request.unitId);
   if (!data) return null;
+  // Exact checks (word recall, quizzes, matching) need no grader; anything
+  // that reaches one is graded by the on-device model or keyword heuristic.
+  let estimated = false;
+  const tracked = Object.fromEntries(
+    Object.entries(graders).map(([name, grader]) => [
+      name,
+      typeof grader === "function"
+        ? (...args: unknown[]) => {
+            estimated = true;
+            return (grader as (...a: unknown[]) => unknown)(...args);
+          }
+        : grader,
+    ]),
+  ) as Graders;
   try {
-    const { graded } = await gradeByRules(data, request, graders);
-    return toGradedAnswer(graded);
+    const { graded } = await gradeByRules(data, request, tracked);
+    const answer = toGradedAnswer(graded);
+    return estimated ? { ...answer, estimate: true } : answer;
   } catch (error) {
     if (error instanceof CannotGradeHere || error instanceof GradingRequestError) return null;
     console.warn("[grading] On-device grading failed:", error);

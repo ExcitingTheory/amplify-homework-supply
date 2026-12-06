@@ -29,7 +29,8 @@
     },
     "recordYourAnswer": "录制您的回答",
     "defaultPromptByDefinition": "请填写与以下定义最匹配的词语:",
-    "defaultPromptByWord": "请对以下词语进行释义:"
+    "defaultPromptByWord": "请对以下词语进行释义:",
+    "gradedWhenOnline": "已保存。恢复联网后将进行评分。"
   },
   "customAIComponent": {
     "accuracyDescription": "已提交答案中被AI判定为正确的百分比。",
