@@ -102,6 +102,22 @@ describe("FilesProvider sparse analysis notifications", () => {
     await emit([{ id: file.id, thumbnail: withThumbnail.thumbnail, _version: 2 }]);
     expect(result.current.files).toEqual([withThumbnail]);
   });
+  it("shows analysis progress that arrives without a version", async () => {
+    // The analysis workflow's updates reach the browser with _version null.
+    const { result } = renderHook(() => React.useContext(FilesContext), { wrapper });
+    await waitFor(() => expect(mocks.subscribeDocuments).toHaveBeenCalledOnce());
+    const next = mocks.subscribeDocuments.mock.calls[0][0].next;
+    await act(async () => {
+      next({ items: [{ id: "doc-1", status: "uploaded", _version: null, updatedAt: "2026-12-06T04:00:26Z" }] });
+    });
+    await act(async () => {
+      next({ items: [{
+        id: "doc-1", status: "completed", _version: null, updatedAt: "2026-12-06T04:01:30Z",
+        metadata: JSON.stringify({ analysis: { state: "completed", done: 3, totalPages: 3 } }),
+      }] });
+    });
+    expect(result.current.documents["doc-1"]).toMatchObject({ status: "completed", analysis: { state: "completed" } });
+  });
   it("still skips an older echo of a save", async () => {
     const { result } = renderHook(() => React.useContext(FilesContext), { wrapper });
     await waitFor(() => expect(mocks.subscribe).toHaveBeenCalledOnce());

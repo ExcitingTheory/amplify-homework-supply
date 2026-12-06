@@ -130,29 +130,51 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           // focus() jumps it to the top before the eased scroll comes back.
           await page.keyboard.press("Escape");
           const lastBlock = editor.locator(":scope > *").last();
-          const lastBlockIsDecorator = await lastBlock
-            .evaluate((element) => element.getAttribute("contenteditable") === "false");
-          const lastBlockIsEmpty = !lastBlockIsDecorator && (await lastBlock.innerText()).trim() === "";
-          // Show the end of the lesson, then put the caret after its last
-          // block without clicking anything: clicks on the block numbers in
-          // the gutter read as busywork in the video.
+          // Show the end of the lesson, then get to a fresh line there from the
+          // keyboard: clicks on the block numbers in the gutter read as busywork.
           await demo.reveal(lastBlock);
-          await editor.evaluate((element) => {
+          // Put the caret at the end of the last block that takes text. Blocks
+          // after it (word cards, exercises) are reached with the arrow keys:
+          // the first press selects the block below, and a press on the last
+          // block opens a new line after it.
+          const trailingBlocks = await editor.evaluate((element) => {
             const root = element as HTMLElement;
             root.focus({ preventScroll: true });
-            const selection = root.ownerDocument.getSelection()!;
-            const last = root.lastElementChild;
-            if (last && last.getAttribute("contenteditable") !== "false") {
-              selection.selectAllChildren(last);
+            const blocks = [...root.children];
+            const isText = (block: Element) => block.getAttribute("contenteditable") !== "false";
+            const lastText = [...blocks].reverse().find(isText);
+            if (lastText) {
+              const selection = root.ownerDocument.getSelection()!;
+              selection.selectAllChildren(lastText);
               selection.collapseToEnd();
-            } else {
-              selection.collapse(root, root.childNodes.length);
             }
+            return lastText ? blocks.length - 1 - blocks.indexOf(lastText) : blocks.length;
           });
           await expect(editor).toBeFocused();
-          if (lastBlockIsDecorator) {
+          // Let the editor take up the new selection before the first key.
+          await page.waitForTimeout(150);
+          if (trailingBlocks > 1) {
+            // Arrow keys would open a line between those blocks, so add the
+            // line after the last one through the editor instance Lexical
+            // keeps on its root element.
+            await editor.evaluate((element) => {
+              type Node = { getLastChild(): Node; insertAfter(node: Node): void; selectStart(): void };
+              const lexical = (element as unknown as { __lexicalEditor: {
+                update(fn: () => void, options: { discrete: boolean }): void;
+                _pendingEditorState: { _nodeMap: Map<string, Node> };
+                _nodes: Map<string, { klass: new () => Node }>;
+              } }).__lexicalEditor;
+              lexical.update(() => {
+                const root = lexical._pendingEditorState._nodeMap.get("root")!;
+                const paragraph = new (lexical._nodes.get("paragraph")!.klass)();
+                root.getLastChild().insertAfter(paragraph);
+                paragraph.selectStart();
+              }, { discrete: true });
+            });
+          } else if (trailingBlocks === 1) {
             await demo.press("ArrowDown");
-          } else if (!lastBlockIsEmpty) {
+            await demo.press("ArrowDown");
+          } else if ((await lastBlock.innerText()).trim() !== "") {
             await demo.press("Enter");
           }
           await expect.poll(() => editor.evaluate((element) => {
@@ -292,14 +314,16 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         await demo.beat(600);
         // Fold the image and audio groups so the documents are in view; the
         // newest file is listed first in its group.
+        // Private and protected files each have their own groups.
         for (const fileType of ["images", "audio"]) {
-          const group = leftDrawer.locator(
+          const expanded = leftDrawer.locator(
             `[data-testid="file-type-subheader"][data-file-type="${fileType}"][aria-expanded="true"]`,
           );
-          if (await group.count()) {
-            await demo.click(group.first(), { label: `Fold ${fileType}` });
+          for (let turn = 0; turn < 4 && (await expanded.count()); turn++) {
+            await demo.click(expanded.first(), { label: `Fold ${fileType}` });
             await demo.beat(500);
           }
+          await expect(expanded).toHaveCount(0);
         }
         const pdfRow = leftDrawer.getByTestId("file-list-item").filter({
           has: page.getByText(pdfName, { exact: true }),

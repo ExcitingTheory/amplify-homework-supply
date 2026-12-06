@@ -15,6 +15,7 @@ import {
   loadEmbeddingsFromS3,
 } from "../utils/vectorStoreDB";
 import { loadUnitBundle, loadInstructorBundle } from "../utils/searchBundles";
+import { isNewerRecord, knownVersion } from "./recordFreshness";
 
 // Provider and Consumer are connected through their "parent" context
 const FilesContext = createContext({
@@ -63,6 +64,7 @@ const FilesProvider = ({ children }) => {
   // updatedAt at the same version is still news.
   const fileUpdatedAtRef = React.useRef({});
   const documentVersionMapRef = React.useRef({});
+  const documentUpdatedAtRef = React.useRef({});
 
   // Show deleted toggle state
   const [showDeleted, setShowDeleted] = React.useState(false);
@@ -541,32 +543,31 @@ const FilesProvider = ({ children }) => {
 
             setDeletedFiles(deleted);
 
-            // Version map guard: skip if no item has a newer _version, or a
-            // newer save at the version we know (older echoes stay blocked).
-            const hasChanges = validItems.some((item) => {
-              const tracked = fileVersionMapRef.current[item.id];
-              return (
-                tracked == null ||
-                item._version > tracked ||
-                (item._version === tracked &&
-                  item.updatedAt !== fileUpdatedAtRef.current[item.id])
-              );
-            });
+            // Skip the snapshot when no file is newer than the copy shown
+            // (older echoes of our own saves stay blocked) and none was removed.
+            const knownFile = (id) =>
+              id in fileVersionMapRef.current
+                ? { version: fileVersionMapRef.current[id], updatedAt: fileUpdatedAtRef.current[id] }
+                : undefined;
+            const trackedCount = Object.keys(fileVersionMapRef.current).length;
+            const hasChanges =
+              validItems.length !== trackedCount ||
+              validItems.some((item) => isNewerRecord(item, knownFile(item.id)));
 
-            if (
-              !hasChanges &&
-              Object.keys(fileVersionMapRef.current).length > 0
-            ) {
-              return; // All items same or older version — skip dispatch
+            if (!hasChanges && trackedCount > 0) {
+              return;
             }
 
-            // Update version map
-            fileVersionMapRef.current = {};
-            fileUpdatedAtRef.current = {};
+            // Remember what is shown, keeping the last known version when an
+            // update arrives without one.
+            const versions = {};
+            const updatedAts = {};
             validItems.forEach((item) => {
-              fileVersionMapRef.current[item.id] = item._version;
-              fileUpdatedAtRef.current[item.id] = item.updatedAt;
+              versions[item.id] = knownVersion(item, knownFile(item.id));
+              updatedAts[item.id] = item.updatedAt;
             });
+            fileVersionMapRef.current = versions;
+            fileUpdatedAtRef.current = updatedAts;
 
             console.log(
               "[FilesContext] File observeQuery update:",
@@ -711,24 +712,30 @@ const FilesProvider = ({ children }) => {
 
         setDeletedDocuments(deletedDocs);
 
-        // Version map guard: skip if no item has a newer _version
-        const hasChanges = validItems.some((item) => {
-          const tracked = documentVersionMapRef.current[item.id];
-          return tracked == null || item._version > tracked;
-        });
+        // Skip the snapshot when no document is newer than the copy shown
+        // and none was removed. The analysis saves its progress without a
+        // version the browser can compare, so updatedAt decides.
+        const knownDocument = (id) =>
+          id in documentVersionMapRef.current
+            ? { version: documentVersionMapRef.current[id], updatedAt: documentUpdatedAtRef.current[id] }
+            : undefined;
+        const trackedCount = Object.keys(documentVersionMapRef.current).length;
+        const hasChanges =
+          validItems.length !== trackedCount ||
+          validItems.some((item) => isNewerRecord(item, knownDocument(item.id)));
 
-        if (
-          !hasChanges &&
-          Object.keys(documentVersionMapRef.current).length > 0
-        ) {
-          return; // All items same or older version — skip dispatch
+        if (!hasChanges && trackedCount > 0) {
+          return;
         }
 
-        // Update version map
-        documentVersionMapRef.current = {};
+        const versions = {};
+        const updatedAts = {};
         validItems.forEach((item) => {
-          documentVersionMapRef.current[item.id] = item._version;
+          versions[item.id] = knownVersion(item, knownDocument(item.id));
+          updatedAts[item.id] = item.updatedAt;
         });
+        documentVersionMapRef.current = versions;
+        documentUpdatedAtRef.current = updatedAts;
 
         const docsMap = {};
         validItems.forEach((doc) => {

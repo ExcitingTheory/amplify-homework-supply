@@ -1,3 +1,5 @@
+import { isNewerRecord } from "../recordFreshness";
+
 export const initialState = {
   audioFiles: {},
   myFiles: [],
@@ -28,17 +30,12 @@ export function fileReducer(state, action) {
       return { ...state, audioFiles: action.payload };
     case actionTypes.SET_MY_FILES: {
       const incoming = action.payload;
-      // Skip if same count and no version changes. A save at the same version
-      // with a new updatedAt still counts: Lambdas filling in a field (such as
-      // a document's thumbnail) leave _version alone.
+      // Skip if same count and nothing newer (see isNewerRecord).
       if (state.myFiles.length === incoming.length && incoming.length > 0) {
         const anyNewer = incoming.some(f => {
           const existing = state.myFiles.find(e => e.id === f.id);
-          if (!existing) return true;
-          const version = f._version || 0;
-          const existingVersion = existing._version || 0;
-          return version > existingVersion ||
-            (version === existingVersion && f.updatedAt !== existing.updatedAt);
+          return !existing ||
+            isNewerRecord(f, { version: existing._version, updatedAt: existing.updatedAt });
         });
         if (!anyNewer) return state; // No changes, skip re-render
       }
@@ -52,13 +49,14 @@ export function fileReducer(state, action) {
       return { ...state, myPdfs: action.payload };
     case actionTypes.SET_DOCUMENTS: {
       const incoming = action.payload;
-      // Skip if same count and no version changes
+      // Skip if same count and nothing newer (see isNewerRecord).
       const incomingKeys = Object.keys(incoming);
       const existingKeys = Object.keys(state.documents);
       if (incomingKeys.length === existingKeys.length && incomingKeys.length > 0) {
         const anyNewer = incomingKeys.some(id => {
           const existing = state.documents[id];
-          return !existing || (incoming[id]._version || 0) > (existing._version || 0);
+          return !existing ||
+            isNewerRecord(incoming[id], { version: existing._version, updatedAt: existing.updatedAt });
         });
         if (!anyNewer) return state; // No changes, skip re-render
       }
