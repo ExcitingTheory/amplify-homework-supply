@@ -42,6 +42,7 @@ import sharp from "sharp";
 import { renderPdfPage } from "../shared/pdfPageRender";
 import { convertImageToPng } from "../shared/imageConvert";
 import { findFileByPath } from "../shared/findFileByPath";
+import { FILE_SUBSCRIPTION_FIELDS } from "../shared/subscriptionFields";
 
 const THUMBNAIL_WIDTH = 300;
 /** Wide enough for a vision model to read body text on a full page. */
@@ -156,11 +157,7 @@ const GET_FILE = /* GraphQL */ `
 const UPDATE_FILE = /* GraphQL */ `
   mutation UpdateFile($input: UpdateFileInput!) {
     updateFile(input: $input) {
-      id
-      _version
-      _lastChangedAt
-      _deleted
-      thumbnail
+      ${FILE_SUBSCRIPTION_FIELDS}
     }
   }
 `;

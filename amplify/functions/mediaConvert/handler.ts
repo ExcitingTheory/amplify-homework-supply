@@ -20,6 +20,7 @@ import {
   DescribeEndpointsCommand,
 } from "@aws-sdk/client-mediaconvert";
 import { findFileByPath } from "../shared/findFileByPath";
+import { FILE_SUBSCRIPTION_FIELDS } from "../shared/subscriptionFields";
 
 // Configure Amplify at module level (same pattern as openai handler)
 Amplify.configure(
@@ -69,13 +70,7 @@ const GET_FILE = /* GraphQL */ `
 const UPDATE_FILE = /* GraphQL */ `
   mutation UpdateFile($input: UpdateFileInput!) {
     updateFile(input: $input) {
-      id
-      _version
-      _lastChangedAt
-      _deleted
-      hlsUrl
-      transcodeStatus
-      mediaConvertJobId
+      ${FILE_SUBSCRIPTION_FIELDS}
     }
   }
 `;

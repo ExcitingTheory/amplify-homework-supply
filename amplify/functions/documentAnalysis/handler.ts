@@ -49,6 +49,7 @@ import {
 import { resolveVocabularySelection, isHybridVocabulary } from "./vocabularySelection.js";
 import { resolveVocabularyLanguage, selectNativeVocabulary } from "./nativeVocabulary.js";
 import { randomUUID } from "node:crypto";
+import { DOCUMENT_SUBSCRIPTION_FIELDS, FILE_SUBSCRIPTION_FIELDS } from "../shared/subscriptionFields";
 
 // Initialize Phoenix tracing
 initializePhoenixTracing();
@@ -139,14 +140,7 @@ const GET_DOCUMENT = /* GraphQL */ `
 const CREATE_DOCUMENT = /* GraphQL */ `
   mutation CreateDocument($input: CreateDocumentInput!) {
     createDocument(input: $input) {
-      id
-      _version
-      _lastChangedAt
-      _deleted
-      filename
-      status
-      s3Key
-      mimeType
+      ${DOCUMENT_SUBSCRIPTION_FIELDS}
     }
   }
 `;
@@ -154,14 +148,7 @@ const CREATE_DOCUMENT = /* GraphQL */ `
 const UPDATE_DOCUMENT = /* GraphQL */ `
   mutation UpdateDocument($input: UpdateDocumentInput!, $condition: ModelDocumentConditionInput) {
     updateDocument(input: $input, condition: $condition) {
-      id
-      _version
-      _lastChangedAt
-      _deleted
-      status
-      textExtractedAt
-      sourceFormat
-      metadata
+      ${DOCUMENT_SUBSCRIPTION_FIELDS}
     }
   }
 `;
@@ -169,11 +156,7 @@ const UPDATE_DOCUMENT = /* GraphQL */ `
 const UPDATE_FILE = /* GraphQL */ `
   mutation UpdateFile($input: UpdateFileInput!) {
     updateFile(input: $input) {
-      id
-      _version
-      _lastChangedAt
-      _deleted
-      documentID
+      ${FILE_SUBSCRIPTION_FIELDS}
     }
   }
 `;
@@ -181,14 +164,7 @@ const UPDATE_FILE = /* GraphQL */ `
 const CREATE_FILE = /* GraphQL */ `
   mutation CreateFile($input: CreateFileInput!) {
     createFile(input: $input) {
-      id
-      _version
-      _lastChangedAt
-      _deleted
-      documentID
-      name
-      mimeType
-      path
+      ${FILE_SUBSCRIPTION_FIELDS}
     }
   }
 `;

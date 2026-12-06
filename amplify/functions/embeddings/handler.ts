@@ -32,6 +32,7 @@ import {
 } from "../shared/parsedContentLists";
 import { mergeParsedContentChunks } from "../shared/parsedContentChunks";
 import { listParsedContentChunksByRelation } from "../shared/parsedContentGraphql";
+import { DOCUMENT_SUBSCRIPTION_FIELDS, FILE_SUBSCRIPTION_FIELDS } from "../shared/subscriptionFields";
 
 // Configure Amplify at module level (before creating client)
 Amplify.configure(
@@ -312,8 +313,7 @@ async function handleGenerateEmbeddings(args: any): Promise<any> {
         const updateFileMutation = /* GraphQL */ `
           mutation UpdateFile($input: UpdateFileInput!) {
             updateFile(input: $input) {
-              id
-              _version
+              ${FILE_SUBSCRIPTION_FIELDS}
             }
           }
         `;
@@ -345,11 +345,7 @@ async function handleGenerateEmbeddings(args: any): Promise<any> {
     const updateDocumentMutation = /* GraphQL */ `
       mutation UpdateDocument($input: UpdateDocumentInput!) {
         updateDocument(input: $input) {
-          id
-          _version
-          _lastChangedAt
-          _deleted
-          status
+          ${DOCUMENT_SUBSCRIPTION_FIELDS}
         }
       }
     `;

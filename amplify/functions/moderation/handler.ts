@@ -21,6 +21,7 @@ import OpenAI from "openai";
 import { MODERATION_SELECTION, buildModerationField } from "./typedSelections";
 import { getTranscriptionAudioFormat } from "../openai/transcriptionAudioFormat";
 import { TRANSCRIPTION_MODEL } from "../shared/transcriptionModel";
+import { FILE_SUBSCRIPTION_FIELDS } from "../shared/subscriptionFields";
 
 // Configure Amplify for GraphQL access from Lambda (IAM auth)
 Amplify.configure(
@@ -129,7 +130,7 @@ const UPDATE_MUTATIONS: Record<SupportedModel, string> = {
   File: /* GraphQL */ `
     mutation UpdateFile($input: UpdateFileInput!) {
       updateFile(input: $input) {
-        id
+        ${FILE_SUBSCRIPTION_FIELDS}
         ${MODERATION_SELECTION}
       }
     }

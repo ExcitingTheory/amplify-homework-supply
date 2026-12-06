@@ -110,6 +110,7 @@ import {
   type ModelProvider,
   type ProviderLimits,
 } from "./providerRateLimiter.js";
+import { DOCUMENT_SUBSCRIPTION_FIELDS } from "../shared/subscriptionFields";
 
 Amplify.configure(
   {
@@ -205,13 +206,7 @@ const GET_VOCABULARY_SETTINGS = /* GraphQL */ `
 const UPDATE_DOCUMENT = /* GraphQL */ `
   mutation UpdateDocument($input: UpdateDocumentInput!, $condition: ModelDocumentConditionInput) {
     updateDocument(input: $input, condition: $condition) {
-      id
-      _version
-      status
-      pageCount
-      sourceFormat
-      textExtractedAt
-      metadata
+      ${DOCUMENT_SUBSCRIPTION_FIELDS}
     }
   }
 `;

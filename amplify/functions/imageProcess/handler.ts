@@ -28,6 +28,7 @@ import {
 import sharp from "sharp";
 import { renderPdfPage } from "../shared/pdfPageRender";
 import { findFileByPath } from "../shared/findFileByPath";
+import { FILE_SUBSCRIPTION_FIELDS } from "../shared/subscriptionFields";
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -104,11 +105,7 @@ const GET_FILE = /* GraphQL */ `
 const UPDATE_FILE = /* GraphQL */ `
   mutation UpdateFile($input: UpdateFileInput!) {
     updateFile(input: $input) {
-      id
-      _version
-      _lastChangedAt
-      _deleted
-      thumbnail
+      ${FILE_SUBSCRIPTION_FIELDS}
     }
   }
 `;

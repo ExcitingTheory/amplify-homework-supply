@@ -27,6 +27,7 @@ import { getTranscriptionAudioFormat } from "./transcriptionAudioFormat";
 import { TRANSCRIPTION_MODEL } from "../shared/transcriptionModel";
 import { resolveChatModel } from "../shared/chatModel";
 import { imageGenerationRequest } from "../../../src/utils/imageGeneration";
+import { FILE_SUBSCRIPTION_FIELDS } from "../shared/subscriptionFields";
 
 // Initialize Phoenix tracing at module load
 initializePhoenixTracing();
@@ -78,18 +79,7 @@ const GET_FILE = /* GraphQL */ `
 const CREATE_FILE = /* GraphQL */ `
   mutation CreateFile($input: CreateFileInput!) {
     createFile(input: $input) {
-      id
-      _version
-      _lastChangedAt
-      _deleted
-      name
-      path
-      mimeType
-      description
-      owner
-      identityId
-      createdAt
-      updatedAt
+      ${FILE_SUBSCRIPTION_FIELDS}
     }
   }
 `;
@@ -97,12 +87,7 @@ const CREATE_FILE = /* GraphQL */ `
 const UPDATE_FILE = /* GraphQL */ `
   mutation UpdateFile($input: UpdateFileInput!) {
     updateFile(input: $input) {
-      id
-      _version
-      _lastChangedAt
-      _deleted
-      path
-      description
+      ${FILE_SUBSCRIPTION_FIELDS}
     }
   }
 `;
