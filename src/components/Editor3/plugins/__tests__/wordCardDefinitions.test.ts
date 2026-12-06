@@ -135,6 +135,24 @@ describe("definitionsAsWordCards", () => {
     ].join("\n"));
   });
 
+  it("gives a sentence to a word not shown yet before dropping it as a repeat", () => {
+    const words = [
+      { ref: "w1", phrase: "Ribosomes", definition: "Small structures composed of RNA and proteins where protein synthesis occurs. They can be free-floating in the cytoplasm or attached to the endoplasmic reticulum." },
+      { ref: "w2", phrase: "Nucleus", definition: "The control center of eukaryotic cells, containing the cell's genetic material (DNA). It is surrounded by a double membrane called the nuclear envelope." },
+      { ref: "w3", phrase: "Nuclear envelope", definition: "A double membrane with pores that regulates the passage of materials between the nucleus and cytoplasm." },
+    ];
+    // What the model wrote in the fifth demo run: the last sentence repeats
+    // part of the Nucleus card, but it defines the nuclear envelope.
+    const completion = "The nucleus serves as the control center of eukaryotic cells. It houses the cell's genetic material, DNA, which is organized in structures called chromatin. The nucleus is enclosed by the nuclear envelope, a double membrane that protects the DNA and controls the exchange of materials between the nucleus and the cytoplasm.";
+    expect(definitionsAsWordCards(completion, words)).toBe([
+      ":::word[w2]",
+      "",
+      "It houses the cell's genetic material, DNA, which is organized in structures called chromatin.",
+      "",
+      ":::word[w3]",
+    ].join("\n"));
+  });
+
   it("drops a prose definition when the word's card is already above it", () => {
     expect(definitionsAsWordCards(
       ":::word[w1]\n\nThe nucleus is the control center of the cell. It holds the DNA.",

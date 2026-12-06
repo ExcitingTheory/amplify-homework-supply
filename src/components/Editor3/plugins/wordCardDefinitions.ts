@@ -161,17 +161,24 @@ export function definitionsAsWordCards(
   // Leading whitespace decides where an inline completion lands; keep it.
   const leading = /^\s*/.exec(markdown)![0];
   const lines = normalizeSuggestionBlockLines(markdown.slice(leading.length)).split("\n");
+  // Words whose cards the reader has already seen, in order.
+  const shown = new Set<string>();
   // A sentence can name two listed words ("The nucleus is enclosed by the
   // nuclear envelope, a double membrane with pores..."): it defines the one
-  // whose definition it repeats most closely.
+  // whose definition it repeats most closely. A word whose card is not shown
+  // yet comes first, so the sentence becomes that card instead of being
+  // dropped as a repeat of the card above.
   const bestRestatement = (text: string) => {
     let best: (typeof words)[number] | undefined;
     let bestShare = 0;
+    let bestNew: (typeof words)[number] | undefined;
+    let bestNewShare = 0;
     for (const word of words) {
       const share = definitionOverlap(text, word.phrase, word.definition);
       if (share > bestShare) [best, bestShare] = [word, share];
+      if (!shown.has(word.ref) && share > bestNewShare) [bestNew, bestNewShare] = [word, share];
     }
-    return best;
+    return bestNew ?? best;
   };
   const definedWord = (sentence: string) => {
     const text = sentence.trim();
@@ -194,7 +201,6 @@ export function definitionsAsWordCards(
   // The card the reader saw last; the sentences after it may repeat it.
   let lastCard: string | undefined;
 
-  const shown = new Set<string>();
   const placed = new Set<string>();
   const output: Array<{ pieces: Piece[]; prose: boolean }> = [];
   const leadIns = new Set<number>();
