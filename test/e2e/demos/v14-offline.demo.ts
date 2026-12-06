@@ -4,8 +4,8 @@
  * A student saves a lesson for offline use, loses the connection, keeps
  * working, and the answer goes through and is graded when the connection
  * returns. Recorded as Aiko (student3) on the lesson demo 1 assigns to her
- * class, Biology 101: she answers the first vocabulary prompt, the
- * connection drops, she answers the next one, and it is graded once she is
+ * class, Biology 101: she defines the first vocabulary word, the
+ * connection drops, she defines the next one, and it is graded once she is
  * back online. Run demo 1 first (it writes instructor-lesson.json); demo 2
  * is Emma's, so the two never share a grade.
  *
@@ -16,7 +16,7 @@ import { test, expect } from "@playwright/test";
 import { passwordForTestUser } from "../../devCredentials";
 import { recordDemo } from "./demoKit";
 import { openAssignment } from "./featureSteps";
-import { loadInstructorLesson } from "./instructorLesson";
+import { loadInstructorLesson, studentDefinitionFor } from "./instructorLesson";
 
 const STUDENT_3 = {
   username: "student3@example.com",
@@ -76,8 +76,10 @@ test("Feature 14: Working offline", async ({ browser }) => {
       }, { keepMs: 0 });
       const inputFor = async () => {
         const wordId = await openInputs.first().getAttribute("data-word-id");
-        const answer = wordId && lesson.answerWordById[wordId];
-        if (!answer) throw new Error(`No recorded vocabulary answer for ${wordId}`);
+        const word = wordId && lesson.answerWordById[wordId];
+        if (!word) throw new Error(`No recorded vocabulary word for ${wordId}`);
+        // The block shows the word and asks for its definition.
+        const answer = studentDefinitionFor(word);
         const input = page
           .locator('[data-block-type="answer"]')
           .getByTestId("answer-input")

@@ -7,6 +7,7 @@
 import React, { Suspense } from "react";
 import { useTranslations } from "next-intl";
 import { gradeAnswer } from "../../../utils/serverGrading";
+import { asksForDefinition } from "../../../utils/gradedBlocks";
 
 import { useEffect, useState, useRef } from "react";
 
@@ -270,11 +271,15 @@ export function AnswerView({
     }
   }, [grade?.id, grade?.data, blockDataKey]);
 
+  // Shows each word and asks for its definition, or shows each definition and
+  // asks for the word. Grading reads the saved flag the same way.
+  const definitionMode = asksForDefinition(requestDefinition);
+
   let thisPrompt = customPrompt
     ? customPrompt
     : t("answerComponent.defaultPromptByDefinition");
 
-  thisPrompt = requestDefinition
+  thisPrompt = definitionMode
     ? t("answerComponent.defaultPromptByWord")
     : thisPrompt;
 
@@ -350,7 +355,7 @@ export function AnswerView({
           {thisPrompt}
         </Typography>
 
-        {!requestDefinition &&
+        {!definitionMode &&
           ByDefinitionWordList(
             wordIDs,
             dictionary,
@@ -368,7 +373,7 @@ export function AnswerView({
             workbook,
             { unitId: unitId, blockRef: responseBlockId },
           )}
-        {requestDefinition &&
+        {definitionMode &&
           ByWordList(
             wordIDs,
             feedback,

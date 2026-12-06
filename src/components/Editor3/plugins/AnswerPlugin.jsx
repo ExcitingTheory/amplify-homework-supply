@@ -375,7 +375,9 @@ export default function AnswerPlugin() {
       (payload) => {
         const {
           wordIDs = [],
-          requestDefinition = "translation",
+          // Show each word and ask for its definition (what the old
+          // "translation" default did), stored as a boolean.
+          requestDefinition = true,
           allowedInput = ["text"],
           promptMethod = ["phrase"],
         } = payload || {};

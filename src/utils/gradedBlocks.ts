@@ -50,6 +50,25 @@ export function isGradedBlockType(type: unknown): type is GradedBlockType {
   );
 }
 
+/**
+ * Whether a vocabulary answer block shows the word and asks for its
+ * definition (true) or shows the definition and asks for the word (false).
+ *
+ * Saved blocks hold this in more than one shape: a boolean from the editor's
+ * prompt toggle and the chat tools, the string "translation" (the default new
+ * blocks used to get, and one of the AI block tool's modes along with
+ * "definition" and "phonetic"), or "true"/"false" from an HTML import. The
+ * learner's view, the editor and grading must all read it the same way, or a
+ * learner asked to define a word is graded on repeating it.
+ */
+export function asksForDefinition(requestDefinition: unknown): boolean {
+  if (typeof requestDefinition === "string") {
+    const value = requestDefinition.trim().toLowerCase();
+    return value !== "" && value !== "false" && value !== "0";
+  }
+  return requestDefinition === true;
+}
+
 /** Meaning association modes as the node constructor defaults them. */
 export function meaningAssociationModes(enabledModes: unknown): string[] {
   const modes = asStringArray(enabledModes).filter((mode) =>

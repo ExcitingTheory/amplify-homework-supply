@@ -45,6 +45,22 @@ export function parseInstructorLesson(value: unknown): InstructorLesson {
   };
 }
 
+/**
+ * What students type in the lesson's vocabulary answer block. Demo 1 adds it
+ * in its default mode, which shows each word and asks for its definition, so
+ * the answers are definitions in a student's own words, not the words.
+ */
+const STUDENT_DEFINITIONS: Record<string, string> = {
+  mitochondria: "The part of the cell that turns food into energy the cell can use",
+  "cell wall": "A stiff layer outside the cell membrane that supports and protects a plant cell",
+};
+
+export function studentDefinitionFor(word: string): string {
+  const definition = STUDENT_DEFINITIONS[word.trim().toLowerCase()];
+  if (!definition) throw new Error(`No student definition written for "${word}"`);
+  return definition;
+}
+
 export function loadInstructorLesson(): InstructorLesson {
   return parseInstructorLesson(JSON.parse(readFileSync(lessonPath, "utf8")));
 }

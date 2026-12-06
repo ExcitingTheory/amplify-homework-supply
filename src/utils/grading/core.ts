@@ -17,6 +17,7 @@
  */
 
 import {
+  asksForDefinition,
   callResponseScript,
   findGradedBlock,
   isValidQuestionKey,
@@ -294,7 +295,9 @@ async function gradeAnswerBlock(
   if (!word) throw new GradingRequestError("The word could not be loaded");
   const phrase = word.phrase ?? "";
   const definition = word.definition ?? "";
-  const requestDefinition = block.node.requestDefinition === true;
+  // Shows the word and asks for its definition, or shows the definition and
+  // asks for the word. Read exactly as the learner's view reads it.
+  const requestDefinition = asksForDefinition(block.node.requestDefinition);
 
   switch (req.answer.inputMethod) {
     case "text": {
@@ -326,7 +329,15 @@ async function gradeAnswerBlock(
     case "audio": {
       const { audioPath, transcript, moderation } = await transcribe(graders, req);
       if (!transcript.trim()) return silent(audioPath, transcript, moderation);
-      const r = await need(graders.compareSpoken, "Spoken answer grading")(phrase, transcript);
+      // A spoken definition is graded as a definition; saying the word itself
+      // only answers a block that asks for the word.
+      const r = requestDefinition
+        ? await need(graders.definition, "Definition grading")({
+            word: phrase,
+            definition: transcript,
+            expectedDefinition: definition,
+          })
+        : await need(graders.compareSpoken, "Spoken answer grading")(phrase, transcript);
       return plain(r, { transcript, audioPath, moderation });
     }
     case "drawing": {

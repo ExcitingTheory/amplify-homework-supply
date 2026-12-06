@@ -20,6 +20,7 @@
 
 import { $createQuizNode, QuizNode } from "../plugins/QuizPlugin";
 import { $createAnswerNode, AnswerNode } from "../plugins/AnswerPlugin";
+import { asksForDefinition } from "../../../utils/gradedBlocks";
 import {
   $createMeaningAssociationNode,
   MeaningAssociationNode,
@@ -182,11 +183,11 @@ export const ANSWER_TRANSFORMER = createBlockTransformer({
     const data = node.exportJSON();
     const options = {
       direction:
-        typeof data.requestDefinition === "boolean"
-          ? data.requestDefinition
+        data.requestDefinition == null
+          ? undefined
+          : asksForDefinition(data.requestDefinition)
             ? "word-to-definition"
-            : "definition-to-word"
-          : undefined,
+            : "definition-to-word",
       prompt: filterMethods(data.promptMethod, ANSWER_PROMPT_METHODS),
       input: filterMethods(data.allowedInput, ANSWER_INPUT_METHODS),
     };

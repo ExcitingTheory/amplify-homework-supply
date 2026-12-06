@@ -17,7 +17,7 @@
 import { test, expect } from "@playwright/test";
 import { STUDENT_1 } from "../journeys/helpers";
 import { recordDemo } from "./demoKit";
-import { loadInstructorLesson } from "./instructorLesson";
+import { loadInstructorLesson, studentDefinitionFor } from "./instructorLesson";
 
 test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
   const lesson = loadInstructorLesson();
@@ -137,16 +137,19 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
 
       await demo.chapter(
         "Answer vocabulary questions",
-        "Use the definitions to identify the cell structures",
+        "Define each cell structure in your own words",
       );
       const vocabularyAnswer = page.locator('[data-block-type="answer"]').first();
+      // The block shows each word and asks for its definition.
+      await expect(vocabularyAnswer).toContainText(/define the following word/i);
       const vocabularyInputs = vocabularyAnswer.getByTestId("answer-input");
       await expect(vocabularyInputs).toHaveCount(Object.keys(lesson.answerWordById).length);
       for (let index = 0; index < await vocabularyInputs.count(); index++) {
         const input = vocabularyInputs.nth(index);
         const wordId = await input.getAttribute("data-word-id");
-        const answer = wordId && lesson.answerWordById[wordId];
-        if (!answer) throw new Error(`No recorded vocabulary answer for ${wordId}`);
+        const word = wordId && lesson.answerWordById[wordId];
+        if (!word) throw new Error(`No recorded vocabulary word for ${wordId}`);
+        const answer = studentDefinitionFor(word);
         const panel = input.locator("xpath=ancestor::li[1]");
         await demo.type(input, answer);
         await demo.click(panel.getByRole("button", { name: /^Submit/i }));

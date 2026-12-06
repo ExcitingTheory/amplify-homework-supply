@@ -62,6 +62,7 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import RemoveCircleOutlineIcon from "@mui/icons-material/RemoveCircleOutline";
 import { getAmplifyClient } from "../../../utils/amplifyClient";
+import { asksForDefinition } from "../../../utils/gradedBlocks";
 // Type import removed - not needed in runtime JS
 import UnitContext from "../../../context/unitContext";
 import { $isAnswerNode } from "../plugins/AnswerPlugin";
@@ -162,13 +163,16 @@ const AnswerEditor = React.memo(function AnswerEditor({
 
   const [title, setTitle] = React.useState(t("answerEditor.title"));
 
+  // The same reading of the saved flag as the learner's view and grading.
+  const definitionMode = asksForDefinition(requestDefinition);
+
   React.useEffect(() => {
     setTitle(
-      requestDefinition
+      definitionMode
         ? t("answerEditor.titleByDefinition")
         : t("answerEditor.titleByWord"),
     );
-  }, [requestDefinition, t]);
+  }, [definitionMode, t]);
 
   const { wordMapId } = React.useContext(DictionaryContext);
 
@@ -696,7 +700,7 @@ const AnswerEditor = React.memo(function AnswerEditor({
           >
             <MeaningAssociationPromptSelector
               promptFor={
-                requestDefinition ? PROMPT_FOR_WORD : PROMPT_FOR_DEFINITION
+                definitionMode ? PROMPT_FOR_WORD : PROMPT_FOR_DEFINITION
               }
               setPromptFor={(promptFor) =>
                 setRequestDefinition(promptFor === "word")

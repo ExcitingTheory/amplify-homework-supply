@@ -18,6 +18,9 @@
  * @param {Object} [lookups.gradeData] - Parsed grade.data keyed by block node key
  * @returns {string} Plain-ish text representation
  */
+
+import { asksForDefinition } from './gradedBlocks';
+
 export default function serializeLexicalToSparseText(dataJson, lookups = {}) {
   if (!dataJson) return '';
 
@@ -181,9 +184,9 @@ function serializeNode(node, ctx) {
     case 'answer': {
       ctx.blockIndex++;
       const blockKey = node.__key || `answer-${ctx.blockIndex}`;
-      const mode = node.requestDefinition === 'translation'
-        ? 'translate the phrase'
-        : (node.requestDefinition || 'provide answer');
+      const mode = asksForDefinition(node.requestDefinition)
+        ? 'shows each word; the learner gives its definition'
+        : 'shows each definition; the learner gives the word';
       const inputMethods = Array.isArray(node.allowedInput) ? node.allowedInput.join(', ') : 'text';
       const wordDescs = (node.wordIDs || []).map(id => lookupWord(id, ctx));
       let s = `[Answer Exercise (${mode}, input: ${inputMethods}):\n`;
