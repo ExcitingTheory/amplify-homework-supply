@@ -58,6 +58,10 @@ const FilesProvider = ({ children }) => {
   const subscriptionRef = React.useRef(null);
   const documentSubscriptionRef = React.useRef(null);
   const fileVersionMapRef = React.useRef({});
+  // updatedAt of each file as last shown. Lambdas that fill in a field (a
+  // document's thumbnail, for one) save without raising _version, so a new
+  // updatedAt at the same version is still news.
+  const fileUpdatedAtRef = React.useRef({});
   const documentVersionMapRef = React.useRef({});
 
   // Show deleted toggle state
@@ -537,10 +541,16 @@ const FilesProvider = ({ children }) => {
 
             setDeletedFiles(deleted);
 
-            // Version map guard: skip if no item has a newer _version
+            // Version map guard: skip if no item has a newer _version, or a
+            // newer save at the version we know (older echoes stay blocked).
             const hasChanges = validItems.some((item) => {
               const tracked = fileVersionMapRef.current[item.id];
-              return tracked == null || item._version > tracked;
+              return (
+                tracked == null ||
+                item._version > tracked ||
+                (item._version === tracked &&
+                  item.updatedAt !== fileUpdatedAtRef.current[item.id])
+              );
             });
 
             if (
@@ -552,8 +562,10 @@ const FilesProvider = ({ children }) => {
 
             // Update version map
             fileVersionMapRef.current = {};
+            fileUpdatedAtRef.current = {};
             validItems.forEach((item) => {
               fileVersionMapRef.current[item.id] = item._version;
+              fileUpdatedAtRef.current[item.id] = item.updatedAt;
             });
 
             console.log(

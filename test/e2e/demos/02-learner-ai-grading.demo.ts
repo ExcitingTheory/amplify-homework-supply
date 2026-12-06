@@ -14,7 +14,7 @@
  * Output: test-results/demos/02-learner-ai-graded-exercise.mp4
  */
 
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator } from "@playwright/test";
 import { STUDENT_1 } from "../journeys/helpers";
 import { recordDemo } from "./demoKit";
 import { loadInstructorLesson, studentDefinitionFor } from "./instructorLesson";
@@ -103,37 +103,44 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
 
       await demo.chapter(
         "Match words and meanings",
-        "Complete each practice mode for the lesson vocabulary",
+        "Practise the lesson vocabulary with guided matching",
       );
-      const meaning = page.locator('[data-block-type="meaning-association"]').first();
-      await demo.reveal(meaning, { block: "start" });
-      const progress = meaning.getByRole("progressbar", { name: /^Progress:/ });
-      for (const mode of ["Learn", "Easy", "Hard"] as const) {
-        const tab = meaning.getByRole("tab", { name: new RegExp(`^${mode}`) });
-        if (await tab.getAttribute("aria-selected") !== "true") await demo.click(tab);
-        await expect(tab).toHaveAttribute("aria-selected", "true");
-        for (let index = 0; index < 2; index++) {
-          const target = meaning.locator(
-            mode === "Learn"
-              ? '[data-testid="drop-target-learn"][data-is-matched="false"]:visible'
-              : '[data-testid="drop-target"]:visible',
-          ).first();
-          await expect(target).toBeVisible();
-          const wordId = await target.getAttribute("data-word-id");
-          if (!wordId) throw new Error(`Missing target word ID in ${mode} mode`);
-          const card = meaning.locator(
-            `[data-testid="drag-box"][data-word-id=${JSON.stringify(wordId)}]:visible`,
-          );
-          await expect(card).toBeVisible();
-          const previousProgress = Number(await progress.getAttribute("aria-valuenow"));
-          await demo.drag(card, target);
-          await expect.poll(async () =>
-            Number(await progress.getAttribute("aria-valuenow")),
-          ).toBeGreaterThan(previousProgress);
-          await demo.beat(1000);
+      const meaningBlocks = page.locator('[data-block-type="meaning-association"]');
+      // Drag each card onto its meaning in every mode the instructor left on.
+      const matchEveryMode = async (meaning: Locator, expectedModes: string[]) => {
+        await demo.reveal(meaning, { block: "start" });
+        const progress = meaning.getByRole("progressbar", { name: /^Progress:/ });
+        const tabs = meaning.getByRole("tab");
+        await expect(tabs).toHaveCount(expectedModes.length);
+        for (const mode of expectedModes) {
+          const tab = meaning.getByRole("tab", { name: new RegExp(`^${mode}`) });
+          if (await tab.getAttribute("aria-selected") !== "true") await demo.click(tab);
+          await expect(tab).toHaveAttribute("aria-selected", "true");
+          for (let index = 0; index < 2; index++) {
+            const target = meaning.locator(
+              mode === "Learn"
+                ? '[data-testid="drop-target-learn"][data-is-matched="false"]:visible'
+                : '[data-testid="drop-target"]:visible',
+            ).first();
+            await expect(target).toBeVisible();
+            const wordId = await target.getAttribute("data-word-id");
+            if (!wordId) throw new Error(`Missing target word ID in ${mode} mode`);
+            const card = meaning.locator(
+              `[data-testid="drag-box"][data-word-id=${JSON.stringify(wordId)}]:visible`,
+            );
+            await expect(card).toBeVisible();
+            const previousProgress = Number(await progress.getAttribute("aria-valuenow"));
+            await demo.drag(card, target);
+            await expect.poll(async () =>
+              Number(await progress.getAttribute("aria-valuenow")),
+            ).toBeGreaterThan(previousProgress);
+            await demo.beat(1000);
+          }
         }
-      }
-      await expect(progress).toHaveAttribute("aria-valuenow", "100");
+        await expect(progress).toHaveAttribute("aria-valuenow", "100");
+      };
+      await expect(meaningBlocks).toHaveCount(2);
+      await matchEveryMode(meaningBlocks.first(), ["Learn", "Easy"]);
 
       await demo.chapter(
         "Answer vocabulary questions",
@@ -339,6 +346,13 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
         await demo.beat(4500); // time to read the feedback
       }
 
+
+      await demo.chapter(
+        "Knowledge check",
+        "Match the same words again in Hard mode, without the cues",
+      );
+      await matchEveryMode(meaningBlocks.last(), ["Hard"]);
+      await demo.beat(1500);
 
       await demo.chapter("Complete the quiz", "Choose the cell membrane's structure");
       const quiz = page.locator('[data-tour="quiz-block"]').first();

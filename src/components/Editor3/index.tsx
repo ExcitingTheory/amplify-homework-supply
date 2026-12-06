@@ -75,6 +75,7 @@ import TableHoverActionsPlugin from "./plugins/TableHoverActionsPlugin";
 import TableActionMenuPlugin from "./plugins/TableActionMenuPlugin";
 import YjsCollaborationPlugin from "./plugins/CollaborationPlugin";
 import BlockIdPlugin from "./plugins/BlockIdPlugin";
+import BlockPastePlugin from "./plugins/BlockPastePlugin";
 import BlockCommentGutterPlugin from "./plugins/BlockCommentGutterPlugin";
 import { YMapBlockCommentStore, type CommentThread } from "../../yjs/blockComments";
 import AuthContext from "../../context/authContext";
@@ -566,6 +567,7 @@ function EditorContent(): React.ReactElement {
                 <YouTubePlugin />
                 <EditorRefPlugin />
                 <BlockIdPlugin />
+                <BlockPastePlugin />
                 {unit?.id && provider && (
                   <YjsCollaborationPlugin
                     provider={provider}

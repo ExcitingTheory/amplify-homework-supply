@@ -82,6 +82,15 @@ describe('fileReducer', () => {
     expect(state.filesVersion).toBe(6);
   });
 
+  it('takes a same-version save with a new updatedAt, and skips identical lists', () => {
+    const uploaded = { id: 'f1', _version: 1, updatedAt: '2026-12-06T02:00:42Z' };
+    const prev = { ...initialState, myFiles: [uploaded] };
+    expect(fileReducer(prev, { type: actionTypes.SET_MY_FILES, payload: [{ ...uploaded }] })).toBe(prev);
+    const thumbnailed = { ...uploaded, thumbnail: 'protected/i/f1/thumbnail.webp', updatedAt: '2026-12-06T02:00:46Z' };
+    const state = fileReducer(prev, { type: actionTypes.SET_MY_FILES, payload: [thumbnailed] });
+    expect(state.myFiles).toEqual([thumbnailed]);
+  });
+
   it('preserves unrelated state on partial update', () => {
     const prev = { ...initialState, vectorStoreReady: true, audioFiles: { a: 1 } };
     const state = fileReducer(prev, {

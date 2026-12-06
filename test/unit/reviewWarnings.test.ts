@@ -62,6 +62,17 @@ describe("groupReviewWarnings", () => {
     ]);
   });
 
+  it("attaches warnings older analyses wrote without the field to their entry", () => {
+    const grouped = groupReviewWarnings([
+      'Page 1: Vocabulary "membrane" needs a human-written definition.',
+      'Page 2: vocabulary "Lysosomes": answer_not_in_source',
+    ]);
+    expect(grouped.document).toEqual([]);
+    expect(grouped.flaggedCount).toBe(2);
+    expect(warningsForWord(grouped, "Membrane")).toEqual(["Page 1: needs a human-written definition."]);
+    expect(warningsForWord(grouped, "lysosomes")).toEqual(["Page 2: answer_not_in_source"]);
+  });
+
   it("reports nothing for an entry no warning names", () => {
     const grouped = groupReviewWarnings(warnings);
     expect(warningsForWord(grouped, "Nucleus")).toEqual([]);

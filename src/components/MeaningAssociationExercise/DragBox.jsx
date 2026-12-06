@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useTranslations } from "next-intl";
 import { useDrag } from "react-dnd";
+import { getEmptyImage } from "react-dnd-html5-backend";
 import { Box } from "@mui/material";
 import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
 import { alpha } from "@mui/material/styles";
@@ -13,9 +14,9 @@ const onTouchMove = () => {
 
 export const DragBox = ({ answer, wordID, cardWidth = 140 }) => {
   const t = useTranslations("components");
-  const [{ isDragging }, drag] = useDrag({
+  const [{ isDragging }, drag, preview] = useDrag({
     type: "box",
-    item: { answer, wordID },
+    item: { answer, wordID, cardWidth },
     end: async (item, monitor) => {
       const dropResult = monitor.getDropResult();
       if (item && dropResult) {
@@ -51,6 +52,12 @@ export const DragBox = ({ answer, wordID, cardWidth = 140 }) => {
     }),
   });
 
+  // DragCardLayer draws the moving card; the browser's drag image would show
+  // a second copy with a mouse, and none at all on touch or in recordings.
+  React.useEffect(() => {
+    preview(getEmptyImage(), { captureDraggingState: true });
+  }, [preview]);
+
   return (
     <Box
       className="strokeorder"
@@ -71,7 +78,9 @@ export const DragBox = ({ answer, wordID, cardWidth = 140 }) => {
         alignItems: "center",
         gap: 0.5,
         cursor: isDragging ? "grabbing" : "grab",
-        opacity: isDragging ? 0.55 : 1,
+        // The card being dragged follows the pointer (DragCardLayer); this
+        // spot stays as a faint placeholder.
+        opacity: isDragging ? 0.35 : 1,
         transform: isDragging ? "scale(0.98)" : "translateY(0)",
         borderRadius: `${SEMANTIC_THEME.radius.control}px`,
         border: "1px solid",

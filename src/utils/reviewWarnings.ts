@@ -10,8 +10,14 @@ import { normaliseTerm } from "./termNormalisation";
 
 export type ReviewWarningKind = "question" | "vocabulary";
 
-/** `Page 3: question "The Magus" (path): reason; another reason` */
-const ENTRY_WARNING = /^(?:Page\s+(\d+):\s*)?(question|vocabulary)\s+"(.+?)"\s*\((.*?)\):\s*(.+)$/i;
+/**
+ * `Page 3: question "The Magus" (path): reason; another reason`, as
+ * entryReviewWarning writes it. Older analyses also wrote
+ * `Page 1: Vocabulary "membrane" needs a human-written definition.` and
+ * `vocabulary "Lysosomes": reason`, without the field.
+ */
+const ENTRY_WARNING =
+  /^(?:Page\s+(\d+):\s*)?(question|vocabulary)\s+"(.+?)"\s*(?:\((.*?)\)\s*)?(?::\s*|\s+)(.+)$/i;
 
 export interface EntryReviewWarnings {
   /** Warnings for each entry, keyed by `warningKey`. */
@@ -83,7 +89,7 @@ export function groupReviewWarnings(warnings: string[]): EntryReviewWarnings {
       document.push(warning);
       continue;
     }
-    const [, page, kind, subject, field, reason] = match;
+    const [, page, kind, subject, field = "", reason] = match;
     const key = warningKey(kind.toLowerCase() as ReviewWarningKind, subject, field);
     const detail = page ? `Page ${page}: ${reason}` : reason;
     byEntry.set(key, [...(byEntry.get(key) ?? []), detail]);

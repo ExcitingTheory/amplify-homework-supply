@@ -19,6 +19,24 @@ export interface DocumentAnalysisProgressProps {
   } | null;
 }
 
+type DocumentStatus = DocumentAnalysisProgressProps["documentStatus"];
+
+/** The analysis stage a status record is in: its analysis state, or its status. */
+function analysisStage(documentStatus: DocumentStatus): string | null | undefined {
+  const analysisState = documentStatus?.analysis?.state;
+  return analysisState === "embedding" ||
+    analysisState === "completed" ||
+    analysisState === "failed"
+    ? analysisState
+    : documentStatus?.status;
+}
+
+/** Whether the document is queued or still being analysed. */
+export function isAnalysisWorking(documentStatus: DocumentStatus): boolean {
+  const stage = analysisStage(documentStatus);
+  return !!stage && WORKING_STATES.includes(stage);
+}
+
 /**
  * Shows that a document is still being analysed, and how far it has got.
  *
@@ -31,14 +49,8 @@ export default function DocumentAnalysisProgress({
 }: DocumentAnalysisProgressProps) {
   const t = useTranslations("editor.files");
   const analysis = documentStatus?.analysis;
-  const analysisState = analysis?.state;
-  const state =
-    analysisState === "embedding" ||
-    analysisState === "completed" ||
-    analysisState === "failed"
-      ? analysisState
-      : documentStatus?.status;
-  const isWorking = !!state && WORKING_STATES.includes(state);
+  const state = analysisStage(documentStatus);
+  const isWorking = isAnalysisWorking(documentStatus);
   const wasWorking = useRef(false);
   const [progressDismissed, setProgressDismissed] = useState(false);
   const [completionStatus, setCompletionStatus] = useState<"completed" | "failed" | null>(null);

@@ -101,6 +101,11 @@ export interface Demo {
   typeHere(text: string, options?: { fast?: boolean }): Promise<void>;
   /** Press a key (Enter, Tab, Escape...) with a short natural pause after. */
   press(key: string): Promise<void>;
+  /**
+   * Press a keyboard shortcut ("ControlOrMeta+C") and show its keys on screen
+   * with an optional label, since a keystroke is otherwise invisible in the video.
+   */
+  shortcut(keys: string, label?: string): Promise<void>;
   /** Ease the element into view if it is not already comfortably visible. */
   reveal(target: Locator, options?: { block?: "center" | "start" }): Promise<void>;
   /** Ease whatever scrolls under the pointer (or the page) by some pixels. */
@@ -650,6 +655,45 @@ export class DemoSession implements Demo {
   async press(key: string) {
     await this.page.keyboard.press(key);
     await this.wait((140 + this.random() * 120) * this.pace);
+  }
+
+  async shortcut(keys: string, label?: string) {
+    const mac = process.platform === "darwin";
+    const symbols: Record<string, string> = {
+      ControlOrMeta: mac ? "⌘" : "Ctrl",
+      Meta: mac ? "⌘" : "Win",
+      Control: mac ? "⌃" : "Ctrl",
+      Alt: mac ? "⌥" : "Alt",
+      Shift: "⇧",
+      Enter: "↵",
+      Escape: "Esc",
+      ArrowUp: "↑",
+      ArrowDown: "↓",
+      ArrowLeft: "←",
+      ArrowRight: "→",
+    };
+    const escape = (text: string) =>
+      text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    const caps = keys
+      .split("+")
+      .map((key) => symbols[key] ?? (key.length === 1 ? key.toUpperCase() : key))
+      .map(
+        (cap) =>
+          `<kbd style="min-width:38px;padding:7px 12px;border-radius:9px;background:#fff;color:#14181f;` +
+          `text-align:center;font:inherit;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)">${escape(cap)}</kbd>`,
+      )
+      .join("");
+    const html =
+      `<div style="position:fixed;left:0;right:0;bottom:64px;display:flex;justify-content:center;pointer-events:none;z-index:2147483647">` +
+      `<div style="display:flex;gap:10px;align-items:center;padding:12px 18px;border-radius:16px;` +
+      `background:rgba(20,24,31,.88);color:#fff;font:600 24px/1 system-ui,-apple-system,'Segoe UI',sans-serif;` +
+      `box-shadow:0 10px 28px rgba(0,0,0,.28)">${caps}` +
+      (label ? `<span style="margin-left:8px;font-weight:500;opacity:.92">${escape(label)}</span>` : "") +
+      `</div></div>`;
+    await this.page.screencast.showOverlay(html, { duration: 1800 * this.pace });
+    await this.wait(350 * this.pace);
+    await this.page.keyboard.press(keys);
+    await this.wait(1300 * this.pace);
   }
 
   async goto(path: string) {

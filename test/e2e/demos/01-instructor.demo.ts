@@ -129,18 +129,30 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           // Keyboard and focus calls below avoid scrolling the editor: a plain
           // focus() jumps it to the top before the eased scroll comes back.
           await page.keyboard.press("Escape");
-          const lastBlockIsDecorator = await editor.locator(":scope > *").last()
+          const lastBlock = editor.locator(":scope > *").last();
+          const lastBlockIsDecorator = await lastBlock
             .evaluate((element) => element.getAttribute("contenteditable") === "false");
-          const canvas = editor.locator('xpath=ancestor::*[contains(@class,"editor-container")][1]');
-          // Select the last block from its number in the gutter, then step
-          // past it to start a fresh line underneath.
-          await demo.click(canvas.locator(".editor-block-number:not([inert] *)").last(), { label: "Last block number" });
-          await editor.evaluate((element) => (element as HTMLElement).focus({ preventScroll: true }));
+          const lastBlockIsEmpty = !lastBlockIsDecorator && (await lastBlock.innerText()).trim() === "";
+          // Show the end of the lesson, then put the caret after its last
+          // block without clicking anything: clicks on the block numbers in
+          // the gutter read as busywork in the video.
+          await demo.reveal(lastBlock);
+          await editor.evaluate((element) => {
+            const root = element as HTMLElement;
+            root.focus({ preventScroll: true });
+            const selection = root.ownerDocument.getSelection()!;
+            const last = root.lastElementChild;
+            if (last && last.getAttribute("contenteditable") !== "false") {
+              selection.selectAllChildren(last);
+              selection.collapseToEnd();
+            } else {
+              selection.collapse(root, root.childNodes.length);
+            }
+          });
           await expect(editor).toBeFocused();
           if (lastBlockIsDecorator) {
             await demo.press("ArrowDown");
-          } else {
-            await demo.press("ArrowRight");
+          } else if (!lastBlockIsEmpty) {
             await demo.press("Enter");
           }
           await expect.poll(() => editor.evaluate((element) => {
@@ -272,12 +284,23 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         await demo.press("Escape");
 
         await demo.chapter(
-          "Re-analyze the source PDF",
-          "Refresh the analysis before importing its vocabulary and questions",
+          "Watch the analysis",
+          "The uploaded PDF is analysed for vocabulary and questions on its own",
         );
         await demo.click(filesTab, { label: "Open the files panel" });
         await expect.poll(drawerWidth).toBeGreaterThanOrEqual(1095);
         await demo.beat(600);
+        // Fold the image and audio groups so the documents are in view; the
+        // newest file is listed first in its group.
+        for (const fileType of ["images", "audio"]) {
+          const group = leftDrawer.locator(
+            `[data-testid="file-type-subheader"][data-file-type="${fileType}"][aria-expanded="true"]`,
+          );
+          if (await group.count()) {
+            await demo.click(group.first(), { label: `Fold ${fileType}` });
+            await demo.beat(500);
+          }
+        }
         const pdfRow = leftDrawer.getByTestId("file-list-item").filter({
           has: page.getByText(pdfName, { exact: true }),
         });
@@ -287,7 +310,9 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         }
         await expect(pdfRow).toBeVisible({ timeout: 60_000 });
         await demo.check(pdfRow.getByRole("checkbox"));
-        await demo.click(leftDrawer.getByRole("button", { name: "Re-analyze", exact: true }));
+        // The upload already queued it for analysis, so there is nothing to
+        // start: re-analysing is not offered while it runs.
+        await expect(leftDrawer.getByRole("button", { name: "Re-analyze", exact: true })).toBeDisabled();
         // Ticking the file selects it, which opens the detail pane holding the
         // app's own analysis progress. Confirm it is on screen, so a silent
         // regression there shows up here rather than as dead air in the video.
@@ -349,7 +374,7 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           "Use the reading analysis to support a few focused exercises",
         );
         await demo.click(extractedTabs.first(), { label: "Vocabulary tab" });
-        await expect(leftDrawer.getByText(/Review and import vocabulary from the document/i)).toBeVisible();
+        await expect(leftDrawer.getByRole("heading", { name: /Vocabulary Review/i })).toBeVisible();
         await demo.beat(1800);
         const vocabularyList = leftDrawer
           .locator('[data-tour="word-card"]')
@@ -400,7 +425,7 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         await demo.chapter("Pick questions for the bank", "Import distinct questions about cell structures and pigments");
         await demo.click(extractedTabs.nth(1), { label: "Questions tab" });
         await expect(extractedTabs.nth(1)).not.toHaveText("(0)", { timeout: 240_000 });
-        await expect(leftDrawer.getByText(/Review and import questions from the document/i)).toBeVisible();
+        await expect(leftDrawer.getByRole("heading", { name: /Questions Review/i })).toBeVisible();
         await demo.beat(4000);
         await expect(
           leftDrawer.getByRole("button", { name: "Deselect All", exact: true }),
@@ -648,6 +673,32 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           await expect(wordCell).toBeVisible();
           await demo.beat(1500);
         }
+        // Learn and Easy here; Hard comes back at the end as a knowledge check.
+        const setMeaningModes = async (block: Locator, wanted: Array<"Learn" | "Easy" | "Hard">) => {
+          await demo.click(block.getByRole("button", { name: "Configure", exact: true }));
+          const menu = page.getByRole("menu").filter({ hasText: /Practice Modes/i });
+          await expect(menu).toBeVisible();
+          // Turn the wanted modes on first: the last mode left on cannot be
+          // turned off, so switching off before on could get stuck.
+          const modeItem = (mode: string) => menu.getByRole("menuitem", { name: new RegExp(`^${mode}\\b`) });
+          const isOn = (mode: string) => modeItem(mode).evaluate((item) => item.classList.contains("Mui-selected"));
+          for (const mode of ["Learn", "Easy", "Hard"] as const) {
+            if (wanted.includes(mode) && !(await isOn(mode))) {
+              await demo.click(modeItem(mode));
+              await expect.poll(() => isOn(mode)).toBe(true);
+            }
+          }
+          for (const mode of ["Learn", "Easy", "Hard"] as const) {
+            if (!wanted.includes(mode) && (await isOn(mode))) {
+              await demo.click(modeItem(mode));
+              await expect.poll(() => isOn(mode)).toBe(false);
+            }
+          }
+          await demo.beat(1200);
+          await demo.press("Escape");
+          await expect(menu).toBeHidden();
+        };
+        await setMeaningModes(meaningAssociation, ["Learn", "Easy"]);
 
         await demo.chapter(
           "Build a vocabulary answer",
@@ -804,6 +855,31 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
         }
         await demo.beat(1500);
 
+        await demo.chapter(
+          "Check what stuck",
+          "Copy the matching exercise to the end and keep only Hard mode",
+        );
+        // Select the matching block from its drag handle, copy it, and paste
+        // it on a new line at the end; the keys show on screen.
+        const firstMeaning = meaningAssociations.first();
+        await demo.reveal(firstMeaning, { block: "start" });
+        await demo.hover(firstMeaning, { dwellMs: 400 });
+        const dragHandle = page.locator(".draggable-block-menu:not([hidden])").first();
+        await expect(dragHandle).toBeVisible();
+        await demo.click(dragHandle, { label: "Select the block" });
+        await demo.shortcut("ControlOrMeta+C", "Copy");
+        await startBottomParagraph();
+        const meaningCountBefore = await meaningAssociations.count();
+        await demo.shortcut("ControlOrMeta+V", "Paste");
+        await expect(meaningAssociations).toHaveCount(meaningCountBefore + 1);
+        const knowledgeCheck = meaningAssociations.last();
+        await demo.reveal(knowledgeCheck, { block: "start" });
+        for (const word of meaningWords) {
+          await expect(knowledgeCheck.getByRole("gridcell", { name: new RegExp(`^${word}$`, "i") })).toBeVisible();
+        }
+        await setMeaningModes(knowledgeCheck, ["Hard"]);
+        await demo.beat(1500);
+
         await demo.chapter("Publish the lesson", "Make the completed unit available to learners");
         await startBottomParagraph();
         await demo.typeHere("Review the reading, practise the vocabulary, and explain how chlorophyll captures light for photosynthesis.");
@@ -820,9 +896,11 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           ids?: string[];
           wordIDs?: string[];
           allowedInput?: string[];
+          enabledModes?: string[];
         }
         const aiExercises: SavedNode[] = [];
         const vocabularyAnswers: SavedNode[] = [];
+        const meaningBlocks: SavedNode[] = [];
         const exerciseOrder: string[] = [];
         const collectExercises = (node: SavedNode) => {
           if (["word-block", "meaning-association", "answer", "custom-answer", "quiz", "custom-ai"].includes(node.type)) {
@@ -830,12 +908,20 @@ test("Demo 1: Instructor builds a lesson", async ({ browser, request }) => {
           }
           if (node.type === "custom-ai") aiExercises.push(node);
           if (node.type === "answer") vocabularyAnswers.push(node);
+          if (node.type === "meaning-association") meaningBlocks.push(node);
           node.children?.forEach(collectExercises);
         };
         collectExercises(savedDraft.root);
         expect(exerciseOrder, "The saved lesson must preserve the demonstrated activity order").toEqual([
           "word-block", "word-block", "meaning-association", "answer", "custom-answer", "quiz", "custom-ai",
+          "meaning-association",
         ]);
+        // Practice early with Learn and Easy; the pasted copy at the end is the
+        // Hard-only knowledge check on the same words, graded as its own block.
+        expect(meaningBlocks.map((node) => node.enabledModes)).toEqual([["learn", "easy"], ["hard"]]);
+        // Its grade is keyed by its words and modes, so it never shares the
+        // first block's progress.
+        expect(meaningBlocks[1].wordIDs).toEqual(meaningBlocks[0].wordIDs);
         expect(vocabularyAnswers[0]?.wordIDs?.length).toBe(answerWords.length);
         expect(vocabularyAnswers[0]?.wordIDs?.every((id) => answerWordById[id])).toBe(true);
         // The exercise keeps its questions and now accepts spoken and drawn

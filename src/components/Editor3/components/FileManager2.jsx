@@ -1,4 +1,4 @@
-import DocumentAnalysisProgress from "../../DocumentAnalysisProgress";
+import DocumentAnalysisProgress, { isAnalysisWorking } from "../../DocumentAnalysisProgress";
 import DocumentExtractionWarnings from "../../DocumentExtractionWarnings";
 import {
   AppBar,
@@ -1220,7 +1220,7 @@ const ExpandedFileContent = React.memo(function ExpandedFileContent({
             role="tabpanel"
             id={`${file.id}-content-panel`}
             aria-labelledby={`${file.id}-${["vocabulary", "questions", "summaries", "objectives", "concepts"][activeTab]}-tab`}
-            sx={{ height: "min(32rem, 55vh)", minHeight: 0, overflow: "auto", overscrollBehavior: "contain" }}
+            sx={{ height: "min(40rem, 65vh)", minHeight: 0, overflow: "auto", overscrollBehavior: "contain" }}
           >
 
           {/* Vocabulary Tab with SuggestedVocabulary */}
@@ -1228,9 +1228,6 @@ const ExpandedFileContent = React.memo(function ExpandedFileContent({
             <Box sx={{ pt: 2, px: 2, height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", minHeight: 0 }}>
               {parsedContent.vocabularyJSON.length > 0 ? (
                 <>
-                  <Alert severity="info" sx={{ mb: 2, flexShrink: 0 }}>
-                    {t("fileManager2.expandedContent.reviewVocabularyMessage")}
-                  </Alert>
                   <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
                     <SuggestedVocabulary
                       documentId={file.documentID}
@@ -1262,9 +1259,6 @@ const ExpandedFileContent = React.memo(function ExpandedFileContent({
             <Box sx={{ pt: 2, px: 2, height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", minHeight: 0 }}>
               {parsedContent.questionsJSON.length > 0 ? (
                 <>
-                  <Alert severity="info" sx={{ mb: 2, flexShrink: 0 }}>
-                    {t("fileManager2.expandedContent.reviewQuestionsMessage")}
-                  </Alert>
                   <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
                     <SuggestedQuestions
                       documentId={file.documentID}
@@ -2249,7 +2243,18 @@ const FileTypeSubheader = React.memo(function FileTypeSubheader({
 
   return (
     <Box
+      role="button"
+      tabIndex={0}
+      aria-expanded={isExpanded}
+      data-testid="file-type-subheader"
+      data-file-type={fileType}
       onClick={onToggleExpand}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onToggleExpand();
+        }
+      }}
       sx={{
         height: "100%",
         minHeight: 36,
@@ -2511,6 +2516,7 @@ const FileDetailsPanel = React.memo(function FileDetailsPanel({
         break;
       }
       case "re-analyze":
+        if (isAnalysisWorking(documentStatus)) break;
         try {
           if (isAnalyzableDocument(file.mimeType)) {
             console.log(
@@ -2806,13 +2812,19 @@ const FileDetailsPanel = React.memo(function FileDetailsPanel({
             )}
           {(isAnalyzableDocument(file.mimeType) || file.documentID) && (
             <Tooltip title={t("fileManager2.fileDetails.reAnalyzeTooltip")}>
-              <IconButton
-                size="small"
-                onClick={() => handleMenuAction("re-analyze")}
-                aria-label={t("fileManager2.fileDetails.reAnalyzeTooltip")}
-              >
-                <RefreshIcon fontSize="small" />
-              </IconButton>
+              {/* A disabled button fires no events, so the tooltip needs a wrapper. */}
+              <span>
+                <IconButton
+                  size="small"
+                  onClick={() => handleMenuAction("re-analyze")}
+                  aria-label={t("fileManager2.fileDetails.reAnalyzeTooltip")}
+                  // Already queued or being analysed: a second run would only
+                  // repeat it.
+                  disabled={isAnalysisWorking(documentStatus)}
+                >
+                  <RefreshIcon fontSize="small" />
+                </IconButton>
+              </span>
             </Tooltip>
           )}
           <Tooltip title={t("fileManager2.fileDetails.deleteTooltip")}>
@@ -4101,6 +4113,15 @@ export default function FileManager2() {
         organized[level].other.push(file);
       }
     });
+
+    // Newest first within each group, so a file just uploaded is at the top
+    // of its group instead of somewhere down a long list.
+    const newestFirst = (a, b) =>
+      String(b.createdAt || b.updatedAt || "").localeCompare(String(a.createdAt || a.updatedAt || "")) ||
+      String(a.name || "").localeCompare(String(b.name || ""));
+    Object.values(organized).forEach((byType) =>
+      Object.values(byType).forEach((list) => list.sort(newestFirst)),
+    );
 
     return organized;
   };

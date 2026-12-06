@@ -28,11 +28,6 @@ const METHOD_OPTIONS = [
 const MEANING_MODE_OPTIONS = ["learn", "easy", "hard"];
 const PROMPT_FOR_OPTIONS = ["word", "definition"];
 const ARIA_TRUE = "true";
-const MENU_IDS = {
-  meaningModes: "meaning-modes-menu",
-  allowedInputs: "allowed-inputs-menu",
-  promptMethods: "prompt-methods-menu",
-};
 
 function SelectorMenuItem({ value, selected, label, onSelect }) {
   return (
@@ -76,6 +71,7 @@ export const MeaningAssociationModeSelector = React.memo(
     setShowPronunciation,
   }) => {
     const t = useTranslations("editor.ai");
+    const meaningModesId = React.useId();
     const [anchorEl, setAnchorEl] = React.useState(null);
     const open = Boolean(anchorEl);
 
@@ -92,13 +88,13 @@ export const MeaningAssociationModeSelector = React.memo(
     return (
       <>
         <Button
-          id="open-meaning-modes-button"
+          id={`${meaningModesId}-button`}
           color="primary"
           variant="contained"
           size="small"
           startIcon={<ViewModuleIcon />}
           endIcon={<ArrowDropDownIcon />}
-          aria-controls={open ? MENU_IDS.meaningModes : undefined}
+          aria-controls={open ? `${meaningModesId}-menu` : undefined}
           aria-haspopup={ARIA_TRUE}
           aria-expanded={open ? ARIA_TRUE : undefined}
           onClick={(event) => setAnchorEl(open ? null : event.currentTarget)}
@@ -107,12 +103,12 @@ export const MeaningAssociationModeSelector = React.memo(
           {t("promptMethodSelector.configure")}
         </Button>
         <Menu
-          id="meaning-modes-menu"
+          id={`${meaningModesId}-menu`}
           anchorEl={anchorEl}
           open={open}
           onClose={() => setAnchorEl(null)}
           MenuListProps={{
-            "aria-labelledby": "open-meaning-modes-button",
+            "aria-labelledby": `${meaningModesId}-button`,
             dense: true,
           }}
           slotProps={{ paper: { sx: { mt: 0.5 } } }}
@@ -396,6 +392,7 @@ export const AllowedInputSelector = React.memo(
     // wordIDs,
   }) => {
     const t = useTranslations("editor.ai");
+    const allowedInputsId = React.useId();
     const [anchorEl, setAnchorEl] = React.useState(null);
     const [_allowedInput, setAllowedInputLocal] = React.useState(
       allowedInput.length > 0 ? [allowedInput[0]] : defaultAllowedInputs,
@@ -431,13 +428,13 @@ export const AllowedInputSelector = React.memo(
     return (
       <>
         <Button
-          id="open-allowed-inputs-button"
+          id={`${allowedInputsId}-button`}
           color="inherit"
           variant="outlined"
           size="small"
           startIcon={<InputIcon />}
           endIcon={<ArrowDropDownIcon />}
-          aria-controls={open ? MENU_IDS.allowedInputs : undefined}
+          aria-controls={open ? `${allowedInputsId}-menu` : undefined}
           aria-haspopup={ARIA_TRUE}
           aria-expanded={open ? ARIA_TRUE : undefined}
           onClick={open ? handleClose : handleClick}
@@ -446,12 +443,12 @@ export const AllowedInputSelector = React.memo(
           {t("promptMethodSelector.inputButton")}
         </Button>
         <Menu
-          id="allowed-inputs-menu"
+          id={`${allowedInputsId}-menu`}
           anchorEl={anchorEl}
           open={open}
           onClose={handleClose}
           MenuListProps={{
-            "aria-labelledby": "open-allowed-inputs-button",
+            "aria-labelledby": `${allowedInputsId}-button`,
           }}
         >
           {METHOD_OPTIONS.map(([value, labelKey]) => (
@@ -490,6 +487,7 @@ export const PromptMethodSelector = React.memo(
     // wordIDs,
   }) => {
     const t = useTranslations("editor.ai");
+    const promptMethodsId = React.useId();
     const [anchorEl, setAnchorEl] = React.useState(null);
     const [_promptMethods, setPromptMethods] = React.useState(
       promptMethod.length > 0 ? promptMethod : [],
@@ -532,13 +530,13 @@ export const PromptMethodSelector = React.memo(
     return (
       <>
         <Button
-          id="open-prompt-methods-button"
+          id={`${promptMethodsId}-button`}
           color={primary ? "primary" : "inherit"}
           variant={primary ? "contained" : "outlined"}
           size="small"
           startIcon={<VideoSettingsIcon />}
           endIcon={<ArrowDropDownIcon />}
-          aria-controls={open ? MENU_IDS.promptMethods : undefined}
+          aria-controls={open ? `${promptMethodsId}-menu` : undefined}
           aria-haspopup={ARIA_TRUE}
           aria-expanded={open ? ARIA_TRUE : undefined}
           onClick={open ? handleClose : handleClick}
@@ -547,12 +545,12 @@ export const PromptMethodSelector = React.memo(
           {t("promptMethodSelector.outputButton")}
         </Button>
         <Menu
-          id="prompt-methods-menu"
+          id={`${promptMethodsId}-menu`}
           anchorEl={anchorEl}
           open={open}
           onClose={handleClose}
           MenuListProps={{
-            "aria-labelledby": "open-prompt-methods-button",
+            "aria-labelledby": `${promptMethodsId}-button`,
           }}
         >
           {METHOD_OPTIONS.map(([value, labelKey]) => (

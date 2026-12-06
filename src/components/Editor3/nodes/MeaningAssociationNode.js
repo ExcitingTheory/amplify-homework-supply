@@ -50,7 +50,7 @@ export class MeaningAssociationNode extends DecoratorNode {
       type: "meaning-association",
       version: 1,
       wordIDs: [...this.__ids],
-      enabledModes: this.__enabledModes || ["learn", "easy", "hard"],
+      enabledModes: [...(this.__enabledModes || ["learn", "easy", "hard"])],
       promptFor: this.__promptFor || "definition",
       showAudio: this.__showAudio !== false,
       showPronunciation: this.__showPronunciation !== false,

@@ -87,6 +87,28 @@ describe("FilesProvider sparse analysis notifications", () => {
       analysis: { reviewWarnings, reviewWarningCount: 1 },
     });
   });
+  it("shows a thumbnail saved after upload at the same version", async () => {
+    // The thumbnail Lambda fills in File.thumbnail without raising _version.
+    const { result } = renderHook(() => React.useContext(FilesContext), { wrapper });
+    await waitFor(() => expect(mocks.subscribe).toHaveBeenCalledOnce());
+    const uploaded = { ...file, updatedAt: "2026-12-06T02:00:42.492Z" };
+    await emit([uploaded]);
+    const withThumbnail = {
+      ...uploaded,
+      thumbnail: "protected/identity-1/file-1/thumbnail.webp",
+      updatedAt: "2026-12-06T02:00:46.354Z",
+    };
+    mocks.get.mockResolvedValueOnce({ data: withThumbnail });
+    await emit([{ id: file.id, thumbnail: withThumbnail.thumbnail, _version: 2 }]);
+    expect(result.current.files).toEqual([withThumbnail]);
+  });
+  it("still skips an older echo of a save", async () => {
+    const { result } = renderHook(() => React.useContext(FilesContext), { wrapper });
+    await waitFor(() => expect(mocks.subscribe).toHaveBeenCalledOnce());
+    await emit([{ ...file, _version: 3, name: "renamed.pdf", updatedAt: "b" }]);
+    await emit([{ ...file, _version: 2, updatedAt: "a" }]);
+    expect(result.current.files).toEqual([{ ...file, _version: 3, name: "renamed.pdf", updatedAt: "b" }]);
+  });
   it("reports failed refreshes without replacing valid file state with blank rows", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
