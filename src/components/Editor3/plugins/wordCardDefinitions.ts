@@ -101,6 +101,21 @@ const MIN_SHARED_WORDS = 3;
 const MIN_SHARED_SHARE = 0.4;
 /** The word must come this early, as the sentence's subject. */
 const SUBJECT_WITHIN_WORDS = 12;
+/**
+ * A sentence after a card that repeats this much of the card's definition,
+ * without naming the word ("These small structures are composed of RNA and
+ * proteins..."), only says the card again.
+ */
+const REPEAT_SHARE = 0.6;
+
+/** How many of the sentence's content words, and what share of them, come from the definition. */
+function sharedWithDefinition(sentence: string, phrase: string, definition: string) {
+  const own = new Set(contentWords(phrase));
+  const words = [...new Set(contentWords(sentence))].filter((word) => !own.has(word));
+  const defined = new Set(contentWords(definition));
+  const shared = words.filter((word) => defined.has(word)).length;
+  return { shared, share: words.length ? shared / words.length : 0 };
+}
 
 /**
  * A sentence that names the word early and repeats its definition is a prose
@@ -116,12 +131,7 @@ function definitionOverlap(sentence: string, phrase: string, definition: string 
   if (!mention) return 0;
   const before = sentence.slice(0, mention.index).match(/\S+/g)?.length ?? 0;
   if (before >= SUBJECT_WITHIN_WORDS) return 0;
-  const own = new Set(contentWords(phrase));
-  const words = [...new Set(contentWords(sentence))].filter((word) => !own.has(word));
-  if (words.length === 0) return 0;
-  const defined = new Set(contentWords(definition));
-  const shared = words.filter((word) => defined.has(word)).length;
-  const share = shared / words.length;
+  const { shared, share } = sharedWithDefinition(sentence, phrase, definition);
   return shared >= MIN_SHARED_WORDS && share >= MIN_SHARED_SHARE ? share : 0;
 }
 
@@ -170,6 +180,19 @@ export function definitionsAsWordCards(
       bestRestatement(text)
     )?.ref;
   };
+  const byRef = new Map(words.map((word) => [word.ref, word]));
+  // Once a word's card is shown, a later sentence about the word is dropped
+  // only when it says the definition again; "The nucleus is responsible for
+  // regulating gene expression" adds to the card and stays.
+  const repeatsCard = (sentence: string, ref: string, named: boolean) => {
+    const word = byRef.get(ref);
+    if (!word?.definition?.trim()) return named;
+    if (named) return definitionOverlap(sentence, word.phrase, word.definition) > 0;
+    const { shared, share } = sharedWithDefinition(sentence, word.phrase, word.definition);
+    return shared >= MIN_SHARED_WORDS && share >= REPEAT_SHARE;
+  };
+  // The card the reader saw last; the sentences after it may repeat it.
+  let lastCard: string | undefined;
 
   const shown = new Set<string>();
   const placed = new Set<string>();
@@ -188,17 +211,28 @@ export function definitionsAsWordCards(
       buffer = [];
     };
     text.split(SENTENCE_BREAK).forEach((sentence, index) => {
-      const ref = protectFirstSentence && index === 0 ? undefined : definedWord(sentence);
+      const protectedSentence = protectFirstSentence && index === 0;
+      const ref = protectedSentence ? undefined : definedWord(sentence);
       if (!ref) {
+        if (!protectedSentence && lastCard && repeatsCard(sentence, lastCard, false)) {
+          changed = true;
+          return;
+        }
         buffer.push(sentence.trim());
         return;
       }
+      if (shown.has(ref)) {
+        // Its card is already above.
+        if (repeatsCard(sentence, ref, true)) changed = true;
+        else buffer.push(sentence.trim());
+        return;
+      }
       changed = true;
-      if (shown.has(ref)) return; // Its card is already above.
       flush();
       pieces.push({ kind: "card", ref });
       shown.add(ref);
       placed.add(ref);
+      lastCard = ref;
     });
     flush();
     return pieces;
@@ -234,6 +268,7 @@ export function definitionsAsWordCards(
         continue;
       }
       shown.add(card[1]);
+      lastCard = card[1];
       output.push({ pieces: [{ kind: "text", text: line }], prose: false });
       firstContent = false;
       continue;

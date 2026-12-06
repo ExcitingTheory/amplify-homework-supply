@@ -98,6 +98,43 @@ describe("definitionsAsWordCards", () => {
     expect(definitionsAsWordCards(mention, words)).toBe(mention);
   });
 
+  it("keeps what a sentence adds and drops what only repeats a card", () => {
+    const words = [
+      { ref: "w1", phrase: "Ribosomes", definition: "Small structures composed of RNA and proteins where protein synthesis occurs. They can be free-floating in the cytoplasm or attached to the endoplasmic reticulum." },
+      { ref: "w2", phrase: "Nucleus", definition: "The control center of eukaryotic cells, containing the cell's genetic material (DNA). It is surrounded by a double membrane called the nuclear envelope." },
+      { ref: "w3", phrase: "Nuclear envelope", definition: "A double membrane with pores that regulates the passage of materials between the nucleus and cytoplasm." },
+    ];
+    // What the model wrote in the fourth demo run.
+    const completion = [
+      "In this lesson, we'll explore two essential components of eukaryotic cells: the nucleus and ribosomes.",
+      "",
+      "The **nucleus** is often referred to as the control center of the cell. It houses the cell's genetic material, DNA, which is organized in the form of chromatin. The nucleus is responsible for regulating gene expression and maintaining the integrity of genetic information. It is enclosed by the nuclear envelope, a double membrane structure that controls the movement of substances between the nucleus and the cytoplasm.",
+      "",
+      ":::word{w2}",
+      "",
+      "Ribosomes, on the other hand, are the sites of protein synthesis. These small structures are composed of RNA and proteins and can be found either floating freely within the cytoplasm or attached to the endoplasmic reticulum. Ribosomes play a crucial role in translating genetic instructions from the nucleus into proteins, which are vital for various cellular functions.",
+      "",
+      ":::word{w1}",
+      "",
+      "Understanding these components helps us appreciate their roles in cellular processes and the overall functioning of living organisms.",
+    ].join("\n");
+    expect(definitionsAsWordCards(completion, words)).toBe([
+      "In this lesson, we'll explore two essential components of eukaryotic cells: the nucleus and ribosomes.",
+      "",
+      ":::word[w2]",
+      "",
+      "It houses the cell's genetic material, DNA, which is organized in the form of chromatin. The nucleus is responsible for regulating gene expression and maintaining the integrity of genetic information.",
+      "",
+      ":::word[w3]",
+      "",
+      ":::word[w1]",
+      "",
+      "Ribosomes play a crucial role in translating genetic instructions from the nucleus into proteins, which are vital for various cellular functions.",
+      "",
+      "Understanding these components helps us appreciate their roles in cellular processes and the overall functioning of living organisms.",
+    ].join("\n"));
+  });
+
   it("drops a prose definition when the word's card is already above it", () => {
     expect(definitionsAsWordCards(
       ":::word[w1]\n\nThe nucleus is the control center of the cell. It holds the DNA.",
