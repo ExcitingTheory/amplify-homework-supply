@@ -37,6 +37,15 @@ afterEach(() => {
 describe("isSubscriptionFilterLimitError", () => {
   it("spots the AppSync limit error in any of its shapes", () => {
     expect(isSubscriptionFilterLimitError(LIMIT_ERROR)).toBe(true);
+    // Grade for a learner in 5 groups, as observeQuery reports it.
+    expect(isSubscriptionFilterLimitError({
+      type: "onUpdate",
+      error: {
+        errors: [{
+          message: 'Connection failed: {"errors":[{"message":"Filters combination exceed maximum limit 10 for subscription.","errorCode":400}]}',
+        }],
+      },
+    })).toBe(true);
     expect(isSubscriptionFilterLimitError(new Error("exceeds maximum value limit"))).toBe(true);
     expect(isSubscriptionFilterLimitError({ message: "Unauthorized" })).toBe(false);
     expect(isSubscriptionFilterLimitError(undefined)).toBe(false);
@@ -50,7 +59,7 @@ describe("observeQueryWithPolling", () => {
     observeQueryWithPolling(f.model, { filter: { sectionID: { eq: "s1" } } }, { next });
 
     f.emit([{ id: "a" }]);
-    expect(next).toHaveBeenCalledWith([{ id: "a" }]);
+    expect(next).toHaveBeenCalledWith([{ id: "a" }], { isSynced: undefined });
     expect(f.model.observeQuery).toHaveBeenCalledWith({ filter: { sectionID: { eq: "s1" } } });
     expect(f.list).not.toHaveBeenCalled();
   });
@@ -69,12 +78,12 @@ describe("observeQueryWithPolling", () => {
 
     f.fail(LIMIT_ERROR);
     await vi.waitFor(() => expect(next).toHaveBeenCalledTimes(1));
-    expect(next).toHaveBeenLastCalledWith([{ id: "a" }, { id: "b" }]);
+    expect(next).toHaveBeenLastCalledWith([{ id: "a" }, { id: "b" }], { isSynced: true });
     expect(f.list).toHaveBeenNthCalledWith(1, args);
     expect(f.list).toHaveBeenNthCalledWith(2, { ...args, nextToken: "t1" });
 
     await vi.advanceTimersByTimeAsync(1000);
-    expect(next).toHaveBeenLastCalledWith([{ id: "a" }, { id: "b" }, { id: "c" }]);
+    expect(next).toHaveBeenLastCalledWith([{ id: "a" }, { id: "b" }, { id: "c" }], { isSynced: true });
     expect(error).not.toHaveBeenCalled();
   });
 

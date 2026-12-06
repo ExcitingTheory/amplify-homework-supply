@@ -16,6 +16,7 @@ import { useWorkbookCollaboration } from "../yjs/workbookHooks";
 import { trackWorkbookStarted, trackGradeSubmitted } from "../utils/analytics";
 import { getAssignmentWindowState } from "../utils/assignmentTiming";
 import { resolveRetryEnabled } from "../utils/retrySettings";
+import { observeQueryWithPolling } from "../utils/observeQueryWithPolling";
 import { runGradeAction, parseServerGrade } from "../utils/gradeActions";
 import { registerUnitGradingData } from "../utils/grading/browser";
 import { summarizeGradeForSave } from "../../app/actions/feedback";
@@ -887,11 +888,12 @@ const UnitProvider = ({ children, id }) => {
     }
 
     // Single observeQuery replaces list() + 3 manual subscriptions
-    // observeQuery handles create/update/delete internally with built-in dedup
-    const subscription = client.models.Grade.observeQuery({
-      filter: { unitID: { eq: id } },
-    }).subscribe({
-      next: ({ items, isSynced }) => {
+    // observeQuery handles create/update/delete internally with built-in dedup.
+    // For a learner in 5 or more groups AppSync refuses Grade's live updates
+    // (too many filter combinations); the grades are then re-listed instead.
+    const gradeQuery = { filter: { unitID: { eq: id } } };
+    const subscription = observeQueryWithPolling(client.models.Grade, gradeQuery, {
+      next: (items, { isSynced }) => {
         if (cancelled) return;
         const validItems = (items || []).filter(
           (item) => item != null && item.id != null,

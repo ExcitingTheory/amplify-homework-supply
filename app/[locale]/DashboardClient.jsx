@@ -59,6 +59,7 @@ import {
 import { useStudentMemory } from "@/hooks/useStudentMemory";
 import { parseMemoryMarkdown } from "@/utils/memoryParser";
 import { assignmentsForUser } from "@/utils/dashboardAssignments";
+import { observeQueryWithPolling } from "@/utils/observeQueryWithPolling";
 import {
   getStudentAccommodation,
   getEffectiveDueDate,
@@ -238,8 +239,11 @@ function Index({
     // No manual owner filter — Grade uses allow.owner(), which already scopes
     // observeQuery to the viewer's own records. Adding `owner: { eq: userId }`
     // here conflicts with that implicit auth filter and breaks the subscription.
-    const subscription = client.models.Grade.observeQuery().subscribe({
-      next: ({ items }) => {
+    // A learner in 5 or more groups is past AppSync's live-update filter limit
+    // for Grade; their grades are then re-listed instead, so the dashboard
+    // still knows what they finished.
+    const subscription = observeQueryWithPolling(client.models.Grade, undefined, {
+      next: (items) => {
         items = items.filter((item) => item != null && item.id != null);
         if (items.length === gradeCountRef.current && gradeCountRef.current > 0)
           return;

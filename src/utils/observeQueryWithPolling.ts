@@ -5,14 +5,17 @@
  * instructorGroup, SectionProgress's instructorGroup) get a live-update filter
  * listing the user's Cognito groups. AppSync accepts at most 5 values there,
  * so for a user in more than 5 groups the subscription fails with "exceeds
- * maximum value limit". Instead of going blank, this switches to re-listing
- * the same records every `pollMs` for that user.
+ * maximum value limit". It also allows at most 10 filter combinations, and a
+ * model with an owner rule and two group fields (Grade: instructorGroup and
+ * peerReviewGroup) passes that for a learner in 5 groups ("Filters
+ * combination exceed maximum limit 10"). Instead of going blank, this
+ * switches to re-listing the same records every `pollMs` for that user.
  */
 
 interface ObservableModel<T> {
   observeQuery(args?: any): {
     subscribe(observer: {
-      next: (value: { items: T[] }) => void;
+      next: (value: { items: T[]; isSynced?: boolean }) => void;
       error: (err: unknown) => void;
     }): { unsubscribe(): void };
   };
@@ -20,21 +23,41 @@ interface ObservableModel<T> {
 }
 
 export interface ObserveHandlers<T> {
-  next: (items: T[]) => void;
+  /** `isSynced` is false while observeQuery is still loading pages; a poll is always complete. */
+  next: (items: T[], meta: { isSynced?: boolean }) => void;
   error?: (err: unknown) => void;
 }
 
+type ErrorShape = {
+  message?: unknown;
+  errors?: Array<{ message?: unknown }>;
+  error?: unknown;
+};
+
 export function isSubscriptionFilterLimitError(err: unknown): boolean {
   const messages: string[] = [];
-  const e = err as { message?: unknown; errors?: Array<{ message?: unknown }> };
-  if (typeof e?.message === "string") messages.push(e.message);
-  if (Array.isArray(e?.errors)) {
-    for (const inner of e.errors) {
-      if (typeof inner?.message === "string") messages.push(inner.message);
+  // observeQuery reports a failed subscription as { type, error: { errors } }.
+  const collect = (value: unknown, depth: number) => {
+    if (typeof value === "string") {
+      messages.push(value);
+      return;
     }
-  }
-  if (typeof err === "string") messages.push(err);
-  return messages.some((m) => /exceeds maximum value limit/i.test(m));
+    const e = value as ErrorShape | null | undefined;
+    if (!e || typeof e !== "object" || depth > 3) return;
+    if (typeof e.message === "string") messages.push(e.message);
+    if (Array.isArray(e.errors)) {
+      for (const inner of e.errors) {
+        if (typeof inner?.message === "string") messages.push(inner.message);
+      }
+    }
+    collect(e.error, depth + 1);
+  };
+  collect(err, 0);
+  return messages.some((m) =>
+    /exceeds maximum value limit|filters combination exceed maximum limit/i.test(
+      m,
+    ),
+  );
 }
 
 export function observeQueryWithPolling<T>(
@@ -67,7 +90,7 @@ export function observeQueryWithPolling<T>(
     if (!hidden) {
       try {
         const items = await listAll();
-        if (!stopped) handlers.next(items);
+        if (!stopped) handlers.next(items, { isSynced: true });
       } catch (err) {
         if (!stopped) handlers.error?.(err);
       }
@@ -76,8 +99,8 @@ export function observeQueryWithPolling<T>(
   };
 
   const subscription = model.observeQuery(args).subscribe({
-    next: ({ items }) => {
-      if (!stopped) handlers.next(items);
+    next: ({ items, isSynced }) => {
+      if (!stopped) handlers.next(items, { isSynced });
     },
     error: (err) => {
       if (stopped) return;
