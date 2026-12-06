@@ -36,6 +36,28 @@ describe("definitionsAsWordCards", () => {
     ].join("\n"));
   });
 
+  it("catches a definition after a short opening phrase or with an aside", () => {
+    // What the model wrote in a later demo run.
+    const completion = [
+      "In eukaryotic cells, the **nucleus** serves as the control center. It houses the cell's genetic material.",
+      "",
+      "Ribosomes, on the other hand, are small structures made of RNA and proteins. They build proteins.",
+      "",
+      ":::word[w1]",
+      "",
+      ":::word[w2]",
+    ].join("\n");
+    expect(definitionsAsWordCards(completion, vocabulary)).toBe([
+      ":::word[w1]",
+      "",
+      "It houses the cell's genetic material.",
+      "",
+      ":::word[w2]",
+      "",
+      "They build proteins.",
+    ].join("\n"));
+  });
+
   it("drops a prose definition when the word's card is already above it", () => {
     expect(definitionsAsWordCards(
       ":::word[w1]\n\nThe nucleus is the control center of the cell. It holds the DNA.",

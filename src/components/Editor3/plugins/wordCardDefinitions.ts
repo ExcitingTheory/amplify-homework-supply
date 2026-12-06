@@ -55,11 +55,17 @@ function termVariants(phrase: string): string[] {
 const NOT_A_DEFINITION =
   "(?:not|also|often|usually|sometimes|typically|only|found|made|seen|held|kept|located|surrounded|\\p{L}+ed)\\b";
 
+// A short opening phrase may come before the word ("In eukaryotic cells, the
+// nucleus serves as ..."), and a short aside after it ("Ribosomes, on the other
+// hand, are ...").
+const LEAD_IN = "(?:[^,.;:!?\\n]{1,60},\\s+)?";
+const ASIDE = "(?:,\\s*[^,.;:!?\\n]{1,40},)?";
+
 function definitionPattern(phrase: string): RegExp {
   const term = termVariants(phrase).map(escapeRegExp).join("|");
   const marked = `(?:\\*\\*|__|\\*|_)?(?:${term})(?:\\*\\*|__|\\*|_)?`;
   return new RegExp(
-    `^(?:(?:the|a|an)\\s+)?${marked}(?:\\s*\\([^)]{0,80}\\))?(?:` +
+    `^${LEAD_IN}(?:(?:the|a|an)\\s+)?${marked}(?:\\s*\\([^)]{0,80}\\))?${ASIDE}(?:` +
       `,?\\s+(?:` +
       `(?:is|are)\\s+(?:defined|known|described)\\s+as` +
       `|can\\s+be\\s+(?:defined|described)\\s+as` +
