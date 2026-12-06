@@ -4,7 +4,7 @@ const models = vi.hoisted(() => ({
   ParsedContent: { get: vi.fn(), list: vi.fn(), update: vi.fn() },
   // No relationship loader, so chunks are found with ParsedContent.list.
   Document: { get: vi.fn() },
-  Word: { list: vi.fn(), create: vi.fn() },
+  Word: { list: vi.fn(), create: vi.fn(), update: vi.fn() },
   UnitWord: { list: vi.fn(), create: vi.fn() },
   DocumentWord: { list: vi.fn(), create: vi.fn() },
 }));
@@ -17,6 +17,7 @@ vi.mock("../../src/utils/parsedContentModeration", () => ({
 }));
 
 import {
+  completesCutDefinition,
   getVocabularyImportStatus,
   importVocabularyToUnit,
   updateVocabularyItem,
@@ -102,6 +103,36 @@ describe("importVocabularyToUnit", () => {
     expect(models.DocumentWord.create).toHaveBeenCalledWith(
       expect.objectContaining({ wordID: "w1", documentID: "doc-1" }),
     );
+  });
+
+  it("finishes a stored definition that an earlier import cut off at a line wrap", async () => {
+    const cut = "The control center of eukaryotic cells, containing the cell's genetic material (DNA). It is surrounded by a";
+    const whole = `${cut} double membrane called the nuclear envelope.`;
+    givenChunks(parsed({ vocabularyJSON: [{ word: "Nucleus", definition: whole }] }));
+    models.Word.list.mockResolvedValue({ data: [{ id: "w1", phrase: "Nucleus", definition: cut }] });
+    models.Word.update.mockImplementation(async (input) => ({ data: { id: "w1", phrase: "Nucleus", ...input } }));
+
+    const result = await importVocabularyToUnit("pc-1", "unit-1", null, "o", "i");
+
+    expect(result).toMatchObject({ imported: 0, skipped: 1, errors: 0 });
+    expect(models.Word.update).toHaveBeenCalledWith({ id: "w1", definition: whole });
+    expect(models.Word.create).not.toHaveBeenCalled();
+  });
+
+  it("leaves a stored definition the instructor may have written", async () => {
+    givenChunks(parsed({ vocabularyJSON: [{ word: "Aleph", definition: "Hebrew letter, the first of the alphabet" }] }));
+    models.Word.list.mockResolvedValue({ data: [{ id: "w1", phrase: "Aleph", definition: "The first letter" }] });
+
+    await importVocabularyToUnit("pc-1", "unit-1", null, "o", "i");
+
+    expect(models.Word.update).not.toHaveBeenCalled();
+  });
+
+  it("only treats an unfinished prefix as cut off", () => {
+    expect(completesCutDefinition("It is surrounded by a", "It is surrounded by a\ndouble membrane.")).toBe(true);
+    expect(completesCutDefinition("A double membrane.", "A double membrane. It has pores.")).toBe(false);
+    expect(completesCutDefinition("", "Anything")).toBe(false);
+    expect(completesCutDefinition("Same text", "Same text")).toBe(false);
   });
 
   it("does not link a word to the document twice", async () => {

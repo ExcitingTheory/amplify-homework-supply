@@ -64,6 +64,28 @@ export async function createWord(vocabularyItem, owner, identityId) {
 }
 
 /**
+ * Whether an imported definition finishes a stored one that was cut short.
+ *
+ * A definition that wrapped onto a second line of a PDF used to be imported
+ * only up to the wrap ("...It is surrounded by a"). Importing the word again
+ * from a newer analysis brings the whole definition, which starts with the
+ * stored text. Any other difference may be the instructor's own wording, and
+ * a stored definition that ends its sentence was not cut, so both stay.
+ * @param {string|null|undefined} stored - The word's current definition
+ * @param {string|null|undefined} incoming - The definition being imported
+ * @returns {boolean}
+ */
+export function completesCutDefinition(stored, incoming) {
+    const squash = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
+    const before = squash(stored);
+    const after = squash(incoming);
+    return before.length > 0 &&
+        after.length > before.length &&
+        after.startsWith(before) &&
+        !/[.!?;。！？]["'”’)\]]*$/u.test(before);
+}
+
+/**
  * Link a Word to a Unit via UnitWord junction table
  * @param {string} wordId - ID of the Word
  * @param {string} unitId - ID of the Unit
@@ -204,6 +226,7 @@ export async function importVocabularyToUnit(
         // Words created during this run, so a repeated entry reuses the first
         // one instead of racing another create against it.
         const createOnce = singleFlight();
+        const completeOnce = singleFlight();
         const linkOnce = singleFlight();
         // Claimed synchronously, before any await, so exactly one entry per
         // word is counted as created however the workers interleave.
@@ -219,6 +242,17 @@ export async function importVocabularyToUnit(
                 let created = false;
                 if (existingWord) {
                     wordToLink = existingWord;
+                    // Finish a definition an earlier import cut off at a line wrap.
+                    if (completesCutDefinition(existingWord.definition, item.definition)) {
+                        wordToLink = await completeOnce(existingWord.id, async () => {
+                            const { data: repaired, errors } = await client.models.Word.update({
+                                id: existingWord.id,
+                                definition: item.definition,
+                            });
+                            if (errors?.length) throw new Error(errors[0].message);
+                            return repaired ?? { ...existingWord, definition: item.definition };
+                        });
+                    }
                 } else {
                     created = !claimed.has(key);
                     claimed.add(key);
