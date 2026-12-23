@@ -123,6 +123,8 @@ function main() {
             : ["--no-track", "-b", target, worktree, values.from]),
         );
       }
+    } else if (git(worktree, "branch", "--show-current") !== target) {
+      throw new Error(`${worktree} is already checked out on a different branch.`);
     }
   }
   if (worktree === source) {
