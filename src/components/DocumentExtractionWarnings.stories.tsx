@@ -17,8 +17,11 @@ export const NeedsHumanReview: Story = {
     ],
     reviewWarningCount: 2,
   } } },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement);
+    await expect(canvas.getByRole("alert")).toHaveTextContent("2 entries need review");
+    await expect(canvas.queryByRole("listitem")).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "2 entries need review" }));
     await expect(canvas.getByRole("alert")).toHaveTextContent(
       "Review missing source coverage",
     );

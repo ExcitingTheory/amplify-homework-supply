@@ -935,8 +935,11 @@ async function checkGutterControls({ canvasElement, userEvent }) {
   expect(getComputedStyle(currentLink, "::after").content).toBe('"."');
   expect([linkStyle.display, linkStyle.alignItems, linkStyle.justifyContent])
     .toEqual(["flex", "center", "center"]);
-  expect(getComputedStyle(handle).boxShadow).toBe("none");
-  expect(getComputedStyle(insert).boxShadow).toBe("none");
+  await waitFor(() => {
+    const [currentInsert, , currentHandle] = current();
+    expect(getComputedStyle(currentHandle).boxShadow).toBe("none");
+    expect(getComputedStyle(currentInsert).boxShadow).toBe("none");
+  });
   for (const type of ["answer", "meaning-association"]) {
     await waitFor(() => {
       const grid = content.querySelector(`[data-block-type="${type}"] .MuiDataGrid-root`);
