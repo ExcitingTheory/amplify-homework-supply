@@ -360,6 +360,8 @@ function SectionDetail({
   const [sectionStudents, setSectionStudents] = useState([]);
   const [units, setUnits] = useState({});
   const [myGrades, setMyGrades] = useState([]);
+  const [lockGradesReady, setLockGradesReady] = useState(false);
+  const [lockAssignmentsReady, setLockAssignmentsReady] = useState(false);
   const [gradeMap, setGradeMap] = useState({});
   const [myGradeMap, setMyGradeMap] = useState({});
   const [allGradeMap, setAllGradeMap] = useState({});
@@ -544,6 +546,19 @@ function SectionDetail({
   // Content lock and campaign hooks for student progression view
   const { isLocked, getLockStatus } = useContentLock();
   const { activeChallenges, completedChallenges } = useCampaign();
+  const lockStudentIds = [
+    currentUser?.username,
+    currentUser?.userId,
+    userAttributes?.sub,
+  ].filter(Boolean);
+  const sectionLockProgress = {
+    sectionID: id,
+    learnerGroup: section?.learner,
+    studentIds: lockStudentIds,
+    assignments: sectionAssignments,
+    grades: myGrades,
+    ready: lockAssignmentsReady && lockGradesReady,
+  };
 
   // Register page context with global chat
   useChatPageContext({
@@ -1187,6 +1202,7 @@ function SectionDetail({
   // grades this viewer is actually authorized to read (self/instructor/peer).
   useEffect(() => {
     if (!currentUser?.username) return;
+    setLockGradesReady(false);
 
     // Grade's live updates are filtered by the viewer's groups. A learner in 5
     // or more is past AppSync's limit for that filter and the subscription is
@@ -1194,7 +1210,7 @@ function SectionDetail({
     const subscription = observeQueryWithPolling(client.models.Grade, {
       filter: { sectionID: { eq: id } },
     }, {
-      next: (allItems) => {
+      next: (allItems, { isSynced }) => {
         // Filter out null items
         const validGrades = allItems.filter((grade) => {
           if (!grade || !grade.id) return false;
@@ -1207,10 +1223,12 @@ function SectionDetail({
         });
 
         // --- My grades (learner view) ---
+        const studentIds = [currentUser.username, currentUser.userId, userAttributes?.sub].filter(Boolean);
         const myCompleted = validGrades.filter(
-          (g) => g.owner === currentUser.username && g.complete,
+          (g) => g.owner?.split("::").some((part) => studentIds.includes(part)) && g.complete,
         );
         setMyGrades(myCompleted);
+        setLockGradesReady(isSynced !== false);
 
         const gradesByUnit = {};
         myCompleted.forEach((grade) => {
@@ -1330,16 +1348,18 @@ function SectionDetail({
     return function cleanup() {
       subscription.unsubscribe();
     };
-  }, [currentUser?.username, units, sectionAssignments]);
+  }, [currentUser?.username, currentUser?.userId, userAttributes?.sub, units, sectionAssignments]);
 
   useEffect(() => {
     if (!id) return;
+    setLockAssignmentsReady(false);
 
     const subscription = client.models.Assignment.observeQuery({
       filter: { sectionID: { eq: id } },
     }).subscribe({
-      next: ({ items }) => {
+      next: ({ items, isSynced }) => {
         setSectionAssignments(items);
+        setLockAssignmentsReady(isSynced !== false);
       },
       error: (err) => console.error("Assignments subscription error:", err),
     });
@@ -4055,8 +4075,8 @@ function SectionDetail({
                       const isDraft = assignment.status === "DRAFT";
                       const canHaveGrades = !isDraft;
 
-                      const locked = isLocked(assignment.unitID);
-                      const lockStatus = getLockStatus(assignment.unitID);
+                      const locked = isLocked(assignment.unitID, sectionLockProgress);
+                      const lockStatus = getLockStatus(assignment.unitID, sectionLockProgress);
 
                       const studentId = currentUser?.username;
                       const rawHighest = canHaveGrades
@@ -5002,6 +5022,9 @@ function SectionDetail({
               const identityId = units[assignment.unitID]?.identityId;
 
               const workbookUrl = `/workbook/${assignment.unitID}`;
+              const locked =
+                (!isOwner && !isTeacher || viewAsStudent) &&
+                isLocked(assignment.unitID, sectionLockProgress);
 
               // Find which campaign chapter links to this unit
               const allSectionChallenges = [
@@ -5023,8 +5046,8 @@ function SectionDetail({
                   featuredImage={featuredImage}
                   identityId={identityId}
                   workbookUrl={workbookUrl}
-                  viewWorkbookLabel={t("sectionDetail.viewWorkbook")}
-                  disabled={work}
+                  viewWorkbookLabel={locked ? tComponents("assignmentCard.locked") : t("sectionDetail.viewWorkbook")}
+                  disabled={work || locked}
                   linkedChapter={linkedChapter}
                   onOpenChapter={(event) => {
                     setChapterPopoverAnchor(event.currentTarget);

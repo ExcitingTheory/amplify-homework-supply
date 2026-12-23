@@ -53,7 +53,7 @@ import {
   recomputeGradeAggregation,
 } from "../../app/actions/section";
 import { observeQueryWithPolling } from "../utils/observeQueryWithPolling";
-import { rollupMissesGrades } from "../utils/gradeRollups";
+import { mergeSectionAssignmentRollups, rollupMissesGrades } from "../utils/gradeRollups";
 import { formatLastFirst } from "../utils/formatUserName";
 import { DASHBOARD_TOKENS } from "./Dashboard/constants";
 import { ParentSectionCard } from "./Dashboard/ParentSectionCard";
@@ -611,14 +611,7 @@ export default function InstructorDashboard({
       // count) — no client-side recomputation of best-per-student accuracy.
       // One row per unit: enrolling a student adds their own row for each
       // assigned unit, and only one of a unit's rows holds the rollup.
-      const assignmentByUnit = new Map();
-      for (const a of allAssignments) {
-        if (a.sectionID !== section.id) continue;
-        const kept = assignmentByUnit.get(a.unitID);
-        if (!kept || (!kept.gradeSummary && a.gradeSummary))
-          assignmentByUnit.set(a.unitID, a);
-      }
-      const sectionAssignments = [...assignmentByUnit.values()];
+      const sectionAssignments = mergeSectionAssignmentRollups(allAssignments, section);
       const enrolledCount = Math.max(
         rosterCounts[section.id] ?? 0,
         studentRankings.length,

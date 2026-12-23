@@ -91,7 +91,7 @@ export default function StudentReviewClient({
             id: g.id,
             attempt: arr.length - index,
             accuracy: g.accuracy || 0,
-            percentComplete: g.percentComplete || 0,
+            percentComplete: g.percentComplete ?? null,
             complete: g.complete || false,
             timerStarted: g.timerStarted,
             data: parseJson(g.data) || {},

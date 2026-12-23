@@ -22,9 +22,12 @@ function run({
   assignments = [homework()] as any[],
   grades = [] as any[],
   inbox = {} as Record<string, any[]>,
-  section = { id: "s1", timezone: "America/Los_Angeles" } as any,
+  section = { id: "s1", learner: "section-s1-learners", timezone: "America/Los_Angeles" } as any,
   unit = { id: "u1", name: "Japanese Greetings" } as any,
-  listStudents = async (_id: string) => ["emma", "liam"],
+  listStudents = async (_id: string) => [
+    { sub: "emma", username: "emma-name" },
+    { sub: "liam", username: "liam-name" },
+  ],
 }) {
   const created: any[] = [];
   const client = {
@@ -89,6 +92,20 @@ describe("due date reminders", () => {
     expect(recipients(created)).toEqual(["liam"]);
   });
 
+  it("recognizes section groups and legacy individual learner identifiers", async () => {
+    expect(recipients((await run({
+      assignments: [homework({ learner: "section-s1-learners" })],
+    })).created)).toEqual(["emma", "liam"]);
+    for (const learner of ["liam", "liam-name", "liam::liam-name"]) {
+      expect(recipients((await run({
+        assignments: [homework({ learner })],
+      })).created)).toEqual(["liam"]);
+    }
+    expect((await run({
+      assignments: [homework({ learner: "unknown" })],
+    })).created).toEqual([]);
+  });
+
   it("does not repeat a reminder, even in a long inbox", async () => {
     const sent = {
       type: "ASSIGNMENT_DUE_SOON",
@@ -126,7 +143,7 @@ describe("due date reminders", () => {
       assignments: [homework({ id: "bad", sectionID: "s0" }), homework()],
       listStudents: async (id) => {
         if (id === "s0") throw new Error("Cognito is down");
-        return ["emma"];
+        return [{ sub: "emma", username: "emma-name" }];
       },
     });
     expect(recipients(created)).toEqual(["emma"]);

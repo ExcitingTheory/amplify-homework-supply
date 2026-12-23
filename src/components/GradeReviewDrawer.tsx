@@ -169,7 +169,7 @@ export function GradeReviewDrawer({
             id: g.id,
             attempt: arr.length - index,
             accuracy: g.accuracy || 0,
-            percentComplete: g.percentComplete || 0,
+            percentComplete: g.percentComplete ?? null,
             complete: g.complete || false,
             outsideSectionDateRange: g.outsideSectionDateRange === true,
             data: parseJson(g.data),

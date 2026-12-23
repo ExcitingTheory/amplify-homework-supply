@@ -31,7 +31,7 @@ interface GradeData {
   id: string;
   attempt: number;
   accuracy: number;
-  percentComplete: number;
+  percentComplete?: number | null;
   complete: boolean;
   data: any;
   feedback: any;

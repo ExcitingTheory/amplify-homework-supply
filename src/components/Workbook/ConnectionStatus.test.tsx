@@ -44,6 +44,7 @@ describe("ConnectionStatus", () => {
       handleStatusChange: vi.fn(),
       saveEditorContent: vi.fn(),
       saveGrade: vi.fn().mockResolvedValue(undefined),
+      applyServerGrade: vi.fn(),
       createGrade: vi.fn().mockResolvedValue({ id: "grade-1", data: {} }),
       isSaving: false,
       beginSaving: vi.fn(),

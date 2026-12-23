@@ -139,7 +139,7 @@ export interface GradeAttempt {
   id: string;
   attempt?: number;
   accuracy: number;
-  percentComplete: number;
+  percentComplete?: number | null;
   complete: boolean;
   timerStarted?: boolean | null;
   data: Record<string, GradeBlockData>;
@@ -349,7 +349,7 @@ export function GradedWorkbookViewer({
   const overallAccuracy = currentGrade?.accuracy ?? 0;
   // Attempts finished before percentComplete was saved have none stored.
   const percentComplete =
-    currentGrade?.complete && !currentGrade.percentComplete
+    currentGrade?.complete && currentGrade.percentComplete == null
       ? 100
       : currentGrade?.percentComplete;
   const accuracyColor =

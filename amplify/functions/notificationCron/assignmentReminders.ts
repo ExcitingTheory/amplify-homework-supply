@@ -11,14 +11,14 @@ const STUDENTS_AT_ONCE = 10;
 export const LIST_ASSIGNMENTS = `query ListAssignments($limit: Int, $nextToken: String) {
   listAssignments(limit: $limit, nextToken: $nextToken) {
     items {
-      id unitID sectionID studentID dueDate availableFrom unlockDate status _deleted
+      id unitID sectionID studentID learner dueDate availableFrom unlockDate status _deleted
     }
     nextToken
   }
 }`;
 
 export const GET_SECTION = `query GetSection($id: ID!) {
-  getSection(id: $id) { id timezone status deletedAt _deleted }
+  getSection(id: $id) { id learner timezone status deletedAt _deleted }
 }`;
 
 export const GET_UNIT = `query GetUnit($id: ID!) {
@@ -37,6 +37,7 @@ interface Assignment {
   unitID: string;
   sectionID?: string | null;
   studentID?: string | null;
+  learner?: string | null;
   dueDate?: string | null;
   availableFrom?: string | null;
   unlockDate?: string | null;
@@ -46,8 +47,8 @@ interface Assignment {
 
 interface SectionInfo {
   timezone?: string | null;
-  /** Students in the class, by Cognito sub. */
-  students: Set<string>;
+  learnerGroup: string;
+  students: { sub: string; username?: string }[];
   /** "studentSub:unitID" for homework already finished. */
   finished: Set<string>;
 }
@@ -56,7 +57,7 @@ export interface ReminderDeps {
   client: any;
   now: Date;
   paginate: <T>(client: any, query: string, vars?: object) => Promise<T[]>;
-  listStudents: (sectionId: string) => Promise<string[]>;
+  listStudents: (sectionId: string) => Promise<{ sub: string; username?: string }[]>;
 }
 
 /** Grade owners are stored as "sub::username"; older ones are the bare sub. */
@@ -120,7 +121,8 @@ async function loadSection(
   ]);
   return {
     timezone: section.timezone,
-    students: new Set(students),
+    learnerGroup: section.learner || `section-${sectionID}-learners`,
+    students,
     finished: new Set(
       grades
         // A practice drill on the same unit is not the homework.
@@ -168,11 +170,20 @@ export async function sendAssignmentReminders(deps: ReminderDeps) {
       ]);
       if (!section || !unit) continue;
 
-      const recipients = [...section.students].filter(
-        (student) =>
-          (!assignment.studentID || subOf(assignment.studentID) === student) &&
-          !section.finished.has(`${student}:${unitID}`),
-      );
+      const individualLearner =
+        assignment.learner && assignment.learner !== section.learnerGroup
+          ? assignment.learner
+          : null;
+      const matches = (identifier: string, student: { sub: string; username?: string }) =>
+        identifier.split("::").some((part) => part === student.sub || part === student.username);
+      const recipients = section.students
+        .filter(
+          (student) =>
+            (!assignment.studentID || matches(assignment.studentID, student)) &&
+            (!individualLearner || matches(individualLearner, student)) &&
+            !section.finished.has(`${student.sub}:${unitID}`),
+        )
+        .map((student) => student.sub);
       const dueNow = type === "ASSIGNMENT_DUE_NOW";
       const due = formatDueDate(assignment.dueDate!, section.timezone);
       const input = {

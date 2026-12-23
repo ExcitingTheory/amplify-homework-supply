@@ -59,6 +59,7 @@ import {
 import { useStudentMemory } from "@/hooks/useStudentMemory";
 import { parseMemoryMarkdown } from "@/utils/memoryParser";
 import { assignmentsForUser } from "@/utils/dashboardAssignments";
+import { getOwnerIdentifiers } from "@/utils/ownership";
 import { observeQueryWithPolling } from "@/utils/observeQueryWithPolling";
 import {
   getStudentAccommodation,
@@ -136,13 +137,12 @@ function Index({
     sections: false,
     assignments: false,
     units: false,
+    grades: false,
   });
   const router = useRouter();
 
   const [myGradeMap, setMyGradeMap] = React.useState({});
   const [myGrades, setMyGrades] = React.useState(initialGrades);
-  const gradeCountRef = useRef(0);
-  const assignmentCountRef = useRef(0);
   const sectionCountRef = useRef(0);
 
   // ── gamification ──────────────────────────────────────────────────────────
@@ -173,6 +173,10 @@ function Index({
     authSession?.userId ||
     user?.attributes?.sub ||
     getUserId(user);
+  const studentIds = React.useMemo(
+    () => [...new Set([...getOwnerIdentifiers(authSession), userId].filter(Boolean))],
+    [authSession, userId],
+  );
 
   // ── AI memory ─────────────────────────────────────────────────────────────
   const rawMemory = useStudentMemory(userId);
@@ -243,13 +247,15 @@ function Index({
     // for Grade; their grades are then re-listed instead, so the dashboard
     // still knows what they finished.
     const subscription = observeQueryWithPolling(client.models.Grade, undefined, {
-      next: (items) => {
+      next: (items, { isSynced }) => {
         items = items.filter((item) => item != null && item.id != null);
-        if (items.length === gradeCountRef.current && gradeCountRef.current > 0)
-          return;
-        gradeCountRef.current = items.length;
+        setLoadedSources((prev) =>
+          prev.grades === (isSynced !== false)
+            ? prev
+            : { ...prev, grades: isSynced !== false },
+        );
         const myCompletedGrades = items.filter(
-          (g) => g.complete === true && g.owner === userId,
+          (g) => g.complete === true && g.owner?.split("::").some((id) => studentIds.includes(id)),
         );
         setMyGrades(myCompletedGrades);
         const gradeMap = {};
@@ -277,23 +283,19 @@ function Index({
       },
     });
     return () => subscription.unsubscribe();
-  }, [userId]);
+  }, [userId, studentIds]);
 
   useEffect(() => {
     if (!userId) return;
     const client = getAmplifyClient();
     const subscription = client.models.Assignment.observeQuery().subscribe({
-      next: ({ items }) => {
+      next: ({ items, isSynced }) => {
         items = items.filter((item) => item != null && item.id != null);
         setLoadedSources((prev) =>
-          prev.assignments ? prev : { ...prev, assignments: true },
+          prev.assignments === (isSynced !== false)
+            ? prev
+            : { ...prev, assignments: isSynced !== false },
         );
-        if (
-          items.length === assignmentCountRef.current &&
-          assignmentCountRef.current > 0
-        )
-          return;
-        assignmentCountRef.current = items.length;
         setMyAssignment(items.filter((a) => a.owner === userId));
         setAssignment(items.filter((a) => a.owner !== userId));
       },
@@ -500,11 +502,23 @@ function Index({
     userId,
     [...sections, ...mySections].map((section) => section?.id).filter(Boolean),
   );
+  const progressForSection = (sectionID) => ({
+    sectionID,
+    learnerGroup: [...sections, ...mySections].find((s) => s?.id === sectionID)?.learner,
+    studentIds,
+    assignments: [...assignments, ...myAssignments],
+    grades: myGrades,
+    ready: loadedSources.assignments && loadedSources.grades,
+  });
+  const completedInSection = (assignment) =>
+    (myGradeMap[assignment.unitID] || []).some(
+      (grade) => grade.sectionID === assignment.sectionID && !grade.practiceSessionID,
+    );
   const pendingAssignments = allAssignments.filter(
-    (a) => a.lateStatus !== "DROPPED" && !myGradeMap[a.unitID]?.length,
+    (a) => a.lateStatus !== "DROPPED" && !completedInSection(a),
   );
   const completedAssignmentsList = allAssignments.filter(
-    (a) => a.lateStatus !== "DROPPED" && myGradeMap[a.unitID]?.length > 0,
+    (a) => a.lateStatus !== "DROPPED" && completedInSection(a),
   );
 
   // Most urgent incomplete, unlocked assignment across all sections (Phase 6.1)
@@ -517,11 +531,11 @@ function Index({
     };
     return (
       allAssignments
-        .filter((a) => !myGradeMap[a.unitID]?.length && !isLocked(a.unitID))
+        .filter((a) => !completedInSection(a) && !isLocked(a.unitID, progressForSection(a.sectionID)))
         .sort((a, b) => effectiveDue(a) - effectiveDue(b))[0] || null
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allAssignments, myGradeMap, accommodationBySectionId]);
+  }, [allAssignments, myGradeMap, accommodationBySectionId, isLocked, myGrades, studentIds, loadedSources]);
 
   // ── render ────────────────────────────────────────────────────────────────
   return (
@@ -593,7 +607,7 @@ function Index({
                   assignment={urgentNextAssignment}
                   unit={units[urgentNextAssignment.unitID]}
                   locked={false}
-                  lockStatus={getLockStatus(urgentNextAssignment.unitID)}
+                  lockStatus={getLockStatus(urgentNextAssignment.unitID, progressForSection(urgentNextAssignment.sectionID))}
                   nailedItCount={
                     nailedItByUnit[urgentNextAssignment.unitID] || 0
                   }
@@ -757,7 +771,7 @@ function Index({
                         .filter(
                           (as) =>
                             as.sectionID === a.id &&
-                            !myGradeMap[as.unitID]?.length,
+                            !completedInSection(as),
                         )
                         .map((as) =>
                           as.dueDate
@@ -770,7 +784,7 @@ function Index({
                         .filter(
                           (as) =>
                             as.sectionID === b.id &&
-                            !myGradeMap[as.unitID]?.length,
+                            !completedInSection(as),
                         )
                         .map((as) =>
                           as.dueDate
@@ -783,6 +797,12 @@ function Index({
                   .map((section, idx) => {
                     const sectionAssignments = allAssignments.filter(
                       (a) => a.sectionID === section.id,
+                    );
+                    const sectionGrades = Object.fromEntries(
+                      Object.entries(myGradeMap).map(([unitID, grades]) => [
+                        unitID,
+                        grades.filter((grade) => grade.sectionID === section.id && !grade.practiceSessionID),
+                      ]),
                     );
                     // Find active chapter for this section
                     const sectionChapter = (activeChallenges || []).find(
@@ -799,14 +819,14 @@ function Index({
                         section={section}
                         assignments={sectionAssignments}
                         units={units}
-                        gradeMap={myGradeMap}
+                        gradeMap={sectionGrades}
                         nailedItByUnit={nailedItByUnit}
                         nailedItBlocks={xpNailedItBlocks.filter(
                           (b) => b.sectionID === section.id,
                         )}
                         activeChapterTitle={sectionChapter?.title || null}
-                        isLocked={isLocked}
-                        getLockStatus={getLockStatus}
+                        isLocked={(unitID) => isLocked(unitID, progressForSection(section.id))}
+                        getLockStatus={(unitID) => getLockStatus(unitID, progressForSection(section.id))}
                         sectionLevel={sectionLevel}
                         defaultExpanded={idx === 0}
                         accommodation={accommodationBySectionId[section.id]}

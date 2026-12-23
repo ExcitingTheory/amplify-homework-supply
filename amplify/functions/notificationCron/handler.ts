@@ -16,7 +16,7 @@ import { Amplify } from "aws-amplify";
 import { generateClient } from "aws-amplify/data";
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
 import { createNotificationIfNotExists } from "../shared/notificationUtils";
-import { listSectionLearnerSubs } from "../shared/sectionRoster";
+import { listSectionLearners } from "../shared/sectionRoster";
 import { sendAssignmentReminders } from "./assignmentReminders";
 
 // ============================================================================
@@ -139,7 +139,7 @@ export const handler: Handler = async () => {
         client,
         now,
         paginate: paginateQuery,
-        listStudents: listSectionLearnerSubs,
+        listStudents: listSectionLearners,
       }),
     );
   } catch (err) {
