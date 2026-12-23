@@ -1,8 +1,11 @@
 /**
  * Grade Rollup Stream Handler
  *
- * Processes DynamoDB Stream INSERT events from the Grade table and maintains
- * three Lambda-only-writable rollup fields:
+ * Processes DynamoDB Stream INSERT and MODIFY events from the Grade table and
+ * maintains three Lambda-only-writable rollup fields. A grade row is created
+ * unfinished when the student starts and completed by a later update, so the
+ * event that matters is almost always a MODIFY; each grade counts once, when
+ * it first becomes complete and scored (see ../shared/gradeRollup):
  *
  *  - Assignment.gradeSummary  — { perStudentBest, submittedCount, lastComputedAt }
  *    Recomputed from perStudentBest (bounded by roster size), never by
@@ -45,12 +48,23 @@ import {
   sleep,
   backoffMs,
   isConditionalCheckFailure,
+  versionGuard,
 } from "../shared/concurrency";
 import {
   resolveGradeAggregationMethod,
-  computeAggregatedGrade,
   type SectionGradeAggregationConfig,
 } from "../shared/gradeAggregation";
+import {
+  buildGradeSummary,
+  computeClassStats,
+  mergeActivityFeed,
+  mergeStudentBests,
+  mergeStudentProgress,
+  newlyCompletedGrade,
+  parseJsonField,
+  pickRollupAssignment,
+  type GradeRecord,
+} from "../shared/gradeRollup";
 
 const GET_ASSIGNMENT = /* GraphQL */ `
   query GetAssignment($id: ID!) {
@@ -81,9 +95,15 @@ const GET_SECTION_GRADE_CONFIG = /* GraphQL */ `
 `;
 
 const LIST_ASSIGNMENTS_BY_SECTION_AND_UNIT = /* GraphQL */ `
-  query ListAssignmentsBySectionAndUnit($sectionID: ID!, $unitID: ID!) {
+  query ListAssignmentsBySectionAndUnit(
+    $sectionID: ID!
+    $unitID: ID!
+    $nextToken: String
+  ) {
     listAssignments(
       filter: { sectionID: { eq: $sectionID }, unitID: { eq: $unitID } }
+      limit: 1000
+      nextToken: $nextToken
     ) {
       items {
         id
@@ -92,6 +112,7 @@ const LIST_ASSIGNMENTS_BY_SECTION_AND_UNIT = /* GraphQL */ `
         lateStatus
         _version
       }
+      nextToken
     }
   }
 `;
@@ -170,166 +191,6 @@ function getClient(): any {
   return client;
 }
 
-function parseJsonField(value: unknown): any {
-  if (value == null) return null;
-  try {
-    return typeof value === "string" ? JSON.parse(value) : value;
-  } catch {
-    return null;
-  }
-}
-
-interface GradeRecord {
-  id: string;
-  owner: string;
-  unitID: string;
-  sectionID: string;
-  accuracy: number;
-  engagedTimeMs: number;
-}
-
-interface StudentBest {
-  best: number;
-  /** Lowest accuracy seen across attempts — needed for the MIN aggregation method. */
-  worst: number;
-  /** Running sum of every counted attempt's accuracy — exact AVG regardless of attempt count. */
-  sum: number;
-  attempts: number;
-  firstCompletedAt: string;
-  /** Sum of engagedTimeMs across every counted attempt — a real time-on-task signal, not a proxy. */
-  totalEngagedTimeMs: number;
-  /** Bounded window of Grade row ids already counted into `attempts` — makes stream redelivery a no-op instead of double-counting. */
-  recentGradeIds: string[];
-  /** Bounded window of raw accuracies, aligned with recentGradeIds, used to compute MEDIAN (approximate once attempts exceed the window). */
-  recentValues: number[];
-  /** "The" grade for this assignment under the section's configured aggregation method (MIN | MAX | AVG | MEDIAN). */
-  effective: number;
-}
-
-const RECENT_GRADE_IDS_CAP = 50;
-
-/** Merge this batch's per-student grade records into an existing perStudentBest map, deduping by Grade row id. */
-function mergeStudentBests(
-  perStudentBest: Record<string, StudentBest>,
-  studentRecords: Map<string, GradeRecord[]>,
-  now: string,
-  method: string,
-): Record<string, StudentBest> {
-  for (const [studentId, gradeRecords] of studentRecords) {
-    const existing = perStudentBest[studentId];
-    const seen = new Set(existing?.recentGradeIds || []);
-    let best = existing?.best;
-    let worst = existing?.worst;
-    let sum = existing?.sum || 0;
-    let attempts = existing?.attempts || 0;
-    let firstCompletedAt = existing?.firstCompletedAt;
-    let totalEngagedTimeMs = existing?.totalEngagedTimeMs || 0;
-    const recentGradeIds = [...(existing?.recentGradeIds || [])];
-    const recentValues = [...(existing?.recentValues || [])];
-
-    for (const g of gradeRecords) {
-      if (seen.has(g.id)) continue; // Already counted — redelivered batch, not a new attempt.
-      seen.add(g.id);
-      recentGradeIds.push(g.id);
-      recentValues.push(g.accuracy);
-      attempts += 1;
-      sum += g.accuracy;
-      totalEngagedTimeMs += g.engagedTimeMs || 0;
-      if (best === undefined || g.accuracy > best) best = g.accuracy;
-      if (worst === undefined || g.accuracy < worst) worst = g.accuracy;
-      if (!firstCompletedAt) firstCompletedAt = now;
-    }
-
-    const boundedGradeIds = recentGradeIds.slice(-RECENT_GRADE_IDS_CAP);
-    const boundedValues = recentValues.slice(-RECENT_GRADE_IDS_CAP);
-    perStudentBest[studentId] = {
-      best: best ?? 0,
-      worst: worst ?? 0,
-      sum,
-      attempts,
-      firstCompletedAt: firstCompletedAt || now,
-      totalEngagedTimeMs,
-      recentGradeIds: boundedGradeIds,
-      recentValues: boundedValues,
-      effective: computeAggregatedGrade(method, boundedValues) ?? best ?? 0,
-    };
-  }
-  return perStudentBest;
-}
-
-/** Anonymous aggregate over perStudentBest.effective values — no studentId keys, safe for Learners to read. */
-function computeClassStats(
-  perStudentBest: Record<string, StudentBest>,
-): { avg: number; min: number; max: number; count: number } | null {
-  const effectives = Object.values(perStudentBest).map((s) => s.effective);
-  if (effectives.length === 0) return null;
-  return {
-    avg: effectives.reduce((sum, v) => sum + v, 0) / effectives.length,
-    min: Math.min(...effectives),
-    max: Math.max(...effectives),
-    count: effectives.length,
-  };
-}
-
-interface ActivityEntry {
-  owner: string;
-  unitID: string;
-  accuracy: number;
-  timestamp: string;
-}
-
-const RECENT_ACTIVITY_CAP = 10;
-const ACTIVITY_DAY_WINDOW = 14;
-
-/** Merge this batch's grade records into a section-wide activity feed, deduping by Grade row id. */
-function mergeActivityFeed(
-  activityFeed: {
-    activityByDay?: Record<string, number>;
-    recentActivity?: ActivityEntry[];
-    recentGradeIds?: string[];
-  },
-  sectionRecords: GradeRecord[],
-  now: string,
-): {
-  activityByDay: Record<string, number>;
-  recentActivity: ActivityEntry[];
-  recentGradeIds: string[];
-  lastComputedAt: string;
-} {
-  const seen = new Set(activityFeed.recentGradeIds || []);
-  const activityByDay = { ...(activityFeed.activityByDay || {}) };
-  const recentActivity = [...(activityFeed.recentActivity || [])];
-  const recentGradeIds = [...(activityFeed.recentGradeIds || [])];
-  const today = now.slice(0, 10); // YYYY-MM-DD
-
-  for (const r of sectionRecords) {
-    if (seen.has(r.id)) continue; // Already counted — redelivered batch, not a new event.
-    seen.add(r.id);
-    recentGradeIds.push(r.id);
-    activityByDay[today] = (activityByDay[today] || 0) + 1;
-    recentActivity.push({
-      owner: r.owner,
-      unitID: r.unitID,
-      accuracy: r.accuracy,
-      timestamp: now,
-    });
-  }
-
-  // Prune day buckets outside the trailing window instead of letting the map grow forever.
-  const cutoff = Date.now() - ACTIVITY_DAY_WINDOW * 86400000;
-  const prunedActivityByDay: Record<string, number> = {};
-  for (const [date, count] of Object.entries(activityByDay)) {
-    if (new Date(date).getTime() >= cutoff) prunedActivityByDay[date] = count;
-  }
-
-  return {
-    activityByDay: prunedActivityByDay,
-    recentActivity: recentActivity.slice(-RECENT_ACTIVITY_CAP),
-    recentGradeIds: recentGradeIds.slice(-RECENT_GRADE_IDS_CAP),
-    lastComputedAt: now,
-  };
-}
-
 // ============================================================================
 // Stream Handler
 // ============================================================================
@@ -339,32 +200,8 @@ export const handler: DynamoDBStreamHandler = async (event) => {
 
   const records: GradeRecord[] = [];
   for (const rec of event.Records) {
-    if (rec.eventName !== "INSERT") continue;
-    const img = rec.dynamodb?.NewImage;
-    if (!img) continue;
-
-    const complete = img.complete?.BOOL === true;
-    const accuracy = img.accuracy?.N ? parseFloat(img.accuracy.N) : null;
-    const unitID = img.unitID?.S;
-    const sectionID = img.sectionID?.S;
-    const owner = img.owner?.S;
-    const id = img.id?.S;
-    const engagedTimeMs = img.engagedTimeMs?.N
-      ? parseFloat(img.engagedTimeMs.N)
-      : 0;
-    // Mirrors the client-side `completedGrades` filter in InstructorDashboard —
-    // only completed, scored, section-linked grades feed the rollups.
-    if (
-      !complete ||
-      accuracy == null ||
-      !unitID ||
-      !sectionID ||
-      !owner ||
-      !id
-    ) {
-      continue;
-    }
-    records.push({ id, owner, unitID, sectionID, accuracy, engagedTimeMs });
+    const grade = newlyCompletedGrade(rec);
+    if (grade) records.push(grade);
   }
   if (records.length === 0) return;
 
@@ -412,14 +249,23 @@ export const handler: DynamoDBStreamHandler = async (event) => {
     try {
       const sectionGradeConfig = await getSectionGradeConfig(sectionID);
       const method = resolveGradeAggregationMethod(sectionGradeConfig, unitID);
-      const { data: listData } = await gqlClient.graphql({
-        query: LIST_ASSIGNMENTS_BY_SECTION_AND_UNIT,
-        variables: { sectionID, unitID },
-      });
-      const assignmentId = listData?.listAssignments?.items?.[0]?.id;
-      if (!assignmentId) continue; // No Assignment row for this (section, unit) yet — permanent for this event, not retryable.
+      // The filter applies after each page is read, so an early page can be
+      // empty while the assignment sits on a later one.
+      const rows: any[] = [];
+      let nextToken: string | null = null;
+      do {
+        const { data: listData }: any = await gqlClient.graphql({
+          query: LIST_ASSIGNMENTS_BY_SECTION_AND_UNIT,
+          variables: { sectionID, unitID, nextToken },
+        });
+        rows.push(...(listData?.listAssignments?.items || []));
+        nextToken = listData?.listAssignments?.nextToken ?? null;
+      } while (nextToken);
+      const found = pickRollupAssignment(rows);
+      if (!found) continue; // No Assignment row for this (section, unit) yet — permanent for this event, not retryable.
 
-      let current = listData.listAssignments.items[0];
+      const assignmentId = found.id;
+      let current = found;
       if (current.lateStatus === "DROPPED") {
         droppedAssignmentKeys.add(key);
         continue; // Dropped late work — excluded from grade averages/curves/completion.
@@ -434,14 +280,15 @@ export const handler: DynamoDBStreamHandler = async (event) => {
           if (!current) break; // Assignment was deleted concurrently — nothing left to roll up into.
         }
 
+        const now = new Date().toISOString();
         const summary = parseJsonField(current.gradeSummary) || {};
-        const perStudentBest: Record<string, StudentBest> = mergeStudentBests(
+        const perStudentBest = mergeStudentBests(
           summary.perStudentBest || {},
           studentRecords,
-          new Date().toISOString(),
+          now,
           method,
         );
-        const expectedVersion = current._version ?? 1;
+        const { nextVersion, condition } = versionGuard(current._version);
 
         try {
           await gqlClient.graphql({
@@ -449,15 +296,13 @@ export const handler: DynamoDBStreamHandler = async (event) => {
             variables: {
               input: {
                 id: assignmentId,
-                gradeSummary: JSON.stringify({
-                  perStudentBest,
-                  submittedCount: Object.keys(perStudentBest).length,
-                  lastComputedAt: new Date().toISOString(),
-                }),
+                gradeSummary: JSON.stringify(
+                  buildGradeSummary(perStudentBest, now),
+                ),
                 classStats: JSON.stringify(computeClassStats(perStudentBest)),
-                _version: expectedVersion + 1,
+                _version: nextVersion,
               },
-              condition: { _version: { eq: expectedVersion } },
+              condition,
             },
           });
           break; // Success.
@@ -496,64 +341,20 @@ export const handler: DynamoDBStreamHandler = async (event) => {
         current = data?.getSection;
         if (!current) break; // No Section row — permanent for this event.
 
-        const studentProgress = parseJsonField(current.studentProgress) || {};
         const now = new Date().toISOString();
-
-        for (const r of sectionRecords) {
-          const student = studentProgress[r.owner] || {
-            perUnitStats: {},
-            perUnitEffective: {},
-            recentGradeIds: [],
-          };
-          // Back-compat: older rollup payloads only had perUnitBest — upgrade in place.
-          if (!student.perUnitStats) student.perUnitStats = {};
-          if (!student.perUnitEffective) student.perUnitEffective = {};
-          const seen = new Set<string>(student.recentGradeIds || []);
-          if (!seen.has(r.id)) {
-            seen.add(r.id);
-            student.recentGradeIds = [
-              ...(student.recentGradeIds || []),
-              r.id,
-            ].slice(-RECENT_GRADE_IDS_CAP);
-            const existingStats = student.perUnitStats[r.unitID] || {
-              best: r.accuracy,
-              worst: r.accuracy,
-              sum: 0,
-              attempts: 0,
-              recentValues: [],
-            };
-            existingStats.best = Math.max(existingStats.best, r.accuracy);
-            existingStats.worst = Math.min(existingStats.worst, r.accuracy);
-            existingStats.sum += r.accuracy;
-            existingStats.attempts += 1;
-            existingStats.recentValues = [
-              ...(existingStats.recentValues || []),
-              r.accuracy,
-            ].slice(-RECENT_GRADE_IDS_CAP);
-            student.perUnitStats[r.unitID] = existingStats;
-
-            const method = resolveGradeAggregationMethod(current, r.unitID);
-            student.perUnitEffective[r.unitID] =
-              computeAggregatedGrade(method, existingStats.recentValues) ??
-              existingStats.best;
-          }
-          const effectives = Object.values(
-            student.perUnitEffective,
-          ) as number[];
-          student.averageGrade =
-            effectives.reduce((sum, v) => sum + v, 0) / effectives.length;
-          student.unitsCompleted = effectives.length;
-          student.lastActive = now;
-          studentProgress[r.owner] = student;
-        }
-
+        const studentProgress = mergeStudentProgress(
+          parseJsonField(current.studentProgress) || {},
+          sectionRecords,
+          current,
+          now,
+        );
         const activityFeed = mergeActivityFeed(
           parseJsonField(current.activityFeed) || {},
           sectionRecords,
           now,
         );
+        const { nextVersion, condition } = versionGuard(current._version);
 
-        const expectedVersion = current._version ?? 1;
         try {
           await gqlClient.graphql({
             query: UPDATE_SECTION,
@@ -562,9 +363,9 @@ export const handler: DynamoDBStreamHandler = async (event) => {
                 id: sectionID,
                 studentProgress: JSON.stringify(studentProgress),
                 activityFeed: JSON.stringify(activityFeed),
-                _version: expectedVersion + 1,
+                _version: nextVersion,
               },
-              condition: { _version: { eq: expectedVersion } },
+              condition,
             },
           });
           break; // Success.

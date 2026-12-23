@@ -19,6 +19,7 @@
     "documentAnalysisRateLimits": "文档分析提供商限制",
     "documentAnalysisRateLimitsDescription": "设置每个提供商共享的请求、令牌和并发限制。演示部署强制执行固定上限：每个提供商每分钟 5 个请求、20,000 个令牌和 1 个并发请求。",
     "requestsPerMinuteLabel": "每分钟请求数",
+    "title": "AI 助手设置",
     "tokensPerMinuteLabel": "每分钟令牌数",
     "maxConcurrentRequestsLabel": "最大并发请求数",
     "requestsPerMinuteHint": "正整数",
@@ -1056,6 +1057,7 @@
     "loadingCadence": "正在加载源节奏...",
     "missingMetadata": "源作业缺少节奏元数据，无法复制。",
     "noAssignments": "源班级没有可复制的带日期作业。",
+    "title": "复制课程节奏",
     "weeklyMeetingHint": "1 = 第一次，2 = 第二次，0 = 最后一次",
     "weeklyMeetingLabel": "每周会议",
     "weeksLabel": "周数",
@@ -2393,6 +2395,8 @@
       "title": "加入学习会话"
     },
     "library": {
+      "emptyDescription": "生成练习，按照自己的节奏练习本单元的词汇和问题。",
+      "emptyTitle": "还没有练习",
       "generateNew": "生成新练习",
       "resumeLabel": "继续 ({completed}/{total} 已完成)",
       "resumeTitle": "从上次停下的地方继续",

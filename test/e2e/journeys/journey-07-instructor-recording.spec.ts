@@ -1,136 +1,91 @@
 /**
- * Journey 7: Instructor — File & Question Management
+ * Journey 7: Instructor — Files, Questions & Vocabulary
  *
- * Creates all state from scratch:
- * 1. Instructor creates a unit
- * 2. Opens files tab and verifies upload UI is functional
- * 3. Uploads a test file and verifies it appears in the list
- * 4. Opens questions tab and verifies question management UI
- * 5. Creates a question and verifies it persists
- *
- * Every step FAILS if file/question management is broken.
+ * Creates a unit, then uploads a file, writes a question and adds a word to
+ * it, and verifies that each one is still there after a reload.
  */
 
 import { test, expect } from "./fixtures";
-import { resolve } from "path";
 import {
   INSTRUCTOR,
+  addWord,
+  createUnit,
   login,
-  suppressKnownErrors,
-  waitForPageReady,
+  nameUnit,
+  openEditorTab,
+  openPage,
+  waitForEditor,
+  wordCard,
 } from "./helpers";
 
-test.describe
-  .serial("Journey 7: Instructor — File & Question Management", () => {
+test.describe.serial("Journey 7: Instructor — Files, Questions & Words", () => {
+  const stamp = Date.now();
   let unitId: string;
 
-  test("instructor creates a unit for file management", async ({ page }) => {
-    suppressKnownErrors(page);
+  test("instructor creates a unit", async ({ page }) => {
     await login(page, INSTRUCTOR, "/units");
-    await page.waitForSelector('[data-tour="units-page"]', { timeout: 15_000 });
-
-    await page.locator('[data-tour="create-unit-button"]').first().click();
-    await page.waitForURL(/\/unit\/[a-f0-9-]+/, { timeout: 15_000 });
-    unitId = page.url().match(/\/unit\/([a-f0-9-]+)/)![1];
-
-    await page.waitForSelector('[data-lexical-editor="true"]', {
-      timeout: 15_000,
-    });
-
-    const editor = page.locator('[data-lexical-editor="true"]').first();
-    await editor.click();
-    await page.keyboard.type(`File Mgmt Unit ${Date.now()}`);
-
-    // Wait for auto-save
-    await page.waitForResponse(
-      (resp) => resp.url().includes("graphql") && resp.status() === 200,
-      { timeout: 15_000 },
-    ).catch(() => {});
+    unitId = await createUnit(page);
+    await nameUnit(page, `Materials Unit ${stamp}`);
   });
 
-  test("files tab has functional upload input that accepts files", async ({
-    page,
-  }) => {
-    suppressKnownErrors(page);
+  test("an uploaded file is listed and kept", async ({ page }) => {
+    const filename = `journey-${stamp}.txt`;
     await login(page, INSTRUCTOR, `/unit/${unitId}`);
-    await page.waitForSelector('[data-tour="editor"]', { timeout: 30_000 });
-
-    // Open files tab
-    const filesTab = page.locator('[data-tour="files-tab"]');
-    await expect(filesTab).toBeVisible({ timeout: 10_000 });
-    await filesTab.click();
-
-    // Must have upload input
-    const uploadInput = page.locator('input[type="file"]').first();
-    await expect(uploadInput).toBeAttached({ timeout: 10_000 });
-
-    // Create a test file and upload it
-    const testContent = Buffer.from(`test file content ${Date.now()}`);
-    await uploadInput.setInputFiles({
-      name: "e2e-test-file.txt",
+    await waitForEditor(page);
+    await openEditorTab(page, "files");
+    await page.getByTestId("file-upload-input").setInputFiles({
+      name: filename,
       mimeType: "text/plain",
-      buffer: testContent,
+      buffer: Buffer.from("A file uploaded by the journey tests"),
     });
+    // The upload's own progress line shows the name too, so look in the list.
+    const file = page
+      .getByTestId("file-list-item")
+      .filter({ hasText: filename })
+      .first();
+    await expect(file).toBeVisible({ timeout: 60_000 });
 
-    // File should appear in the list after upload
-    await expect(page.getByText("e2e-test-file")).toBeVisible({ timeout: 15_000 });
+    // Opened afresh: a reload would keep the tab open, and a click closes it.
+    await openPage(page, `/unit/${unitId}`);
+    await waitForEditor(page);
+    await openEditorTab(page, "files");
+    await expect(file).toBeVisible({ timeout: 30_000 });
   });
 
-  test("questions tab shows question management UI", async ({ page }) => {
-    suppressKnownErrors(page);
+  test("a new question is listed and kept", async ({ page }) => {
+    const prompt = `What is journey ${stamp}?`;
     await login(page, INSTRUCTOR, `/unit/${unitId}`);
-    await page.waitForSelector('[data-tour="editor"]', { timeout: 30_000 });
+    await waitForEditor(page);
+    await openEditorTab(page, "questions");
+    await page.getByRole("button", { name: "New Question" }).click();
 
-    // Open questions tab
-    const questionsTab = page.locator('[data-tour="questions-tab"]');
-    await expect(questionsTab).toBeVisible({ timeout: 10_000 });
-    await questionsTab.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Prompt").fill(prompt);
+    await dialog.getByLabel("Hint").fill("Read the test name");
+    await dialog.getByLabel("Answer").fill("Number seven");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(prompt).first()).toBeVisible({
+      timeout: 30_000,
+    });
 
-    // Must show question management interface — add button or existing questions
-    const addBtn = page.locator(
-      'button:has-text("Add"), button:has-text("Create"), button:has-text("New")',
-    );
-    const questionList = page.locator(
-      '[class*="question"], [data-tour*="question"]',
-    );
-    await expect(addBtn.first().or(questionList.first())).toBeVisible({
-      timeout: 10_000,
+    await openPage(page, `/unit/${unitId}`);
+    await waitForEditor(page);
+    await openEditorTab(page, "questions");
+    await expect(page.getByText(prompt).first()).toBeVisible({
+      timeout: 30_000,
     });
   });
 
-  test("instructor can add a vocabulary word to the unit", async ({ page }) => {
-    suppressKnownErrors(page);
+  test("a new vocabulary word is listed and kept", async ({ page }) => {
+    const word = `journeyword${stamp}`;
     await login(page, INSTRUCTOR, `/unit/${unitId}`);
-    await page.waitForSelector('[data-tour="editor"]', { timeout: 30_000 });
+    await waitForEditor(page);
+    await addWord(page, word);
 
-    // Open dictionary tab
-    const dictTab = page.locator('[data-tour="dictionary-tab"]');
-    await expect(dictTab).toBeVisible({ timeout: 10_000 });
-    await dictTab.click();
-
-    // Click add word
-    const addWordBtn = page.locator('[data-tour="add-word-button"]');
-    await expect(addWordBtn).toBeVisible({ timeout: 10_000 });
-    await addWordBtn.click();
-
-    // Word form must appear
-    const wordForm = page.locator('[data-tour="word-form"]');
-    await expect(wordForm).toBeVisible({ timeout: 10_000 });
-
-    // Fill in a word
-    const wordInput = wordForm.locator("input").first();
-    await expect(wordInput).toBeVisible({ timeout: 5_000 });
-    const testWord = `e2eword${Date.now()}`;
-    await wordInput.fill(testWord);
-
-    // Submit the form (look for save/add button within the form)
-    const saveBtn = wordForm.getByRole("button", {
-      name: /save|add|create|submit/i,
-    });
-    await expect(saveBtn).toBeVisible({ timeout: 5_000 });
-    await saveBtn.click();
-
-    // Word should appear in the dictionary list
-    await expect(page.getByText(testWord)).toBeVisible({ timeout: 10_000 });
+    await openPage(page, `/unit/${unitId}`);
+    await waitForEditor(page);
+    await openEditorTab(page, "dictionary");
+    await expect(wordCard(page, word)).toBeVisible({ timeout: 30_000 });
   });
 });

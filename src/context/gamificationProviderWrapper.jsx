@@ -6,6 +6,33 @@ import { GamificationProvider } from "./gamificationContext";
 import { getAmplifyClient } from "../utils/amplifyClient";
 import { GamificationToastLayer } from "../components/Gamification/GamificationToastLayer";
 
+// True below a wrapper, so a page's own wrapper can tell that the app shell
+// already provides gamification data.
+const InsideGamificationContext = React.createContext(false);
+
+/**
+ * The app shell mounts one wrapper for the whole app (the toolbar shows the
+ * student's level and streak). A page that adds its own for the same data gets
+ * the shell's; one that needs its section's data gets a provider of its own,
+ * without a second set of toasts.
+ */
+export function GamificationProviderWrapper({ children, sectionID }) {
+  const inside = useContext(InsideGamificationContext);
+  // Only a SectionProvider supplies refetchSections; the context's default
+  // value has the same empty lists a provider starts with.
+  const hasSectionData =
+    typeof useContext(SectionContext)?.refetchSections === "function";
+
+  if (inside && !sectionID && !hasSectionData) return <>{children}</>;
+  return (
+    <InsideGamificationContext.Provider value={true}>
+      <UserGamificationProvider sectionID={sectionID} nested={inside}>
+        {children}
+      </UserGamificationProvider>
+    </InsideGamificationContext.Provider>
+  );
+}
+
 /**
  * Bridges AuthContext → GamificationProvider by extracting the current user's
  * identity and passing it along with the Amplify Data Client.
@@ -14,9 +41,10 @@ import { GamificationToastLayer } from "../components/Gamification/GamificationT
  * to avoid duplicate subscriptions (zero extra API calls).
  * Renders children directly when no user is logged in.
  */
-export function GamificationProviderWrapper({
+function UserGamificationProvider({
   children,
   sectionID: sectionIDProp,
+  nested,
 }) {
   const { user, session } = useContext(AuthContext);
   const client = useMemo(() => getAmplifyClient(), []);
@@ -70,7 +98,9 @@ export function GamificationProviderWrapper({
 
     const subscription = client.models.Section.observeQuery().subscribe({
       next: ({ items }) => {
-        const valid = (items || []).filter((item) => item != null && item.id);
+        const valid = (items || []).filter(
+          (item) => item != null && item.id && item.deletedAt == null,
+        );
         const resolvedFromGroups = valid
           .filter((section) => sectionGroupNames.includes(section.learner))
           .map((section) => section.id);
@@ -107,9 +137,10 @@ export function GamificationProviderWrapper({
       explicitSectionID={sectionIDProp}
       sections={sections}
       assignments={assignments}
+      celebrations={!nested}
     >
       {children}
-      {studentId && <GamificationToastLayer />}
+      {studentId && !nested && <GamificationToastLayer />}
     </GamificationProvider>
   );
 }

@@ -30,6 +30,9 @@ jobs:
         # run: npm ci
         run: npm install --cache .npm --prefer-offline
         # run: npm ci # Replace with appropriate command if using other package managers
+        env:
+          # CPU-only runner; keep ONNX Runtime without downloading CUDA binaries.
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
       - name: Configure AWS credentials (CI account)
         uses: aws-actions/configure-aws-credentials@v4
         with:

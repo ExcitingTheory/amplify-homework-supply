@@ -185,4 +185,23 @@ describe('unitReducer', () => {
     expect(state.dictionary).toEqual({ w1: { id: 'w1' } });
     expect(state.isSaving).toBe(true);
   });
+
+  describe('SET_GRADE', () => {
+    const older = { id: 'g1', complete: true, accuracy: 100, createdAt: '2026-12-01' };
+    const state = { ...initialState, recentGrades: [older] };
+    const setGrade = (payload: any) =>
+      unitReducer(state, { type: actionTypes.SET_GRADE, payload });
+
+    it('lists an attempt as soon as the server says it is finished', () => {
+      const grade = { id: 'g2', complete: true, accuracy: 100, createdAt: '2026-12-22' };
+      expect(setGrade(grade).recentGrades.map((g: any) => g.id)).toEqual(['g2', 'g1']);
+      // The same attempt again replaces itself
+      expect(setGrade({ ...older, accuracy: 90 }).recentGrades).toEqual([{ ...older, accuracy: 90 }]);
+    });
+
+    it('leaves the list alone for unfinished and provisional grades', () => {
+      expect(setGrade({ id: 'g2', complete: false }).recentGrades).toBe(state.recentGrades);
+      expect(setGrade({ id: 'g2', complete: true, provisional: true }).recentGrades).toBe(state.recentGrades);
+    });
+  });
 });

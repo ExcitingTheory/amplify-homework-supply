@@ -11,7 +11,12 @@ import { CollaborativeChatWrapper } from "@/components/Chat/CollaborativeChatWra
 function InstructorPage() {
   const { session: authSession } = React.useContext(AuthContext);
   const [mySections, setMySections] = useState([]);
-  const sectionCountRef = useRef(0);
+  const sectionsKeyRef = useRef(null);
+  const [reloadCount, setReloadCount] = useState(0);
+  const reloadSections = React.useCallback(
+    () => setReloadCount((count) => count + 1),
+    [],
+  );
 
   const userId =
     authSession?.idToken?.payload?.sub ||
@@ -25,16 +30,20 @@ function InstructorPage() {
     const client = getAmplifyClient();
     const subscription = client.models.Section.observeQuery().subscribe({
       next: ({ items }) => {
-        const validItems = items.filter(
-          (item) => item != null && item.id != null,
+        const mine = items.filter(
+          (item) =>
+            item != null &&
+            item.id != null &&
+            item.deletedAt == null &&
+            item.owner === userId,
         );
-        if (
-          validItems.length === sectionCountRef.current &&
-          sectionCountRef.current > 0
-        )
-          return;
-        sectionCountRef.current = validItems.length;
-        setMySections(validItems.filter((s) => s.owner === userId));
+        // Same sections at the same versions: keep the array, so the
+        // dashboard doesn't recompute. The class figures live on the section,
+        // so an update to one has to get through.
+        const key = mine.map((s) => `${s.id}:${s._version}`).join(",");
+        if (key === sectionsKeyRef.current) return;
+        sectionsKeyRef.current = key;
+        setMySections(mine);
       },
       error: (error) => {
         const msg =
@@ -52,7 +61,7 @@ function InstructorPage() {
       },
     });
     return () => subscription.unsubscribe();
-  }, [userId]);
+  }, [userId, reloadCount]);
 
   return (
     <>
@@ -68,7 +77,10 @@ function InstructorPage() {
           py: 3,
         }}
       >
-        <InstructorDashboard sections={mySections} />
+        <InstructorDashboard
+          sections={mySections}
+          onRollupsRebuilt={reloadSections}
+        />
       </Box>
       <CollaborativeChatWrapper />
     </>

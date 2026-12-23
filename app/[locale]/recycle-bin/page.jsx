@@ -276,7 +276,8 @@ function RecycleBinContent() {
 
 export default function RecycleBinPage() {
   return (
-    <AdminRouteGuard>
+    // Instructors delete their own units and sections, so they restore them too
+    <AdminRouteGuard access="staff">
       <RecycleBinProvider>
         <RecycleBinContent />
       </RecycleBinProvider>

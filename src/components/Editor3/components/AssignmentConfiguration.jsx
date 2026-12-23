@@ -40,10 +40,11 @@ import UnitContext from "../../../context/unitContext";
 import TimerEditor from "./TimerEditor";
 import { getNextClassDate } from "../../../utils/classSchedule";
 import {
-  BUILT_IN_TIMING_PATTERNS,
-  resolveTimingWindow,
+  buildAssignmentDates,
+  isNotOpenYet,
+  opensAfterDue,
+  toLocalInputValue,
 } from "../../../utils/assignmentTiming";
-import { TimingPatternPicker } from "../../TimingPatternPicker";
 import { useEditorToast } from "../context/EditorToastContext";
 
 function MeetingCalendar({ sections, dueDate, onSelectDate, t }) {
@@ -119,7 +120,7 @@ function MeetingCalendar({ sections, dueDate, onSelectDate, t }) {
   );
 }
 
-export default function AssignmentConfiguration() {
+export default function AssignmentConfiguration({ beforePublish }) {
   const t = useTranslations("editor.authoring");
   const { showToast } = useEditorToast();
 
@@ -128,7 +129,7 @@ export default function AssignmentConfiguration() {
   const { teachingSections: sections, sectionMap, assignments } =
     React.useContext(SectionContext);
 
-  const { unit } = React.useContext(UnitContext);
+  const { unit, unitRef, handleStatusChange } = React.useContext(UnitContext);
 
   const [selectedSections, setSelectedSections] = React.useState([]);
   // Learners of each picked section, keyed by section id. Membership lives in
@@ -160,9 +161,8 @@ export default function AssignmentConfiguration() {
   // included), which showed "No due date set" right after assigning.
   const [createdAssignments, setCreatedAssignments] = React.useState({});
   const [selectedStudentId, setSelectedStudentId] = React.useState(null);
-  const [timingPattern, setTimingPattern] = React.useState(
-    BUILT_IN_TIMING_PATTERNS[0],
-  );
+  // Local datetime-local value; empty means the work opens when assigned.
+  const [opensAt, setOpensAt] = React.useState("");
   const lastWrittenVersionRef = React.useRef(0);
 
   React.useEffect(() => {
@@ -311,17 +311,16 @@ export default function AssignmentConfiguration() {
     setCreatingSection(true);
     try {
       const client = getAmplifyClient();
-      const { data: platformSettings, errors: settingsErrors } =
-        await client.models.PlatformSettings.list({ limit: 1 });
-      if (settingsErrors?.length)
-        throw new Error(
-          settingsErrors[0]?.message || "Failed to load section defaults",
-        );
-      const defaultLocation = platformSettings?.find((setting) => setting != null)
-        ?.defaultSectionLocation;
-      const { data, errors } = await client.models.Section.create({
-        name,
-        location: defaultLocation,
+      // createSectionGroup also makes the section's join code and Cognito
+      // groups; a bare Section record has neither, so nobody could join it.
+      // It fills in the default location too.
+      const { data: result, errors: createErrors } =
+        await client.mutations.createSectionGroup({ name, description: "" });
+      if (createErrors?.length)
+        throw new Error(createErrors[0]?.message || "Failed to create section");
+      const created = typeof result === "string" ? JSON.parse(result) : result;
+      const { data, errors } = await client.models.Section.get({
+        id: created?.sectionId,
       });
       if (errors?.length)
         throw new Error(errors[0]?.message || "Failed to create section");
@@ -370,11 +369,14 @@ export default function AssignmentConfiguration() {
         const client = getAmplifyClient();
 
         if (publishFirst && unit.status !== "PUBLISHED") {
-          await client.models.Unit.update({
-            id: unit.id,
-            status: "PUBLISHED",
-            _version: unit._version,
-          });
+          // Setting the status alone leaves students an empty workbook:
+          // publishing is what copies the lesson to where they read it from.
+          if (typeof beforePublish !== "function") {
+            throw new Error("Collaboration is not ready to publish");
+          }
+          await beforePublish();
+          // Reports its own failures to the user.
+          if ((await handleStatusChange("PUBLISHED")) === false) return;
         }
 
         const learners = [...(unit.learners || [])];
@@ -393,22 +395,15 @@ export default function AssignmentConfiguration() {
             continue;
 
           const section = sectionLookup[sectionId];
-          const timingWindow = resolveTimingWindow(
-            timingPattern,
-            sectionDueDates[sectionId] || dueDateISO,
-            section?.classSchedule || [],
-          );
-
           const assignment = {
             unitID: unit.id,
             sectionID: sectionId,
             studentID: selectedStudentId || undefined,
             learner: section?.learner,
-            dueDate: timingWindow.availableUntil.toISOString(),
-            availableFrom: timingWindow.availableFrom.toISOString(),
-            availableUntil: timingWindow.availableUntil.toISOString(),
-            allowLateCompletion: timingWindow.allowLateCompletion,
-            timingPatternId: timingPattern.id,
+            ...buildAssignmentDates({
+              dueDate: sectionDueDates[sectionId] || dueDateISO,
+              opensAt,
+            }),
             workbookChatEnabled,
             aiChatEnabled,
           };
@@ -440,7 +435,7 @@ export default function AssignmentConfiguration() {
           await client.models.Unit.update({
             id: unit.id,
             learners: learners,
-            _version: unit._version,
+            _version: unitRef?.current?._version ?? unit._version,
           });
         }
 
@@ -469,6 +464,7 @@ export default function AssignmentConfiguration() {
         // Reset fields after successful save
         setSelectedSections([]);
         setDueDate("");
+        setOpensAt("");
         setSectionDueDates({});
         setPublishFirst(false);
       } catch (err) {
@@ -485,12 +481,15 @@ export default function AssignmentConfiguration() {
       unit?.learners,
       unit?._version,
       unit?.status,
+      unitRef,
+      handleStatusChange,
+      beforePublish,
       publishFirst,
       sectionLookup,
       sectionDueDates,
       assignments,
       selectedStudentId,
-      timingPattern,
+      opensAt,
       workbookChatEnabled,
       aiChatEnabled,
       showToast,
@@ -542,6 +541,12 @@ export default function AssignmentConfiguration() {
       ),
     );
   };
+
+  const opensTooLate = (
+    selectedSections.length > 0
+      ? selectedSections.map((section) => sectionDueDates[section.id] || dueDate)
+      : [dueDate]
+  ).some((due) => opensAfterDue(opensAt, due));
 
   const handleSectionSelectionChange = (_event, nextSections) => {
     setSelectedSections(nextSections);
@@ -810,23 +815,32 @@ export default function AssignmentConfiguration() {
           t={t}
         />
 
-        <Box sx={{ mx: 2, mb: 2 }}>
-          <TimingPatternPicker
-            value={timingPattern}
-            onChange={setTimingPattern}
-            disabled={creating}
-          />
-        </Box>
-
         <TextField
           sx={{ margin: "1rem" }}
           id="datetime-local"
           data-tour="due-date-picker"
           label={t("assignmentConfiguration.dueDateLabel")}
           type="datetime-local"
-          value={dueDate ? new Date(dueDate).toISOString().slice(0, 16) : ""}
+          value={toLocalInputValue(dueDate)}
           slotProps={{ inputLabel: { shrink: true } }}
           onChange={handleDueDateChange}
+        />
+
+        <TextField
+          sx={{ margin: "1rem" }}
+          id="opens-at"
+          label={t("assignmentConfiguration.opensLabel")}
+          type="datetime-local"
+          value={opensAt}
+          onChange={(event) => setOpensAt(event.target.value)}
+          disabled={creating}
+          error={opensTooLate}
+          helperText={t(
+            opensTooLate
+              ? "assignmentConfiguration.opensAfterDue"
+              : "assignmentConfiguration.opensHelp",
+          )}
+          slotProps={{ inputLabel: { shrink: true } }}
         />
 
         <br />
@@ -1014,13 +1028,7 @@ export default function AssignmentConfiguration() {
                       size="small"
                       type="datetime-local"
                       label={t("assignmentConfiguration.dueDate", "Due")}
-                      value={
-                        sectionDueDates[section.id]
-                          ? new Date(sectionDueDates[section.id])
-                              .toISOString()
-                              .slice(0, 16)
-                          : ""
-                      }
+                      value={toLocalInputValue(sectionDueDates[section.id])}
                       onChange={(event) => {
                         const parsed = Date.parse(event.target.value);
                         if (isNaN(parsed)) return;
@@ -1045,7 +1053,7 @@ export default function AssignmentConfiguration() {
                   dueDate,
                 )
               }
-              disabled={creating}
+              disabled={creating || opensTooLate}
               fullWidth
             >
               {creating
@@ -1082,9 +1090,16 @@ export default function AssignmentConfiguration() {
                 const _assignment = created
                   ? { ...listedAssignment, dueDate: listedAssignment?.dueDate ?? created.dueDate }
                   : listedAssignment;
-                const description = _assignment?.dueDate
+                const due = _assignment?.dueDate
                   ? new Date(_assignment?.dueDate).toLocaleString()
                   : t("assignmentConfiguration.noDueDateSet");
+                const description = isNotOpenYet(_assignment)
+                  ? `${due} · ${t("assignmentConfiguration.opensOn", {
+                      date: new Date(
+                        _assignment.availableFrom || _assignment.unlockDate,
+                      ).toLocaleString(),
+                    })}`
+                  : due;
 
                 const name =
                   sectionMap[_assignment?.sectionID]?.name ||

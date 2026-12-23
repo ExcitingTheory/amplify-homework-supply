@@ -107,7 +107,7 @@ export default async function InstructorGradePage({
         id: g.id,
         attempt: arr.length - index,
         accuracy: g.accuracy || 0,
-        percentComplete: g.percentComplete || 0,
+        percentComplete: g.percentComplete ?? null,
         complete: g.complete || false,
         data: parseJson(g.data),
         feedback: parseJson(g.feedback),

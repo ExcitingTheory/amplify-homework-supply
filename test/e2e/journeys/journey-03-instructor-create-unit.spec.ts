@@ -1,196 +1,94 @@
 /**
- * Journey 3: Instructor — Create Unit & Build Content
+ * Journey 3: Instructor — Create Homework
  *
- * Creates all state from scratch:
- * 1. Creates a new unit — verifies UUID in URL
- * 2. Types content — verifies persistence after reload
- * 3. Inserts quiz block — verifies it's interactive
- * 4. Opens dictionary tab — verifies add-word UI
- * 5. Opens files tab — verifies upload UI
- * 6. Opens assignments tab — verifies assignment creation UI
- *
- * Every step FAILS if the content creation pipeline is broken.
+ * 1. Creates a unit, names it and publishes it
+ * 2. Verifies lesson text survives a reload
+ * 3. Authors a quiz with a correct answer
+ * 4. Opens the dictionary, files and assignments tabs
  */
 
 import { test, expect } from "./fixtures";
 import {
   INSTRUCTOR,
+  createUnit,
+  insertQuiz,
+  lessonEditor,
   login,
-  suppressKnownErrors,
-  waitForPageReady,
+  nameUnit,
+  openEditorTab,
+  publishUnit,
+  typeInLesson,
+  waitForEditor,
 } from "./helpers";
 
-test.describe
-  .serial("Journey 3: Instructor — Create Unit & Build Content", () => {
+test.describe.serial("Journey 3: Instructor — Create Homework", () => {
+  const unitName = `Authoring Unit ${Date.now()}`;
   let unitId: string;
-  let uniqueContent: string;
 
-  test("creating a unit produces a new editor page with UUID", async ({
+  test("creating a unit opens its editor and the name is kept", async ({
     page,
   }) => {
-    suppressKnownErrors(page);
     await login(page, INSTRUCTOR, "/units");
-    await page.waitForSelector('[data-tour="units-page"]', { timeout: 15_000 });
+    unitId = await createUnit(page);
+    await nameUnit(page, unitName);
 
-    // Click create
-    await page.locator('[data-tour="create-unit-button"]').first().click();
-
-    // Must navigate to /unit/{uuid}
-    await page.waitForURL(/\/unit\/[a-f0-9-]+/, { timeout: 15_000 });
-    unitId = page.url().match(/\/unit\/([a-f0-9-]+)/)![1];
-
-    // ID must be a proper UUID
-    expect(unitId).toBeTruthy();
-    expect(unitId.length).toBe(36);
-
-    // Editor must load
-    await expect(page.locator('[data-tour="editor"]')).toBeVisible({
-      timeout: 30_000,
-    });
-    await expect(page.locator('[data-lexical-editor="true"]')).toBeVisible({
-      timeout: 15_000,
-    });
+    await page.reload();
+    await waitForEditor(page);
+    await expect(page.locator('[data-tour="unit-title"]')).toHaveText(unitName);
   });
 
-  test("typed content persists across page reload", async ({ page }) => {
-    suppressKnownErrors(page);
+  test("lesson text survives a reload", async ({ page }) => {
+    const text = `Lesson text ${Date.now()}`;
     await login(page, INSTRUCTOR, `/unit/${unitId}`);
-    await page.waitForSelector('[data-lexical-editor="true"]', {
-      timeout: 15_000,
-    });
+    await waitForEditor(page);
+    await typeInLesson(page, text);
+    await page.getByTestId("save-button").click();
+    await expect(page.getByText("Saved successfully")).toBeVisible();
 
-    // Type unique content
-    const editor = page.locator('[data-lexical-editor="true"]').first();
-    await editor.click();
-    uniqueContent = `Persistence test ${Date.now()}`;
-    await page.keyboard.type(uniqueContent);
-
-    // Wait for auto-save via network
-    await page.waitForResponse(
-      (resp) => resp.url().includes("graphql") && resp.status() === 200,
-      { timeout: 15_000 },
-    ).catch(() => {});
-
-    // Verify content is present
-    let editorText = await editor.textContent();
-    expect(editorText).toContain(uniqueContent);
-
-    // Reload
-    await page.reload({ timeout: 30_000 });
-    await page.waitForSelector('[data-lexical-editor="true"]', {
-      timeout: 15_000,
-    });
-
-    // Content MUST survive reload (DB save worked)
-    const reloadedEditor = page.locator('[data-lexical-editor="true"]').first();
-    await expect(reloadedEditor).toContainText(uniqueContent, { timeout: 10_000 });
+    await page.reload();
+    await waitForEditor(page);
+    await expect(lessonEditor(page)).toContainText(text, { timeout: 30_000 });
   });
 
-  test("inserting a quiz block creates an interactive graded element", async ({
-    page,
-  }) => {
-    suppressKnownErrors(page);
+  test("instructor authors a quiz and publishes the unit", async ({ page }) => {
     await login(page, INSTRUCTOR, `/unit/${unitId}`);
-    await page.waitForSelector('[data-lexical-editor="true"]', {
-      timeout: 15_000,
-    });
+    await waitForEditor(page);
+    await insertQuiz(page);
+    await publishUnit(page);
 
-    // Open insert menu
-    const insertButton = page.locator(
-      'button[aria-controls="insert-node-menu"]',
-    );
-    await expect(insertButton).toBeVisible({ timeout: 10_000 });
-    await insertButton.click();
-
-    const menu = page.locator('ul[role="menu"]');
-    await expect(menu).toBeVisible({ timeout: 5_000 });
-
-    // Insert quiz
-    const quizItem = menu
-      .locator("li")
-      .filter({ hasText: /quiz|multiple choice/i });
-    await expect(quizItem).toBeVisible({ timeout: 5_000 });
-    await quizItem.click();
-
-    // Quiz block MUST appear
-    const quizBlock = page.locator('[data-tour="quiz-block"]').first();
-    await expect(quizBlock).toBeVisible({ timeout: 10_000 });
-
-    // Enter edit mode to access editable answer inputs
-    const editBtn = quizBlock.getByRole("button", { name: /edit/i });
-    await expect(editBtn).toBeVisible({ timeout: 5_000 });
-    await editBtn.click();
-
-    // Must have editable answer inputs in edit mode
-    const editableElements = quizBlock.locator(
-      'input, textarea, [contenteditable="true"]',
-    );
-    await expect(editableElements.first()).toBeVisible({ timeout: 5_000 });
-    const count = await editableElements.count();
-    expect(count).toBeGreaterThan(0);
+    await page.reload();
+    await waitForEditor(page);
+    await expect(page.locator("#status-select")).toContainText("Published");
+    await expect(page.locator('[data-tour="quiz-block"]')).toHaveCount(1);
   });
 
-  test("dictionary tab shows vocabulary management UI", async ({ page }) => {
-    suppressKnownErrors(page);
+  test("dictionary tab opens the new word form", async ({ page }) => {
     await login(page, INSTRUCTOR, `/unit/${unitId}`);
-    await page.waitForSelector('[data-tour="editor"]', { timeout: 30_000 });
-
-    // Click dictionary tab
-    const dictTab = page.locator('[data-tour="dictionary-tab"]');
-    await expect(dictTab).toBeVisible({ timeout: 10_000 });
-    await dictTab.click();
-
-    // Dictionary panel must render with add-word button
-    const addWordBtn = page.locator('[data-tour="add-word-button"]');
-    await expect(addWordBtn).toBeVisible({ timeout: 10_000 });
-
-    // Click it to verify the form opens
-    await addWordBtn.click();
-
-    const wordForm = page.locator('[data-tour="word-form"]');
-    await expect(wordForm).toBeVisible({ timeout: 10_000 });
+    await waitForEditor(page);
+    await openEditorTab(page, "dictionary");
+    await page.locator('[data-tour="add-word-button"]').click();
+    await expect(page.locator('[data-tour="word-form"]')).toBeVisible();
   });
 
-  test("files tab shows upload UI", async ({ page }) => {
-    suppressKnownErrors(page);
+  test("files tab offers an upload", async ({ page }) => {
     await login(page, INSTRUCTOR, `/unit/${unitId}`);
-    await page.waitForSelector('[data-tour="editor"]', { timeout: 30_000 });
-
-    // Click files tab
-    const filesTab = page.locator('[data-tour="files-tab"]');
-    await expect(filesTab).toBeVisible({ timeout: 10_000 });
-    await filesTab.click();
-
-    // Must have file upload capability (input[type=file] or drop zone)
-    const uploadInput = page.locator('input[type="file"]');
-    const dropZone = page.locator('[class*="dropzone"], [class*="upload"]');
-    await expect(uploadInput.first().or(dropZone.first())).toBeVisible({
-      timeout: 10_000,
-    });
+    await waitForEditor(page);
+    await openEditorTab(page, "files");
+    // The file input itself is hidden; a button with the same label opens it.
+    const input = page.getByTestId("file-upload-input");
+    await expect(input).toBeAttached();
+    const label = (await input.getAttribute("aria-label"))!;
+    await expect(
+      page.getByRole("button", { name: label, exact: true }),
+    ).toBeVisible();
   });
 
-  test("assignments tab shows assignment creation interface", async ({
-    page,
-  }) => {
-    suppressKnownErrors(page);
+  test("assignments tab offers a due date and a section", async ({ page }) => {
     await login(page, INSTRUCTOR, `/unit/${unitId}`);
-    await page.waitForSelector('[data-tour="editor"]', { timeout: 30_000 });
-
-    // Click assignments tab
-    const assignTab = page.locator('[data-tour="assignments-tab"]');
-    await expect(assignTab).toBeVisible({ timeout: 10_000 });
-    await assignTab.click();
-
-    // Must show assignment configuration or creation button
-    const assignPanel = page.locator('[data-tour="assignment-settings"]');
-    const createBtn = page.locator('[data-tour="create-assignment-button"]');
-    await expect(assignPanel.or(createBtn)).toBeVisible({ timeout: 10_000 });
-
-    if (await assignPanel.isVisible().catch(() => false)) {
-      // Must have section selector and due date
-      await expect(page.locator('[data-tour="unit-selector"]')).toBeVisible({
-        timeout: 10_000,
-      });
-    }
+    await waitForEditor(page);
+    await openEditorTab(page, "assignments");
+    const panel = page.locator('[data-tour="assignment-settings"]');
+    await expect(panel.locator('[data-tour="due-date-picker"]')).toBeVisible();
+    await expect(panel.locator('[data-tour="unit-selector"]')).toBeVisible();
   });
 });

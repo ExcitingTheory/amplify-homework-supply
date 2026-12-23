@@ -66,6 +66,8 @@ export async function confirmAssignmentDueDate(input: {
       input: {
         id: input.assignmentId,
         dueDate: date.toISOString(),
+        // The deadline students see and are graded against.
+        availableUntil: date.toISOString(),
         _version: (input.version ?? 0) + 1,
       },
       condition: {

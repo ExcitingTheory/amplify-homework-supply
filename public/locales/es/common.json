@@ -128,7 +128,8 @@
   "sectionDetail": {
     "studentHeader": "Estudiante",
     "enrollEmailsPlaceholder": "alice@example.com, bob@example.com",
-    "enrollFailed": "Error al matricular a los estudiantes"
+    "enrollFailed": "Error al matricular a los estudiantes",
+    "bulkDueDateOpens": "Se abre el (opcional)"
   },
   "status": {
     "complete": "Completar",
@@ -215,5 +216,15 @@
   },
   "editor": {
     "anonymousUser": "Anónimo"
+  },
+  "assignmentComposer": {
+    "opens": "Se abre el (opcional)",
+    "opensHelp": "Déjelo vacío para abrirlo en cuanto lo asigne.",
+    "assignFailed": "No se pudo asignar esta unidad. Inténtelo de nuevo.",
+    "opensAfterDue": "Debe ser anterior a la fecha de entrega."
+  },
+  "timingPattern": {
+    "label": "Se abre el (opcional)",
+    "help": "Déjelo vacío para abrirlo en cuanto lo asigne."
   }
 }

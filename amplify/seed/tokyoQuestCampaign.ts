@@ -33,7 +33,7 @@ export const TOKYO_QUEST_CHAPTERS: CampaignChapterText[] = [
   {
     title: "Chapter 2: The Shinjuku Station Maze",
     setting:
-      "Shinjuku Station: two hundred exits, a dozen train lines, and the Ticket Gate Guardian, who lets no one through without a polite request. Every greeting you master and every word you recall chips away at its patience, and its HP. The class has 14 days to reach the west exit before the summer festival begins.",
+      "Shinjuku Station: two hundred exits, a dozen train lines, and the Ticket Gate Guardian, who lets no one through without a polite request. Every greeting you master and every word you recall chips away at its patience, and its HP. The class has four weeks to reach the west exit before the summer festival begins.",
     customPenalty: "Your guide gives directions only in Japanese",
     customPenaltyDescription:
       "For 48 hours, the AI guide answers in simple Japanese first, with romaji hints and English only when asked.",

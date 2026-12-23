@@ -105,6 +105,7 @@
     "edit": "Modifier",
     "gradeDisplay": "Note : {score}",
     "invalid": "Invalide",
+    "noCorrectAnswer": "Aucune réponse n'est marquée comme correcte. Les élèves ne peuvent pas répondre à ce quiz tant que vous n'en avez pas coché une.",
     "reset": "Réinitialiser",
     "save": "Enregistrer",
     "status": "Statut"

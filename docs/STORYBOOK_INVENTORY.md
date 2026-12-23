@@ -1,8 +1,8 @@
 # Storybook Story Inventory
 
-**Generated:** 2026-11-23T00:09:34.886Z
+**Generated:** 2026-12-23T12:47:09.278Z
 **Total Story Files:** 71
-**Total Story Variants:** 376
+**Total Story Variants:** 379
 **Stories with Interaction Tests:** 62 (87.3%)
 
 ## Summary by Category
@@ -13,7 +13,7 @@
 | Collaborative Chat | 1 | 10 | 1 |
 | Content Management | 3 | 13 | 3 |
 | Instructor Tools | 4 | 18 | 4 |
-| Lesson Editor | 36 | 171 | 33 |
+| Lesson Editor | 36 | 174 | 33 |
 | Recording Studio | 4 | 26 | 4 |
 | UI Components | 10 | 49 | 10 |
 | Workbook | 5 | 20 | 5 |
@@ -333,18 +333,18 @@
 | KitchenSink | L653 | ⬜ | ✅ |
 | LessonReadingFlow | L820 | ✅ | ⬜ |
 | LessonReadingFlowDark | L889 | ⬜ | ⬜ |
-| EditorGutterInteractions | L982 | ✅ | ⬜ |
-| PromptAndCommentGutters | L1068 | ✅ | ⬜ |
-| EditorGutterDark | L1137 | ✅ | ⬜ |
-| LessonReadingFlowNarrow | L1154 | ⬜ | ⬜ |
-| HeaderCollapsesOnScroll | L1163 | ✅ | ⬜ |
-| ResponsiveWorkspace | L1203 | ✅ | ⬜ |
-| LessonReadingFlowWorkbook | L1247 | ✅ | ⬜ |
-| KeyboardShortcutsTest | L1279 | ✅ | ✅ |
-| KeyboardShortcutsDemo | L1443 | ✅ | ✅ |
-| KeyboardShortcutsTextFormatting | L1511 | ✅ | ✅ |
-| KeyboardShortcutsBlockTypes | L1546 | ✅ | ✅ |
-| KeyboardShortcutsAlignment | L1578 | ✅ | ✅ |
+| EditorGutterInteractions | L997 | ✅ | ⬜ |
+| PromptAndCommentGutters | L1083 | ✅ | ⬜ |
+| EditorGutterDark | L1161 | ✅ | ⬜ |
+| LessonReadingFlowNarrow | L1178 | ⬜ | ⬜ |
+| HeaderCollapsesOnScroll | L1187 | ✅ | ⬜ |
+| ResponsiveWorkspace | L1227 | ✅ | ⬜ |
+| LessonReadingFlowWorkbook | L1271 | ✅ | ⬜ |
+| KeyboardShortcutsTest | L1303 | ✅ | ✅ |
+| KeyboardShortcutsDemo | L1467 | ✅ | ✅ |
+| KeyboardShortcutsTextFormatting | L1535 | ✅ | ✅ |
+| KeyboardShortcutsBlockTypes | L1570 | ✅ | ✅ |
+| KeyboardShortcutsAlignment | L1602 | ✅ | ✅ |
 
 #### 🧪 [✏️ Lesson Editor/Media/YouTube](src/components/Editor3/plugins/YouTubePlugin.stories.jsx)
 
@@ -644,18 +644,21 @@
 #### 🧪 [✏️ Lesson Editor/AI Suggestions/Content Completion](src/components/Editor3/plugins/AIContentCompletionPlugin.stories.jsx)
 
 **Component:** `AIContentCompletionPlugin`
-**Variants:** 7
+**Variants:** 10
 **File:** `src/components/Editor3/plugins/AIContentCompletionPlugin.stories.jsx`
 
 | Variant | Line | Play Function | Parameters |
 |---------|------|---------------|------------|
-| EmptyEditor | L170 | ✅ | ⬜ |
-| AcceptWithTab | L185 | ✅ | ⬜ |
-| CustomBlockGhostPreview | L224 | ✅ | ⬜ |
-| PartialExplanation | L322 | ✅ | ⬜ |
-| MidLesson | L424 | ✅ | ⬜ |
-| StreamingDemo | L442 | ✅ | ⬜ |
-| AIUnavailable | L475 | ✅ | ✅ |
+| EmptyEditor | L193 | ✅ | ⬜ |
+| AcceptWithTab | L208 | ✅ | ⬜ |
+| PromptFromEmptyBlock | L248 | ✅ | ⬜ |
+| CustomBlockGhostPreview | L285 | ✅ | ⬜ |
+| YamlBlockGhostPreview | L333 | ✅ | ⬜ |
+| ShortAutomaticCompletion | L367 | ✅ | ⬜ |
+| PartialExplanation | L447 | ✅ | ⬜ |
+| MidLesson | L549 | ✅ | ⬜ |
+| StreamingDemo | L567 | ✅ | ⬜ |
+| AIUnavailable | L600 | ✅ | ✅ |
 
 #### 🧪 [✏️ Lesson Editor/Media/PDF Viewer](src/components/Editor3/components/PdfViewerComponent.stories.jsx)
 

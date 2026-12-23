@@ -2,7 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ConnectionStatus } from "./ConnectionStatus";
-import UnitContext, { type UnitContextValue } from "../../context/unitContext";
+import UnitContext from "../../context/unitContext";
 
 vi.mock("../../context/unitContext", async () => {
   const React = await import("react");
@@ -44,6 +44,7 @@ describe("ConnectionStatus", () => {
       handleStatusChange: vi.fn(),
       saveEditorContent: vi.fn(),
       saveGrade: vi.fn().mockResolvedValue(undefined),
+      applyServerGrade: vi.fn(),
       createGrade: vi.fn().mockResolvedValue({ id: "grade-1", data: {} }),
       isSaving: false,
       beginSaving: vi.fn(),
@@ -67,7 +68,7 @@ describe("ConnectionStatus", () => {
       },
       workbookStats: { completion: 0, accuracy: 0, totalBlocks: 0, completeBlocks: 0 },
       assignmentWindowReady: false,
-    } satisfies UnitContextValue;
+    } satisfies React.ContextType<typeof UnitContext>;
     render(
       <UnitContext.Provider value={context}>
         <ConnectionStatus showLabel={false} />

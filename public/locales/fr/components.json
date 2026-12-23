@@ -19,6 +19,7 @@
     "documentAnalysisRateLimits": "Limites des fournisseurs d’analyse de documents",
     "documentAnalysisRateLimitsDescription": "Définissez des limites partagées de requêtes, de jetons et de concurrence pour chaque fournisseur. Les déploiements de démonstration imposent un plafond fixe de 5 requêtes/minute, 20 000 jetons/minute et 1 requête simultanée par fournisseur.",
     "requestsPerMinuteLabel": "Requêtes par minute",
+    "title": "Paramètres de l'assistant IA",
     "tokensPerMinuteLabel": "Jetons par minute",
     "maxConcurrentRequestsLabel": "Nombre maximal de requêtes simultanées",
     "requestsPerMinuteHint": "Nombre entier positif",
@@ -1056,6 +1057,7 @@
     "loadingCadence": "Chargement de la cadence source...",
     "missingMetadata": "l’affectation source manque de métadonnées de cadence et ne peut pas être copiée.",
     "noAssignments": "La classe source ne contient aucune affectation datée à copier.",
+    "title": "Copier le rythme du cours",
     "weeklyMeetingHint": "1 = première, 2 = deuxième, 0 = dernière",
     "weeklyMeetingLabel": "Réunion hebdomadaire",
     "weeksLabel": "Semaines",
@@ -2393,6 +2395,8 @@
       "title": "Rejoindre la session d'étude"
     },
     "library": {
+      "emptyDescription": "Générez un exercice pour pratiquer le vocabulaire et les questions de cette unité à votre rythme.",
+      "emptyTitle": "Aucun exercice pour le moment",
       "generateNew": "Générer un nouvel exercice",
       "resumeLabel": "Reprendre ({completed}/{total} terminés)",
       "resumeTitle": "Continuez là où vous vous êtes arrêté",

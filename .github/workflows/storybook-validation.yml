@@ -11,6 +11,7 @@ on:
 permissions:
   contents: read
   id-token: write
+  pull-requests: write
 
 jobs:
   validate:
@@ -30,6 +31,9 @@ jobs:
       - name: Install dependencies
         # run: npm ci
         run: npm install --cache .npm --prefer-offline
+        env:
+          # CPU-only runner; keep ONNX Runtime without downloading CUDA binaries.
+          ONNXRUNTIME_NODE_INSTALL_CUDA: skip
 
       - name: Configure AWS credentials (CI account)
         uses: aws-actions/configure-aws-credentials@v4
@@ -48,7 +52,10 @@ jobs:
         run: npx ampx generate outputs --branch main --app-id ${{ secrets.AMPLIFY_APP_ID }}
 
       - name: TypeScript type check
-        run: npm run typecheck
+        # Bound total memory by running one compiler at a time with a larger heap.
+        run: npm run typecheck -- --max-processes 1
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
 
       - name: Generate story inventory
         run: npx tsx .github/skills/storybook-audit/scripts/generate-story-inventory.ts
@@ -112,10 +119,10 @@ jobs:
               </details>
               `;
               
-              github.rest.issues.createComment({
+              await github.rest.issues.createComment({
                 issue_number: context.issue.number,
                 owner: context.repo.owner,
-                repo: context.repo.name,
+                repo: context.repo.repo,
                 body: comment
               });
             }

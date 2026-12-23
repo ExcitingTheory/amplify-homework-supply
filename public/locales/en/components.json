@@ -63,7 +63,7 @@
     "summarizationModelLabel": "Summarization Model",
     "systemPromptBudgetHint": "Max tokens for Tier 1 context in system prompt (default: 2000)",
     "systemPromptBudgetLabel": "System Prompt Budget",
-    "title": "Title",
+    "title": "AI Assistant Settings",
     "tokenBudgets": "Token Budgets",
     "tokenBudgetsDescription": "Control how many tokens are allocated to each part of an agent turn. Lower budgets reduce cost; higher budgets allow richer context.",
     "tokensUnit": "tokens",
@@ -1067,7 +1067,7 @@
     "loadingCadence": "Loading source cadence...",
     "missingMetadata": "source assignment missing cadence metadata and cannot be copied.",
     "noAssignments": "The source class has no dated assignments to copy.",
-    "title": "Title",
+    "title": "Copy Class Cadence",
     "weeklyMeetingHint": "1 = first, 2 = second, 0 = last",
     "weeklyMeetingLabel": "Weekly meeting",
     "weeksLabel": "Weeks",
@@ -2571,8 +2571,8 @@
       "title": "Join Study Session"
     },
     "library": {
-      "emptyDescription": "Empty Description",
-      "emptyTitle": "Empty Title",
+      "emptyDescription": "Generate a drill to practice vocabulary and questions from this unit at your own pace.",
+      "emptyTitle": "No practice drills yet",
       "generateNew": "Generate new drill",
       "resumeLabel": "Resume ({completed}/{total} completed)",
       "resumeTitle": "Continue where you left off",

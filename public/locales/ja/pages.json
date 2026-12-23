@@ -166,6 +166,7 @@
     "campus": "キャンパス",
     "cancel": "キャンセル",
     "dayOfWeek": "曜日",
+    "deleteSectionFailed": "セクションを削除できませんでした。もう一度お試しください。",
     "detailsSaveFailed": "セクションの詳細を保存できませんでした。もう一度お試しください。",
     "editSectionDetails": "セクション詳細を編集",
     "endDate": "終了日",
@@ -200,7 +201,7 @@
     "curveDebugInfo": "カーブデバッグ：",
     "curveMethod": "カーブ法",
     "deleteSection": "セクションを削除",
-    "deleteSectionConfirm": "このセクションを削除してもよろしいですか？",
+    "deleteSectionConfirm": "このセクションをごみ箱に移動しますか？ごみ箱から復元できます。",
     "dragAndDropPrompt": "ここに画像をドラッグ&ドロップして、注目画像として設定してください。",
     "editTooltip": "編集します",
     "emailHeader": "メール",
@@ -407,6 +408,7 @@
       "description": "表示名とメールアドレスを更新してください",
       "heading": "プロフィール情報"
     },
+    "saveError": "設定を保存できませんでした。もう一度お試しください。",
     "title": "設定"
   },
   "squads": {

@@ -3,7 +3,10 @@
  * Defines available tools for the AI chatbot to call
  */
 
+import { fetchAuthSession } from 'aws-amplify/auth';
 import { getAmplifyClient } from './amplifyClient';
+import { buildAssignmentDates, opensAfterDue } from './assignmentTiming';
+import { canCreateUnits } from './unitAccess';
 import { generateEmbedding as generateEmbeddingAction, generateUnitEmbeddings as generateUnitEmbeddingsAction } from '../../app/actions/embeddings';
 import { createSection as createSectionAction, copyGamificationSettings as copySettingsAction } from '../../app/actions/section';
 import * as EmbeddingWorker from './embeddingWorkerManager';
@@ -191,6 +194,10 @@ export const toolDefinitions = [
           dueDate: {
             type: 'string',
             description: 'Due date in ISO 8601 format (e.g., "2024-12-31T23:59:59Z")'
+          },
+          opensAt: {
+            type: 'string',
+            description: 'Optional opening date in ISO 8601 format. Leave out to open the work as soon as it is assigned.'
           },
           learner: {
             type: 'string',
@@ -917,6 +924,11 @@ export async function executeCopyGamificationSettings({ sourceSectionId, targetS
 
 export async function executeCreateUnit({ name, description, timeLimitSeconds }) {
   try {
+    const session = await fetchAuthSession();
+    if (!canCreateUnits(session?.tokens?.idToken?.payload?.['cognito:groups'])) {
+      return { success: false, error: 'Only instructors can create units' };
+    }
+
     const client = getAmplifyClient();
     const { data: newUnit } = await client.models.Unit.create({
       name,
@@ -940,8 +952,12 @@ export async function executeCreateUnit({ name, description, timeLimitSeconds })
   }
 }
 
-export async function executeCreateAssignment({ unitId, sectionId, dueDate, learner }) {
+export async function executeCreateAssignment({ unitId, sectionId, dueDate, opensAt, learner }) {
   try {
+    if (opensAfterDue(opensAt, dueDate)) {
+      return { success: false, error: 'The work must open before it is due' };
+    }
+
     const client = getAmplifyClient();
     // Validate unit and section exist
     const { data: unit } = await client.models.Unit.get({ id: unitId });
@@ -957,7 +973,7 @@ export async function executeCreateAssignment({ unitId, sectionId, dueDate, lear
     const { data: newAssignment } = await client.models.Assignment.create({
       unitID: unitId,
       sectionID: sectionId,
-      dueDate,
+      ...buildAssignmentDates({ dueDate, opensAt }),
       learner: learner || section.learner,
       status: 'PUBLISHED'
     });

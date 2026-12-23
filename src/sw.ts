@@ -34,6 +34,27 @@ declare global {
 
 declare const self: ServiceWorkerGlobalScope;
 
+// ── Offline page ──────────────────────────────────────────────────────────────
+
+const OFFLINE_PAGE = "/offline";
+
+/**
+ * The build's own files, plus the offline page. The page is rendered per
+ * request (its scripts need the nonce sent in the same response's CSP header),
+ * so the build has no prerendered copy to list. Fetching it at install keeps
+ * the page and its headers together. The build manifest's URL holds the build
+ * id, which makes it a revision that changes exactly once per deployment.
+ */
+function precacheEntries(): (PrecacheEntry | string)[] {
+  const manifest = self.__SW_MANIFEST ?? [];
+  const urls = manifest.map((entry) =>
+    typeof entry === "string" ? entry : entry.url,
+  );
+  const revision =
+    urls.find((url) => url.endsWith("/_buildManifest.js")) ?? "unversioned";
+  return [...manifest, { url: OFFLINE_PAGE, revision }];
+}
+
 // ── Custom runtime caching rules ──────────────────────────────────────────────
 
 const fontCache = new CacheFirst({
@@ -219,7 +240,7 @@ self.addEventListener("fetch", (event: FetchEvent) => {
           .then((cached) => {
             if (cached) return cached;
             // Last resort: generic offline page
-            return caches.match("/offline").then(
+            return serwist.matchPrecache(OFFLINE_PAGE).then(
               (fallback) =>
                 fallback ||
                 new Response("Offline - workbook unavailable", {
@@ -251,7 +272,7 @@ self.addEventListener("fetch", (event: FetchEvent) => {
           })
           .then((cached) => {
             if (cached) return cached;
-            return caches.match("/offline").then(
+            return serwist.matchPrecache(OFFLINE_PAGE).then(
               (fallback) =>
                 fallback ||
                 new Response("Offline", {
@@ -302,7 +323,7 @@ self.addEventListener("activate", (event: ExtendableEvent) => {
 // ── Serwist initialization ───────────────────────────────────────────────────
 
 const serwist = new Serwist({
-  precacheEntries: self.__SW_MANIFEST,
+  precacheEntries: precacheEntries(),
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,
@@ -310,7 +331,7 @@ const serwist = new Serwist({
   fallbacks: {
     entries: [
       {
-        url: "/offline",
+        url: OFFLINE_PAGE,
         matcher({ request }) {
           return request.destination === "document";
         },

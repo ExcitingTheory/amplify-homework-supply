@@ -105,6 +105,7 @@
     "edit": "Editar",
     "gradeDisplay": "Calificación: {score}",
     "invalid": "Inválido",
+    "noCorrectAnswer": "Ninguna respuesta está marcada como correcta. Los estudiantes no pueden responder este cuestionario hasta que marque una.",
     "reset": "Restablecer",
     "save": "Guardar",
     "status": "Estado"

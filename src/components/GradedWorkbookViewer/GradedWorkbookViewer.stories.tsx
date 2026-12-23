@@ -407,6 +407,28 @@ export const SingleAttemptLowScore: Story = {
   },
 };
 
+export const CompletedWithoutAnswers: Story = {
+  args: {
+    contentJson: MOCK_LEXICAL_CONTENT,
+    studentName: "Student",
+    grades: [{ ...MOCK_GRADES[0], complete: true, percentComplete: 0 }],
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("0% Complete")).toBeInTheDocument();
+  },
+};
+
+export const LegacyCompletedAttempt: Story = {
+  args: {
+    contentJson: MOCK_LEXICAL_CONTENT,
+    studentName: "Student",
+    grades: [{ ...MOCK_GRADES[0], complete: true, percentComplete: null }],
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("100% Complete")).toBeInTheDocument();
+  },
+};
+
 export const NoModeration: Story = {
   args: {
     contentJson: MOCK_LEXICAL_CONTENT,

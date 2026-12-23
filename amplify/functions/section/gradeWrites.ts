@@ -740,15 +740,15 @@ export async function recomputeGrade(
         complete: decided.complete,
         gradedBlockCount: blockCount || null,
         accuracy: null,
+        percentComplete: blockCount > 0
+          ? Math.min(100, Math.round((decided.completedBlocks / blockCount) * 100))
+          : 0,
       };
       if (options.finish) {
         input.complete = true;
         input.accuracy = decided.complete && decided.accuracy != null
           ? decided.accuracy
           : computeUnitAccuracy(decided.data);
-        input.percentComplete = blockCount > 0
-          ? Math.min(100, Math.round((decided.completedBlocks / blockCount) * 100))
-          : 0;
       } else if (decided.complete && decided.accuracy != null) {
         const checks = await completionChecks(
           store,

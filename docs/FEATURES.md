@@ -284,7 +284,7 @@ Instructors need data to understand what's working — and admins need it to kee
 
 ### Timely Reminders
 
-Automatic notifications for approaching due dates, streak-at-risk warnings, peer review invitations, and instructor announcements. Notifications appear in-app with badge counts and a full inbox page. Scheduled checks run periodically to trigger time-sensitive alerts.
+Automatic notifications for approaching due dates, streak-at-risk warnings, peer review invitations, and instructor announcements. Notifications appear in-app with badge counts and a full inbox page. Scheduled checks run periodically to trigger time-sensitive alerts. Due date reminders go to each student who has not finished the work, 24 hours and 1 hour before it is due.
 
 Without proactive reminders, students miss deadlines and lose streaks. Instructors also need a reliable way to reach everyone at once.
 

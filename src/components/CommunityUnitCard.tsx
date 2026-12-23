@@ -27,7 +27,8 @@ interface CommunityUnitCardProps {
     thumbnail?: string;
     publishedAt?: string;
   };
-  onFork: (unitId: string) => void;
+  /** Left out for people who cannot create units, which hides the button. */
+  onFork?: (unitId: string) => void;
   forking?: boolean;
 }
 
@@ -114,17 +115,19 @@ export default function CommunityUnitCard({
         <Box
           sx={{ display: "flex", alignItems: "center", pl: 2, pb: 1, gap: 1 }}
         >
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<ContentCopyIcon />}
-            onClick={() => onFork(unit.id)}
-            disabled={forking}
-          >
-            {forking
-              ? t("communityUnitCard.forking")
-              : t("communityUnitCard.fork")}
-          </Button>
+          {onFork && (
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<ContentCopyIcon />}
+              onClick={() => onFork(unit.id)}
+              disabled={forking}
+            >
+              {forking
+                ? t("communityUnitCard.forking")
+                : t("communityUnitCard.fork")}
+            </Button>
+          )}
         </Box>
       </Box>
     </Card>

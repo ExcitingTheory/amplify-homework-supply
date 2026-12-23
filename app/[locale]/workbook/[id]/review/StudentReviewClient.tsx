@@ -91,7 +91,7 @@ export default function StudentReviewClient({
             id: g.id,
             attempt: arr.length - index,
             accuracy: g.accuracy || 0,
-            percentComplete: g.percentComplete || 0,
+            percentComplete: g.percentComplete ?? null,
             complete: g.complete || false,
             timerStarted: g.timerStarted,
             data: parseJson(g.data) || {},
@@ -113,6 +113,9 @@ export default function StudentReviewClient({
   const name =
     user?.attributes?.preferred_username ||
     user?.attributes?.name ||
+    [user?.attributes?.given_name, user?.attributes?.family_name]
+      .filter(Boolean)
+      .join(" ") ||
     user?.attributes?.email ||
     "";
 

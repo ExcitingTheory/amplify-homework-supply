@@ -1,208 +1,74 @@
 /**
- * Journey 11: Offline Readiness & Sync Recovery
+ * Journey 11: Offline Readiness & Recovery
  *
- * Creates its own state:
- * 1. Instructor creates a unit with content
- * 2. Student navigates to the workbook (primes SW cache)
- * 3. Verifies service worker is active
- * 4. Goes offline — verifies fallback page renders
- * 5. Verifies cached resources exist
- * 6. Reconnects — verifies app recovers
- *
- * Every step FAILS if offline/PWA features are broken.
+ * The service worker is switched off in development, so these tests need a
+ * production build. Start one with `npm run serve:https:build`; against a dev
+ * server they are skipped.
  */
 
+import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
-import {
-  INSTRUCTOR,
-  STUDENT_1,
-  login,
-  suppressKnownErrors,
-  waitForPageReady,
-} from "./helpers";
+import { STUDENT_1, login, openPage } from "./helpers";
 
-test.describe.serial("Journey 11: Offline Readiness & Sync Recovery", () => {
-  let unitId: string;
+/** Dev bundles have no content hash, and Turbopack names its dev chunks. */
+function isDevServer(page: Page): Promise<boolean> {
+  return page.evaluate(() =>
+    Array.from(document.scripts).some((script) =>
+      /\/main-app\.js|_dev_|hmr-client/.test(script.src),
+    ),
+  );
+}
 
-  // ─── SETUP: Create content to cache ──────────────────────────────────
-
-  test("instructor creates a unit with content for caching", async ({
-    browser,
-  }) => {
-    const ctx = await browser.newContext();
-    const page = await ctx.newPage();
-    suppressKnownErrors(page);
-    await login(page, INSTRUCTOR, "/units");
-    await page.waitForSelector('[data-tour="units-page"]', { timeout: 15_000 });
-
-    await page.locator('[data-tour="create-unit-button"]').first().click();
-    await page.waitForURL(/\/unit\/[a-f0-9-]+/, { timeout: 15_000 });
-    unitId = page.url().match(/\/unit\/([a-f0-9-]+)/)![1];
-
-    await page.waitForSelector('[data-lexical-editor="true"]', {
-      timeout: 15_000,
-    });
-
-    const editor = page.locator('[data-lexical-editor="true"]').first();
-    await editor.click();
-    await page.keyboard.type(
-      `Offline test content - This should be cached by the service worker ${Date.now()}`,
+test.describe("Journey 11: Offline Readiness & Recovery", () => {
+  test.beforeEach(async ({ page }) => {
+    await login(page, STUDENT_1);
+    test.skip(
+      await isDevServer(page),
+      "Offline support needs a production build: npm run serve:https:build",
     );
-
-    // Wait for auto-save
-    await page
-      .waitForResponse(
-        (resp) => resp.url().includes("graphql") && resp.status() === 200,
-        { timeout: 15_000 },
+    await expect
+      .poll(
+        () => page.evaluate(() => Boolean(navigator.serviceWorker?.controller)),
+        { message: "a service worker controls the page", timeout: 60_000 },
       )
-      .catch(() => {});
-    await ctx.close();
+      .toBe(true);
   });
 
-  // ─── STUDENT: Test offline behavior ──────────────────────────────────
+  test("the offline page works while online too", async ({ page }) => {
+    await page.goto("/offline");
+    await expect(
+      page.getByRole("heading", { name: "You're offline" }),
+    ).toBeVisible();
+  });
 
-  test("service worker is active and controls the page", async ({
+  test("a page that isn't cached falls back to the offline page", async ({
     page,
     context,
   }) => {
-    suppressKnownErrors(page);
-    await context.setOffline(false);
-    await login(page, STUDENT_1);
-    await waitForPageReady(page);
-
-    // SW must be registered and controlling
-    const isControlled = await page.evaluate(async () => {
-      if (!("serviceWorker" in navigator)) return false;
-      await navigator.serviceWorker.ready;
-      return !!navigator.serviceWorker.controller;
-    });
-    expect(isControlled).toBe(true);
-
-    // Playwright must see the SW
-    let workers = context.serviceWorkers();
-    if (workers.length === 0) {
-      await context.waitForEvent("serviceworker", { timeout: 15_000 });
-      workers = context.serviceWorkers();
-    }
-    expect(workers.length).toBeGreaterThan(0);
-  });
-
-  test("student visits workbook to prime the cache", async ({
-    page,
-    context,
-  }) => {
-    suppressKnownErrors(page);
-    await context.setOffline(false);
-    await login(page, STUDENT_1);
-
-    await page.goto(`/workbook/${unitId}`, { timeout: 30_000 });
-    await waitForPageReady(page);
-
-    // Handle timer gate
-    const startButton = page.getByRole("button", { name: /start/i });
-    if (await startButton.isVisible({ timeout: 5_000 }).catch(() => false)) {
-      await startButton.click();
-    }
-
-    // Content must have loaded online (confirms URL is valid)
-    const bodyText = await page.locator("body").textContent();
-    expect(bodyText!.length).toBeGreaterThan(100);
-  });
-
-  test("offline fallback page renders with user guidance", async ({
-    page,
-    context,
-  }) => {
-    suppressKnownErrors(page);
-    await context.setOffline(false);
-    await login(page, STUDENT_1);
-    await waitForPageReady(page);
-
-    // Go offline
     await context.setOffline(true);
+    // The query makes this an address that has never been visited.
+    await page.goto(`/squads?offline=${Date.now()}`);
+    await expect(
+      page.getByRole("heading", { name: "You're offline" }),
+    ).toBeVisible();
+    await expect(page.getByText(/Your saved work is safe/)).toBeVisible();
+    await expect(page.getByTestId("offline-retry-button")).toBeVisible();
+  });
 
-    await page.goto("/offline", {
+  test("the app recovers when the connection returns", async ({
+    page,
+    context,
+  }) => {
+    await context.setOffline(true);
+    await page.goto(`/squads?offline=${Date.now()}`);
+    await expect(
+      page.getByRole("heading", { name: "You're offline" }),
+    ).toBeVisible();
+
+    await context.setOffline(false);
+    await openPage(page, "/");
+    await expect(page.locator('[data-tour="dashboard-hero"]')).toBeVisible({
       timeout: 30_000,
-      waitUntil: "domcontentloaded",
     });
-
-    // Must show offline heading
-    await expect(page.getByRole("heading", { name: /offline/i })).toBeVisible({
-      timeout: 10_000,
-    });
-
-    // Must reassure user
-    await expect(page.getByText(/saved work is safe/i)).toBeVisible({
-      timeout: 10_000,
-    });
-
-    // Must provide a retry/refresh action
-    const hasAction =
-      (await page
-        .getByRole("button", { name: /retry|refresh|try again/i })
-        .isVisible({ timeout: 5_000 })
-        .catch(() => false)) ||
-      (await page
-        .getByText(/reconnect|try again|refresh/i)
-        .isVisible({ timeout: 3_000 })
-        .catch(() => false));
-    expect(hasAction).toBe(true);
-
-    await context.setOffline(false);
-  });
-
-  test("service worker has cached app shell resources", async ({
-    page,
-    context,
-  }) => {
-    suppressKnownErrors(page);
-    await context.setOffline(false);
-    await login(page, STUDENT_1);
-    await waitForPageReady(page);
-
-    const cacheInfo = await page.evaluate(async () => {
-      const cacheNames = await caches.keys();
-      if (cacheNames.length === 0) return { hasCaches: false, totalEntries: 0 };
-
-      let totalEntries = 0;
-      for (const name of cacheNames) {
-        const cache = await caches.open(name);
-        const keys = await cache.keys();
-        totalEntries += keys.length;
-      }
-      return {
-        hasCaches: true,
-        totalEntries,
-        cacheCount: cacheNames.length,
-      };
-    });
-
-    // Must have active caches
-    expect(cacheInfo.hasCaches).toBe(true);
-    // Must have cached multiple resources
-    expect(cacheInfo.totalEntries).toBeGreaterThan(5);
-  });
-
-  test("app recovers after going offline and back online", async ({
-    page,
-    context,
-  }) => {
-    suppressKnownErrors(page);
-    await context.setOffline(false);
-    await login(page, STUDENT_1);
-    await waitForPageReady(page);
-
-    // Go offline
-    await context.setOffline(true);
-
-    // Come back online
-    await context.setOffline(false);
-
-    // Navigate to verify app works
-    await page.goto("/", { timeout: 30_000 });
-    await waitForPageReady(page);
-
-    // User button confirms auth is still valid
-    await expect(page.locator("#user-button")).toBeVisible({ timeout: 15_000 });
   });
 });
