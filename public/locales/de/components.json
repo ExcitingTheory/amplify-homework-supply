@@ -19,6 +19,7 @@
     "documentAnalysisRateLimits": "Anbieterkontingente für die Dokumentanalyse",
     "documentAnalysisRateLimitsDescription": "Legen Sie gemeinsame Anfrage-, Token- und Parallelitätslimits pro Anbieter fest. Demo-Bereitstellungen erzwingen eine feste Obergrenze von 5 Anfragen/Minute, 20.000 Tokens/Minute und 1 gleichzeitigen Anfrage pro Anbieter.",
     "requestsPerMinuteLabel": "Anfragen pro Minute",
+    "title": "Einstellungen für den KI-Assistenten",
     "tokensPerMinuteLabel": "Tokens pro Minute",
     "maxConcurrentRequestsLabel": "Maximale gleichzeitige Anfragen",
     "requestsPerMinuteHint": "Positive ganze Zahl",
@@ -1056,6 +1057,7 @@
     "loadingCadence": "Quell-Taktung wird geladen...",
     "missingMetadata": "der Quellauftrag fehlt an Kadenz-Metadaten und kann nicht kopiert werden.",
     "noAssignments": "Die Quellklasse hat keine datierten Aufgaben zum Kopieren.",
+    "title": "Kursrhythmus kopieren",
     "weeklyMeetingHint": "1 = erster, 2 = zweiter, 0 = letzter",
     "weeklyMeetingLabel": "Wöchentlicher Termin",
     "weeksLabel": "Wochen",
@@ -2393,6 +2395,8 @@
       "title": "An Lernsitzung teilnehmen"
     },
     "library": {
+      "emptyDescription": "Generieren Sie eine Übung, um Vokabeln und Fragen aus dieser Lerneinheit in Ihrem eigenen Tempo zu üben.",
+      "emptyTitle": "Noch keine Übungen",
       "generateNew": "Neue Übung generieren",
       "resumeLabel": "Fortsetzen ({completed}/{total} abgeschlossen)",
       "resumeTitle": "Setzen Sie dort fort, wo Sie aufgehört haben",

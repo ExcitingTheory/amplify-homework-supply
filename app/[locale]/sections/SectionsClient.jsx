@@ -237,7 +237,8 @@ function Sections({ user }) {
       const client = getAmplifyClient();
       const { data, errors } = await client.mutations.createSectionGroup({
         name: name.trim(),
-        description: description.trim() || null,
+        // Required by the API: null fails, an empty one is fine
+        description: description.trim(),
       });
 
       if (errors?.length) {

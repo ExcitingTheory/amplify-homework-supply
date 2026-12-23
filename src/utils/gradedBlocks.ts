@@ -171,6 +171,17 @@ function quizOptions(node: SerializedNode): Record<string, unknown>[] {
   );
 }
 
+/**
+ * A quiz with no option marked correct. There is nothing to pick, so it can
+ * never be completed and does not count toward the unit.
+ */
+export function isQuizWithoutAnswer(node: SerializedNode): boolean {
+  return (
+    node.type === "quiz" &&
+    !quizOptions(node).some((option) => option.correct === true)
+  );
+}
+
 /** What a graded node asks, as the server grades it. */
 export function describeGradedBlock(node: SerializedNode): GradedBlockInfo | null {
   const ref = blockRefForNode(node);
@@ -308,7 +319,10 @@ export function findGradedBlock(
       if (block) break;
     }
   }
-  return { block, unitBlocks };
+  return {
+    block,
+    unitBlocks: unitBlocks.filter(({ node }) => !isQuizWithoutAnswer(node)),
+  };
 }
 
 /** A question key the backend accepts (GradeResponse ids join keys with ":"). */

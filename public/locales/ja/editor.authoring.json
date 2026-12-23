@@ -26,7 +26,11 @@
     "selectSectionHelper": "期限を設定するセクションを選択してください",
     "timerDescription": "タイマーはユーザーが「開始」ボタンをクリックした後に開始されます。ユーザーはタイマーが終了した後も継続することができ、課題の開始時刻と完了時刻が記録されます。タイマーの動作中は、画面上部にカウントダウンが表示されます。",
     "timerLabel": "タイマー",
-    "wholeSection": "セクション全体"
+    "wholeSection": "セクション全体",
+    "opensLabel": "公開日時（任意）",
+    "opensHelp": "空欄の場合、割り当てるとすぐに公開されます。",
+    "opensAfterDue": "期限より前の日時にしてください。",
+    "opensOn": "{date}に公開"
   },
   "configurationManager": {
     "autoAnalyzeDescription": "有効にすると、アップロード直後にPDFがOpenAIに送信され、語彙抽出が実行されます。",
@@ -108,7 +112,8 @@
     "columnsLayout": "カラムレイアウト",
     "decreaseFontSize": "フォントサイズを小さくする",
     "delete": "削除します",
-    "deleteUnitConfirmation": "このユニットを削除してもよろしいですか？",
+    "deleteUnitConfirmation": "このユニットをごみ箱に移動しますか？ごみ箱から復元できます。",
+    "deleteUnitFailed": "ユニットを削除できませんでした。もう一度お試しください。",
     "dialogTitle": "フォーマット",
     "draft": "下書き",
     "dueDate": "期限日",

@@ -320,8 +320,9 @@ function Index({
     const client = getAmplifyClient();
     const subscription = client.models.Section.observeQuery().subscribe({
       next: ({ items }) => {
+        // Sections in the Recycle Bin stay off the dashboard.
         const validItems = items.filter(
-          (item) => item != null && item.id != null,
+          (item) => item != null && item.id != null && item.deletedAt == null,
         );
         setLoadedSources((prev) =>
           prev.sections ? prev : { ...prev, sections: true },

@@ -48,7 +48,12 @@ import { AvatarDisplay } from "./Gamification/AvatarDisplay";
 import { Link } from "../i18n/navigation";
 import { EmptyState } from "./EmptyState";
 import { SkillTreePopupButton } from "./SkillTreePopupButton";
-import { listSectionStudents } from "../../app/actions/section";
+import {
+  listSectionStudents,
+  recomputeGradeAggregation,
+} from "../../app/actions/section";
+import { observeQueryWithPolling } from "../utils/observeQueryWithPolling";
+import { rollupMissesGrades } from "../utils/gradeRollups";
 import { formatLastFirst } from "../utils/formatUserName";
 import { DASHBOARD_TOKENS } from "./Dashboard/constants";
 import { ParentSectionCard } from "./Dashboard/ParentSectionCard";
@@ -227,7 +232,10 @@ function SectionFooterActions({ section }) {
   );
 }
 
-export default function InstructorDashboard({ sections = [] }) {
+export default function InstructorDashboard({
+  sections = [],
+  onRollupsRebuilt,
+}) {
   const t = useTranslations("components");
   const gradeAggregationLabels = {
     MIN: t("instructorDashboard.gradeAggregationLowest"),
@@ -243,6 +251,12 @@ export default function InstructorDashboard({ sections = [] }) {
   const [flaggedGrades, setFlaggedGrades] = useState([]);
   const [flaggedChats, setFlaggedChats] = useState([]);
   const [sectionStudents, setSectionStudents] = useState({});
+  // Enrolled students per section id. The rollups only know students who have
+  // finished something.
+  const [rosterCounts, setRosterCounts] = useState({});
+  // Finished grades per section id, to spot rollups that missed some.
+  const [finishedGrades, setFinishedGrades] = useState({});
+  const [assignmentReloads, setAssignmentReloads] = useState(0);
   const [allUnits, setAllUnits] = useState({});
   const [allSkills, setAllSkills] = useState([]);
   const [allGroupChallenges, setAllGroupChallenges] = useState([]);
@@ -262,11 +276,21 @@ export default function InstructorDashboard({ sections = [] }) {
       return;
     }
 
-    const subscription = client.models.Grade.observeQuery().subscribe({
-      next: ({ items }) => {
+    // An instructor in 5 or more section groups is past AppSync's live-update
+    // filter limit for Grade; the helper then re-lists the grades instead.
+    const subscription = observeQueryWithPolling(client.models.Grade, undefined, {
+      next: (items) => {
         const validItems = items.filter(
           (item) => item != null && item.id != null,
         );
+
+        const finished = {};
+        for (const grade of validItems) {
+          if (!grade.complete || grade.accuracy == null || !grade.sectionID)
+            continue;
+          (finished[grade.sectionID] ??= []).push(grade);
+        }
+        setFinishedGrades(finished);
 
         // Extract moderation-flagged grades
         const flagged = validItems.filter(
@@ -326,7 +350,40 @@ export default function InstructorDashboard({ sections = [] }) {
     });
 
     return () => subscription.unsubscribe();
-  }, [sectionIDKey, client.models.Assignment]);
+  }, [sectionIDKey, client.models.Assignment, assignmentReloads]);
+
+  // Grades finished while the rollups were not being kept are missing from
+  // them. Rebuild a section's rollups once per visit when that is the case.
+  const rebuiltSectionsRef = React.useRef(new Set());
+  useEffect(() => {
+    const stale = sections.filter(
+      (section) =>
+        section?.id &&
+        !rebuiltSectionsRef.current.has(section.id) &&
+        rollupMissesGrades(
+          parseJsonMaybe(section.studentProgress),
+          finishedGrades[section.id],
+        ),
+    );
+    if (stale.length === 0) return;
+    stale.forEach((section) => rebuiltSectionsRef.current.add(section.id));
+    Promise.all(
+      stale.map((section) => recomputeGradeAggregation(section.id)),
+    ).then((results) => {
+      results
+        .filter((result) => !result.success)
+        .forEach((result) =>
+          console.error(
+            "[InstructorDashboard] Rollup rebuild failed:",
+            result.error,
+          ),
+        );
+      if (results.some((result) => result.success)) {
+        setAssignmentReloads((count) => count + 1);
+        onRollupsRebuilt?.();
+      }
+    });
+  }, [sections, finishedGrades, onRollupsRebuilt]);
 
   // Fetch flagged chats
   useEffect(() => {
@@ -365,15 +422,18 @@ export default function InstructorDashboard({ sections = [] }) {
 
     async function fetchStudentNames() {
       const nameMap = {};
+      const counts = {};
       for (const section of validSections) {
         const result = await listSectionStudents(section.code);
         if (result.success && result.students) {
+          counts[section.id] = result.students.length;
           result.students.forEach((student) => {
             nameMap[student.id] = student;
           });
         }
       }
       setSectionStudents(nameMap);
+      setRosterCounts(counts);
     }
     fetchStudentNames();
   }, [sections]);
@@ -549,8 +609,19 @@ export default function InstructorDashboard({ sections = [] }) {
       // Per-unit completion comes straight from the Lambda-maintained
       // Assignment.gradeSummary rollup (bounded by roster size, not attempt
       // count) — no client-side recomputation of best-per-student accuracy.
-      const sectionAssignments = allAssignments.filter(
-        (a) => a.sectionID === section.id,
+      // One row per unit: enrolling a student adds their own row for each
+      // assigned unit, and only one of a unit's rows holds the rollup.
+      const assignmentByUnit = new Map();
+      for (const a of allAssignments) {
+        if (a.sectionID !== section.id) continue;
+        const kept = assignmentByUnit.get(a.unitID);
+        if (!kept || (!kept.gradeSummary && a.gradeSummary))
+          assignmentByUnit.set(a.unitID, a);
+      }
+      const sectionAssignments = [...assignmentByUnit.values()];
+      const enrolledCount = Math.max(
+        rosterCounts[section.id] ?? 0,
+        studentRankings.length,
       );
 
       // Per-assignment curve method, if this section has one configured.
@@ -623,7 +694,7 @@ export default function InstructorDashboard({ sections = [] }) {
           unitID: assignment.unitID,
           dueDate: assignment.dueDate,
           submittedCount: Object.keys(perStudentBest).length,
-          totalStudents: studentRankings.length,
+          totalStudents: enrolledCount,
           rawGrades,
           curvedGrades,
           timingOffsets,
@@ -642,7 +713,8 @@ export default function InstructorDashboard({ sections = [] }) {
       );
 
       stats[section.id] = {
-        studentCount: studentRankings.length,
+        studentCount: enrolledCount,
+        gradedCount: studentRankings.length,
         activeThisWeek,
         averageGrade:
           studentRankings.length > 0
@@ -671,7 +743,7 @@ export default function InstructorDashboard({ sections = [] }) {
 
     setSectionStats(stats);
     setLoading(false);
-  }, [sections, allAssignments, flaggedGrades, flaggedChats]);
+  }, [sections, allAssignments, flaggedGrades, flaggedChats, rosterCounts]);
 
   // Aggregate stats
   const aggregateStats = React.useMemo(() => {
@@ -683,13 +755,15 @@ export default function InstructorDashboard({ sections = [] }) {
       (sum, s) => sum + s.activeThisWeek,
       0,
     );
+    // A section with no finished work has no average; it isn't a 0%.
+    const gradedSections = Object.values(sectionStats).filter(
+      (s) => s.gradedCount > 0,
+    );
     const avgGrade =
-      Object.values(sectionStats).length > 0
+      gradedSections.length > 0
         ? Math.round(
-            Object.values(sectionStats).reduce(
-              (sum, s) => sum + s.averageGrade,
-              0,
-            ) / Object.values(sectionStats).length,
+            gradedSections.reduce((sum, s) => sum + s.averageGrade, 0) /
+              gradedSections.length,
           )
         : 0;
     const moderationAlerts = flaggedGrades.length + flaggedChats.length;
@@ -736,7 +810,12 @@ export default function InstructorDashboard({ sections = [] }) {
       .filter((s) => s != null && s.id != null)
       .filter((section) => {
         const stats = sectionStats[section.id];
-        return !!stats && stats.studentCount > 0 && stats.completionRate < 50;
+        return (
+          !!stats &&
+          stats.studentCount > 0 &&
+          stats.unitCompletion.length > 0 &&
+          stats.completionRate < 50
+        );
       });
     return { atRiskStudents, lowCompletionSections };
   }, [sectionStats, sections]);
@@ -752,7 +831,7 @@ export default function InstructorDashboard({ sections = [] }) {
           name: section.name || t("instructorDashboard.untitledSection"),
           avgGrade: stats?.averageGrade ?? 0,
           completionRate: stats?.completionRate ?? 0,
-          studentCount: stats?.studentCount ?? 0,
+          studentCount: stats?.gradedCount ?? 0,
         };
       })
       .filter((section) => section.studentCount > 0);
@@ -811,7 +890,7 @@ export default function InstructorDashboard({ sections = [] }) {
             {t("instructorDashboard.createSection")}
           </Button>
         }
-        sx={{ mb: 4, mx: "auto", width: "90vw", maxWidth: "80rem" }}
+        sx={{ mb: 4, mx: "auto", width: "100%", maxWidth: "80rem" }}
       />
     );
   }
@@ -835,7 +914,7 @@ export default function InstructorDashboard({ sections = [] }) {
   });
 
   return (
-    <Box sx={{ mb: 4, mx: "auto", width: "90vw", maxWidth: "80rem" }}>
+    <Box sx={{ mb: 4, mx: "auto", width: "100%", maxWidth: "80rem" }}>
       {/* ── HERO SUMMARY BAR ───────────────────────────────────────────── */}
       <Paper
         elevation={0}

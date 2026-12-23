@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   BUILT_IN_TIMING_PATTERNS,
+  buildAssignmentDates,
+  isNotOpenYet,
+  opensAfterDue,
+  toLocalInputValue,
   resolveTimingWindow,
   getAssignmentWindowState,
   shouldFlagLateSubmission,
@@ -64,6 +68,45 @@ describe("assignmentTiming", () => {
     expect(window.availableFrom.getTime()).toBe(meetingDate.getTime());
     expect(window.availableUntil.getDate()).toBe(28);
     expect(window.availableUntil.getHours()).toBe(23);
+  });
+
+  it("opens work when it is assigned and keeps the exact deadline", () => {
+    const dueDate = new Date(Date.now() + 26 * 60 * 60 * 1000).toISOString();
+    const dates = buildAssignmentDates({ dueDate, opensAt: "" });
+
+    expect(dates).toEqual({
+      dueDate,
+      availableUntil: dueDate,
+      allowLateCompletion: true,
+    });
+    expect(getAssignmentWindowState(dates).state).toBe("open");
+    expect(isNotOpenYet(dates)).toBe(false);
+  });
+
+  it("keeps work closed until its opening date", () => {
+    const opensAt = new Date(Date.now() + 60 * 60 * 1000);
+    const dates = buildAssignmentDates({
+      dueDate: new Date(Date.now() + 2 * 60 * 60 * 1000),
+      opensAt,
+    });
+
+    expect(dates.availableFrom).toBe(opensAt.toISOString());
+    expect(getAssignmentWindowState(dates).state).toBe("locked");
+    expect(isNotOpenYet(dates)).toBe(true);
+    expect(isNotOpenYet(dates, new Date(opensAt.getTime() + 1))).toBe(false);
+  });
+
+  it("spots work that would open after it is due", () => {
+    expect(opensAfterDue("2026-09-02T09:00", "2026-09-01T09:00")).toBe(true);
+    expect(opensAfterDue("2026-09-01T08:00", "2026-09-01T09:00")).toBe(false);
+    expect(opensAfterDue("", "2026-09-01T09:00")).toBe(false);
+  });
+
+  it("writes local time for datetime inputs, which read it back unchanged", () => {
+    const date = new Date(2026, 8, 1, 23, 59);
+    expect(toLocalInputValue(date)).toBe("2026-09-01T23:59");
+    expect(new Date(toLocalInputValue(date)).getTime()).toBe(date.getTime());
+    expect(toLocalInputValue("")).toBe("");
   });
 
   it("marks an assignment as locked before opening and late after closing", () => {

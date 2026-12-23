@@ -125,6 +125,8 @@ import {
 import { seedCollabUnitHistory } from "./collabHistorySeed";
 import { embeddingKey } from "../../src/utils/embeddingKey";
 import { unitDraftKey } from "../../src/utils/unitDraftPaths";
+import { seedAssignmentDates, seedTermDates } from "./seedDates";
+import { japaneseVerbsContent } from "./japaneseVerbsUnit";
 import { JAPANESE_NUMBERS_UNIT, japaneseNumbersContent } from "./japaneseNumbersUnit";
 import { TOKYO_QUEST_CHAPTERS, TOKYO_QUEST_TEXT } from "./tokyoQuestCampaign";
 import {
@@ -1113,8 +1115,12 @@ const unitsResponse = await Promise.all([
   client.models.Unit.create({
     name: "Advanced Japanese Verbs",
     description: "Conjugation patterns for common Japanese verbs",
+    contentVersion: 1,
+    publishedContentVersion: 1,
     identityId: instructor1IdentityId,
-    status: "DRAFT",
+    // Published because it is assigned (opening later): a draft would leave
+    // students an empty workbook on the day it opens.
+    status: "PUBLISHED",
     // The Japanese lessons share the pattern image; the animal photo had
     // nothing to do with verbs.
     featuredImage: `protected/${instructor1IdentityId}/files/pattern-texture.png`,
@@ -1154,6 +1160,7 @@ console.log(`✅ Created ${units.length} units`);
 const unitContentMap: Record<number, string> = {
   0: JSON.stringify(japaneseUnitContent),
   1: JSON.stringify(biologyUnitContent),
+  2: JSON.stringify(japaneseVerbsContent),
   3: JSON.stringify(biologyAIExerciseContent),
   4: JSON.stringify(japaneseNumbersContent),
 };
@@ -1413,12 +1420,7 @@ const sectionsResponse = await Promise.all([
       { dayOfWeek: 5, startTime: "08:30", endTime: "09:20" },
     ],
     academicTerm: `${semesterStartMonth === 0 ? "Spring" : "Fall"} Semester ${seedYear}`,
-    startDate: new Date(Date.UTC(seedYear, semesterStartMonth, 1))
-      .toISOString()
-      .slice(0, 10),
-    endDate: new Date(Date.UTC(seedYear, semesterStartMonth + 6, 0))
-      .toISOString()
-      .slice(0, 10),
+    ...seedTermDates(semesterStartMonth, 6, seedDate),
     acceptWorkOutsideSectionDates: null,
     // Demonstrates the grade-aggregation feature — student2's 3 attempts on
     // unit 0 (50/78/95) resolve to the MEDIAN (78), not the highest (95).
@@ -1478,12 +1480,7 @@ const sectionsResponse = await Promise.all([
       { dayOfWeek: 4, startTime: "10:30", endTime: "11:45" },
     ],
     academicTerm: `Trimester ${trimesterStartMonth / 4 + 1} ${seedYear}`,
-    startDate: new Date(Date.UTC(seedYear, trimesterStartMonth, 1))
-      .toISOString()
-      .slice(0, 10),
-    endDate: new Date(Date.UTC(seedYear, trimesterStartMonth + 4, 0))
-      .toISOString()
-      .slice(0, 10),
+    ...seedTermDates(trimesterStartMonth, 4, seedDate),
     acceptWorkOutsideSectionDates: false,
     featuredImage: `protected/${instructor1IdentityId}/files/chloroplast-diagram.jpg`,
     thumbnail: `protected/${instructor1IdentityId}/files/animals-photo.jpg`,
@@ -1578,24 +1575,30 @@ console.log("✅ Section Cognito groups set up");
 // ========================================================================
 console.log("\n📋 Creating assignments...");
 
-const tomorrow = new Date();
-tomorrow.setDate(tomorrow.getDate() + 7);
+// Homework opens when it is assigned and is due by its due date. Advanced
+// Japanese Verbs also has an opening date, to show work that is not open yet.
+const dueInAWeek = seedAssignmentDates({ dueInDays: 7 }, seedDate);
+const dueInTwoWeeks = seedAssignmentDates({ dueInDays: 14 }, seedDate);
+const opensInAWeek = seedAssignmentDates(
+  { dueInDays: 14, opensInDays: 7 },
+  seedDate,
+);
 
 const assignmentsResponse = await Promise.all([
   // Japanese section - assignment 1: unit 0 (Greetings)
   client.models.Assignment.create({
     sectionID: sections[0].id,
     unitID: units[0].id,
-    dueDate: tomorrow.toISOString(),
+    ...dueInAWeek,
     status: "PUBLISHED",
     readableGroups: [JPN101_INSTRUCTORS, JPN101_LEARNERS],
     writableGroups: [JPN101_INSTRUCTORS],
   }),
-  // Japanese section - assignment 2: unit 2 (a different unit for variety)
+  // Japanese section - assignment 2: unit 2 (opens in a week)
   client.models.Assignment.create({
     sectionID: sections[0].id,
     unitID: units[2].id,
-    dueDate: new Date(Date.now() + 14 * 86400000).toISOString(),
+    ...opensInAWeek,
     status: "PUBLISHED",
     readableGroups: [JPN101_INSTRUCTORS, JPN101_LEARNERS],
     writableGroups: [JPN101_INSTRUCTORS],
@@ -1604,7 +1607,7 @@ const assignmentsResponse = await Promise.all([
   client.models.Assignment.create({
     sectionID: sections[1].id,
     unitID: units[1].id,
-    dueDate: tomorrow.toISOString(),
+    ...dueInAWeek,
     status: "PUBLISHED",
     readableGroups: [BIO101_INSTRUCTORS, BIO101_LEARNERS],
     writableGroups: [BIO101_INSTRUCTORS],
@@ -1613,7 +1616,7 @@ const assignmentsResponse = await Promise.all([
   client.models.Assignment.create({
     sectionID: sections[1].id,
     unitID: units[3].id,
-    dueDate: new Date(Date.now() + 14 * 86400000).toISOString(),
+    ...dueInTwoWeeks,
     status: "PUBLISHED",
     readableGroups: [BIO101_INSTRUCTORS, BIO101_LEARNERS],
     writableGroups: [BIO101_INSTRUCTORS],
@@ -3671,12 +3674,7 @@ if (thothSeedMode !== "off") {
       { dayOfWeek: 6, startTime: "13:00", endTime: "15:00" },
     ],
     academicTerm: `Quarter ${quarterStartMonth / 3 + 1} ${seedYear}`,
-    startDate: new Date(Date.UTC(seedYear, quarterStartMonth, 1))
-      .toISOString()
-      .slice(0, 10),
-    endDate: new Date(Date.UTC(seedYear, quarterStartMonth + 3, 0))
-      .toISOString()
-      .slice(0, 10),
+    ...seedTermDates(quarterStartMonth, 3, seedDate),
     acceptWorkOutsideSectionDates: true,
   });
   const thothSection = unwrap(
@@ -3840,7 +3838,7 @@ try {
 // XP logs, profiles, section progress and AI memory are read-only for
 // students (only the backend writes them), so an admin creates student1's
 // gamification records with the owner set to student1. Squads (SECTION 20)
-// are admin-created too. Student1 signs back in after SECTION 21c.
+// are admin-created too. Student1 signs back in at SECTION 25.
 const student1Owner = `${student1OwnerSub}::${student1Username}`;
 await signOut();
 await signInUser({
@@ -3927,6 +3925,10 @@ const xpLogsResponse = await Promise.all([
 ]);
 
 const xpLogs = unwrap(xpLogsResponse, "XPLog");
+// The leaderboard stream adds each log to the profile and section totals when
+// it catches up. The totals below already include these logs, so they are
+// marked as counted or they would be added a second time.
+const countedXpLogIds = xpLogs.map((log: any) => log.id).filter(Boolean);
 console.log(`✅ Created ${xpLogs.length} XP logs for student1`);
 
 // ========================================================================
@@ -3941,8 +3943,10 @@ const student1ProfileResponse = await client.models.StudentProfile.create({
   studentId: student1OwnerSub,
   sectionID,
   studentName: "Johnson, Emma",
-  totalXP: 520,
-  level: 5,
+  // Sum of the XP logs above; 470 XP is level 3 (150, 400, 800, ...).
+  totalXP: 470,
+  recentXpLogIds: countedXpLogIds,
+  level: 3,
   // Streak (was StudentStreak)
   currentStreak: 5,
   longestStreak: 7,
@@ -3989,10 +3993,10 @@ const student1ProfileResponse = await client.models.StudentProfile.create({
       lastUpdatedAt: daysAgo(1),
     },
     {
-      moduleId: sections[1].id, // Biology 101 — 1 of 2 assignments done
-      completionPercent: 50,
+      moduleId: sections[1].id, // Biology 101 — both assignments done
+      completionPercent: 100,
       totalWorkbooks: 2,
-      completedWorkbooks: 1,
+      completedWorkbooks: 2,
       lastUpdatedAt: daysAgo(0),
     },
   ],
@@ -4269,8 +4273,9 @@ await Promise.all([
     // Read access for the section's instructors (SectionProgress auth).
     instructorGroup: JPN101_INSTRUCTORS,
     studentName: "Johnson, Emma",
-    totalXP: 350,
-    level: 4,
+    totalXP: 470,
+    recentXpLogIds: countedXpLogIds,
+    level: 3,
     currentStreak: 5,
     longestStreak: 7,
     lastActivityDate: now.toISOString().split("T")[0],
@@ -4290,7 +4295,7 @@ await Promise.all([
         unitID: units[0].id,
       },
     ] as any,
-    completedAssignments: 2,
+    completedAssignments: 1,
     nailedItCount: 1,
     lastUpdated: now.toISOString(),
     moduleProgress: [
@@ -4325,15 +4330,15 @@ await Promise.all([
         unitID: units[1].id,
       },
     ] as any,
-    completedAssignments: 1,
+    completedAssignments: 2,
     nailedItCount: 0,
     lastUpdated: now.toISOString(),
     moduleProgress: [
       {
         moduleId: units[1].id,
-        completionPercent: 50,
+        completionPercent: 100,
         totalWorkbooks: 1,
-        completedWorkbooks: 0,
+        completedWorkbooks: 1,
         lastUpdatedAt: daysAgo(0),
       },
     ] as any,
@@ -4459,11 +4464,12 @@ vocabulary: 95%, questions: 80%, audio: 70%
 
 console.log("✅ Created global, unit and section memory for student1");
 
-// Back to student1 for the student's own work (practice sessions, chats).
+// Content locks, the campaign and easter eggs belong to the teacher: a student
+// may not edit a unit, and would otherwise own (and could edit) the campaign.
 await signOut();
 await signInUser({
-  username: TEST_USERS.student1.username,
-  password: passwordFor(TEST_USERS.student1.username),
+  username: TEST_USERS.instructor1.username,
+  password: passwordFor(TEST_USERS.instructor1.username),
   signInFlow: "Password",
 });
 
@@ -4472,12 +4478,13 @@ await signInUser({
 // ========================================================================
 console.log("\n🔒 Setting content lock fields on units...");
 
-await client.models.Unit.update({
-  id: units[2].id, // Advanced Japanese Verbs (DRAFT unit)
+const contentLockResponse = await client.models.Unit.update({
+  id: units[2].id, // Advanced Japanese Verbs
   _version: units[2]._version,
   requiredXP: 300,
   requiredModuleCompletion: 0.75,
 });
+unwrap([contentLockResponse], "Unit content lock");
 
 console.log("✅ Set content lock fields on units");
 
@@ -4495,7 +4502,7 @@ const ch1Response = await client.models.GroupChallenge.create({
   title: TOKYO_QUEST_CHAPTERS[0].title,
   targetXP: 500,
   currentXP: 500,
-  deadline: daysAgo(-7), // already passed
+  deadline: daysAgo(7), // already passed
   active: false,
   bonusMultiplier: 1.2,
   chapterOrder: 1,
@@ -4585,7 +4592,7 @@ const ch2Response = await client.models.GroupChallenge.create({
   // catches up, and the logs above (section 14) reach it after this create:
   // without this they pushed the chapter past its target and ended it
   // before anyone saw it.
-  creditedXpLogIds: xpLogs.map((log: any) => log.id).filter(Boolean),
+  creditedXpLogIds: countedXpLogIds,
 });
 
 // Chapter 3: The Summer Festival (locked, upcoming)
@@ -4701,6 +4708,14 @@ console.log(`✅ Created ${easterEggs.length} easter eggs with 1 discovery`);
 // ========================================================================
 // SECTION 25: Practice Sessions
 // ========================================================================
+// Back to student1 for the student's own work (practice sessions, chats).
+await signOut();
+await signInUser({
+  username: TEST_USERS.student1.username,
+  password: passwordFor(TEST_USERS.student1.username),
+  signInFlow: "Password",
+});
+
 console.log("\n🎯 Creating practice sessions...");
 
 const practiceSessionsResponse = await Promise.all([
@@ -5044,9 +5059,10 @@ const notificationsResponse = await Promise.all([
     recipientId: student1OwnerSub,
     type: "ASSIGNMENT_DUE_SOON",
     category: "ASSIGNMENT",
-    title: "Assignment Due Tomorrow",
-    body: "Japanese Greetings is due tomorrow. You have 100% completion — great job!",
-    linkPath: `/workbook/${grades[0]?.id}`,
+    title: "Assignment Due Next Week",
+    body: "Japanese Greetings is due in a week. You have 100% completion — great job!",
+    // Workbook links take the unit and its section, not the grade.
+    linkPath: `/workbook/${units[0].id}?sectionId=${sections[0].id}`,
     linkLabel: "View Workbook",
     referenceId: assignments[0]?.id,
     referenceType: "Assignment",
@@ -5060,7 +5076,7 @@ const notificationsResponse = await Promise.all([
     category: "GAMIFICATION",
     title: "New Badge Earned! 🏅",
     body: "You earned the Perfectionist badge for scoring 100% on Japanese Greetings.",
-    linkPath: "/profile/badges",
+    linkPath: "/profile",
     linkLabel: "View Badges",
     referenceId: "PERFECTIONIST",
     referenceType: "Badge",
@@ -5073,7 +5089,7 @@ const notificationsResponse = await Promise.all([
     category: "COLLABORATION",
     title: "New Comment on Your Work",
     body: 'Maria Garcia commented: "Great work on this answer!"',
-    linkPath: `/workbook/${grades[0]?.id}#thread-1`,
+    linkPath: `/workbook/${units[0].id}?sectionId=${sections[0].id}#thread-1`,
     linkLabel: "View Comment",
     referenceId: "thread-1",
     referenceType: "WorkbookComment",
@@ -5087,7 +5103,7 @@ const notificationsResponse = await Promise.all([
     category: "GAMIFICATION",
     title: TOKYO_QUEST_TEXT.progressNotificationTitle,
     body: TOKYO_QUEST_TEXT.progressNotificationBody,
-    linkPath: "/challenges",
+    linkPath: "/", // challenges are on the dashboard
     linkLabel: "View Challenge",
     referenceId: ch2Response.data?.id,
     referenceType: "GroupChallenge",
@@ -5394,15 +5410,21 @@ await signInUser({
   password: passwordFor(TEST_USERS.admin.username),
   signInFlow: "Password",
 });
+const student2XpLogs = unwrap(
+  [
+    await client.models.StudentXPLog.create({
+      owner: student2Owner,
+      studentId: student2OwnerSub,
+      xpAmount: 50,
+      reason: "HOMEWORK_SUBMITTED",
+      sectionID,
+      unitID: units[0].id,
+    }),
+  ],
+  "Student2 XPLog",
+);
+const student2CountedXpLogIds = student2XpLogs.map((log: any) => log.id);
 await Promise.all([
-  client.models.StudentXPLog.create({
-    owner: student2Owner,
-    studentId: student2OwnerSub,
-    xpAmount: 50,
-    reason: "HOMEWORK_SUBMITTED",
-    sectionID,
-    unitID: units[0].id,
-  }),
   // Create StudentProfile with aggregated data (badges, streak, progress, skillProgress)
   client.models.StudentProfile.create({
     owner: student2Owner,
@@ -5410,6 +5432,7 @@ await Promise.all([
     sectionID,
     studentName: "Chen, Liam",
     totalXP: 50,
+    recentXpLogIds: student2CountedXpLogIds,
     level: 1,
     currentStreak: 0,
     longestStreak: 3,
@@ -5419,14 +5442,14 @@ await Promise.all([
     badges: [
       { badgeType: "FIRST_SUBMISSION", awardedAt: daysAgo(8), sectionID },
     ] as any,
-    // moduleId is the Section this student is enrolled in (jpn101) — 0 of 2
-    // assignments done, matching the sparse/empty-state intent of this record.
+    // moduleId is the Section this student is enrolled in (jpn101) — 1 of 2
+    // assignments done (Japanese Greetings, in three attempts).
     moduleProgress: [
       {
         moduleId: sections[0].id,
-        completionPercent: 0,
+        completionPercent: 50,
         totalWorkbooks: 2,
-        completedWorkbooks: 0,
+        completedWorkbooks: 1,
         lastUpdatedAt: daysAgo(8),
       },
     ] as any,
@@ -5441,6 +5464,7 @@ await Promise.all([
     instructorGroup: JPN101_INSTRUCTORS,
     studentName: "Chen, Liam",
     totalXP: 50,
+    recentXpLogIds: student2CountedXpLogIds,
     level: 1,
     currentStreak: 0,
     longestStreak: 3,
@@ -5450,7 +5474,7 @@ await Promise.all([
     badges: [
       { badgeType: "FIRST_SUBMISSION", awardedAt: daysAgo(8), sectionID },
     ] as any,
-    completedAssignments: 0,
+    completedAssignments: 1,
     nailedItCount: 0,
     lastUpdated: daysAgo(5),
   }),

@@ -33,6 +33,7 @@ vi.mock('../../utils/amplifyClient', () => ({
 
 // We need to provide AuthContext values, so we import it and wrap our component
 import AuthContext from '../authContext'
+import SectionContext from '../sectionContext'
 import { GamificationProviderWrapper } from '../gamificationProviderWrapper'
 
 // ============================================================================
@@ -182,5 +183,47 @@ describe('GamificationProviderWrapper', () => {
         sectionID: 'my-class-2026',
       }),
     )
+  })
+
+  describe('inside another wrapper', () => {
+    const renderNested = (sectionID?: string, sectionContext?: any) => {
+      const page = (
+        <GamificationProviderWrapper sectionID={sectionID}>
+          <div data-testid="child">Hello</div>
+        </GamificationProviderWrapper>
+      )
+      return render(
+        <AuthContext.Provider
+          value={{ user: { username: 'student-1' }, session: { groups: [] } } as any}
+        >
+          <GamificationProviderWrapper sectionID={undefined}>
+            {sectionContext ? (
+              <SectionContext.Provider value={sectionContext}>{page}</SectionContext.Provider>
+            ) : (
+              page
+            )}
+          </GamificationProviderWrapper>
+        </AuthContext.Provider>,
+      )
+    }
+
+    it("reuses the app shell's provider for the same data", () => {
+      renderNested()
+      expect(screen.getByTestId('child')).toBeDefined()
+      expect(screen.getAllByTestId('gamification-provider')).toHaveLength(1)
+    })
+
+    it('adds a provider without toasts for a page with section data', () => {
+      renderNested(undefined, { sections: [], assignments: [], refetchSections: () => {} })
+      expect(screen.getAllByTestId('gamification-provider')).toHaveLength(2)
+      expect(screen.getAllByTestId('toast-layer')).toHaveLength(1)
+    })
+
+    it("scopes a provider to a page's section", () => {
+      renderNested('section-9')
+      expect(providerSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ explicitSectionID: 'section-9', celebrations: false }),
+      )
+    })
   })
 })

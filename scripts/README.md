@@ -116,6 +116,27 @@ node scripts/setup-secrets.mjs --hosting  # a new signing secret for a deployed 
 
 **Details**: [docs/SECRETS_SETUP.md](../docs/SECRETS_SETUP.md)
 
+### Worktree Setup
+
+**File**: `setup-worktree.mjs`  
+**Purpose**: Makes a git worktree ready to run, using the main checkout's local files
+
+```bash
+# Create .worktrees/feature-my-change on a new branch from origin/main, and fill it
+node scripts/setup-worktree.mjs feature/my-change
+
+# Fill a worktree that already exists (or run it with no name from inside one)
+node scripts/setup-worktree.mjs ../some-worktree
+```
+
+Links `node_modules`, `amplify/node_modules` and `.native-vocabulary-models`, and
+copies the `.env` files, `amplify_outputs.json`, certificates and other local files
+Git ignores. It never overwrites a file. `--from <ref>` starts the branch somewhere
+else, and `--dry-run` only lists what it would do.
+
+Do not run `npm install` or `npm ci` in a worktree with linked packages. When the
+branch needs different packages, the script does not link them and says so.
+
 ### On-device models
 
 **File**: `sync-models.mjs`  

@@ -1,9 +1,5 @@
-import { cookies } from "next/headers";
-import { fetchAuthSession } from "aws-amplify/auth/server";
-import { runWithAmplifyServerContext } from "@/utils/amplifyServerUtils";
 import { getServerClient } from "@/utils/amplifyServerClient";
-import { redirect } from "next/navigation";
-import { canAccessAdminArea } from "../_components/adminAccess";
+import { requireAdmin } from "../_components/requireAdmin";
 import QuestionListClient from "./QuestionListClient";
 
 const QUESTION_SELECTION_SET = [
@@ -30,22 +26,7 @@ const QUESTION_SELECTION_SET = [
  * (filtering, search, bulk delete, refresh) to the client component.
  */
 export default async function QuestionListMaintenancePage() {
-  let groups: string[] = [];
-  try {
-    const session = await runWithAmplifyServerContext({
-      nextServerContext: { cookies },
-      operation: (contextSpec) => fetchAuthSession(contextSpec),
-    });
-    const payload = session?.tokens?.idToken?.payload as
-      { "cognito:groups"?: string[] } | undefined;
-    groups = payload?.["cognito:groups"] || [];
-  } catch {
-    // Fall through — treated as no access below
-  }
-
-  if (!canAccessAdminArea(groups)) {
-    redirect("/?returnUrl=" + encodeURIComponent("/admin/questions"));
-  }
+  await requireAdmin("/admin/questions");
 
   let initialQuestions: unknown = [];
   try {

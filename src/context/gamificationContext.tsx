@@ -381,6 +381,12 @@ export interface GamificationProviderProps {
   sections?: any[];
   /** Optional assignments array — pass from SectionContext to avoid duplicate subscriptions */
   assignments?: any[];
+  /**
+   * Show XP toasts and chapter celebrations, and report level-ups and new
+   * badges to analytics. Off for a provider nested in another one, which
+   * already does.
+   */
+  celebrations?: boolean;
   children: React.ReactNode;
 }
 
@@ -395,6 +401,7 @@ export function GamificationProvider({
   moduleCompletionMap = {},
   sections: sectionsProp,
   assignments: assignmentsProp,
+  celebrations = true,
   children,
 }: GamificationProviderProps) {
   const [state, dispatch] = useReducer(gamificationReducer, initialState);
@@ -1173,7 +1180,7 @@ export function GamificationProvider({
   const prevLevelRef = useRef<number | null>(null);
   useEffect(() => {
     const current = level?.level;
-    if (current == null) return;
+    if (!celebrations || current == null) return;
     if (prevLevelRef.current == null) {
       prevLevelRef.current = current;
       return;
@@ -1182,11 +1189,12 @@ export function GamificationProvider({
       trackLevelUp(current, computedTotalXP);
     }
     prevLevelRef.current = current;
-  }, [level?.level, computedTotalXP]);
+  }, [celebrations, level?.level, computedTotalXP]);
 
   // Emit analytics when a new (non-anti) badge is earned
   const trackedBadgesRef = useRef<Set<string> | null>(null);
   useEffect(() => {
+    if (!celebrations) return;
     const keys = new Set(
       badges
         .filter((b) => !b.isAnti)
@@ -1202,7 +1210,7 @@ export function GamificationProvider({
       }
     });
     trackedBadgesRef.current = keys;
-  }, [badges]);
+  }, [celebrations, badges]);
 
   const activeDebuffs = useMemo<ActiveDebuff[]>(() => {
     try {
@@ -1462,7 +1470,9 @@ export function GamificationProvider({
       }
       if (lock.requiredBadgeId) {
         status.requiredBadge = lock.requiredBadgeId;
-        status.hasBadge = stableEarnedBadgeTypes.has(lock.requiredBadgeId);
+        status.hasBadge =
+          stableEarnedBadgeTypes.has(lock.requiredBadgeId) ||
+          badges.some((b) => !b.isAnti && b.badgeType === lock.requiredBadgeId);
         if (!status.hasBadge) isLockedVal = true;
       }
       if (
@@ -1470,10 +1480,13 @@ export function GamificationProvider({
         lock.requiredModuleCompletion > 0
       ) {
         const requiredPercent = Math.round(lock.requiredModuleCompletion * 100);
-        const currentPercent = stableModuleCompletionMap[lock.contentId] || 0;
+        const currentPercent = stableModuleCompletionMap[lock.contentId];
         status.requiredCompletion = requiredPercent;
-        status.currentCompletion = currentPercent;
-        if (currentPercent < requiredPercent) isLockedVal = true;
+        status.currentCompletion = currentPercent ?? 0;
+        // Only lock on progress the caller supplied: without it the student
+        // could never meet the requirement.
+        if (currentPercent != null && currentPercent < requiredPercent)
+          isLockedVal = true;
       }
       status.isLocked = isLockedVal;
       return status;
@@ -1482,6 +1495,7 @@ export function GamificationProvider({
     state.rawLocks,
     computedTotalXP,
     stableEarnedBadgeTypes,
+    badges,
     stableModuleCompletionMap,
   ]);
 
@@ -1728,13 +1742,13 @@ export function GamificationProvider({
     <GamificationContext.Provider value={contextValue}>
       {children}
       <XPToast
-        open={currentToast != null}
+        open={celebrations && currentToast != null}
         xpAmount={currentToast?.xpAmount || 0}
         xpReason={currentToast?.xpReason || ""}
         onClose={handleToastClose}
       />
       <ChapterUnlockCelebration
-        open={chapterCelebration.open}
+        open={celebrations && chapterCelebration.open}
         chapterTitle={chapterCelebration.title}
         chapterOrder={chapterCelebration.order}
         nextChapterTitle={chapterCelebration.nextTitle}

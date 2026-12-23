@@ -274,17 +274,29 @@ export function AnswerView({
     }
   }, [promptMethodKey]);
 
-  // Reset local state when grade changes (e.g., new grade after unit completion)
-  const gradeIdRef = useRef(grade?.id);
+  // Show the attempt's saved verdicts when it loads (a reload, or the review
+  // page) and when another attempt is selected; clear them for a new attempt.
+  const gradeIdRef = useRef(undefined);
+  const restoredFeedbackRef = useRef(null);
   React.useEffect(() => {
-    if (grade?.id && grade.id !== gradeIdRef.current) {
-      gradeIdRef.current = grade.id;
-      // Only reset if the new grade has no data for this exercise
-      if (!grade?.data?.[blockDataKey]) {
+    if (!grade?.id || grade.id === gradeIdRef.current) return;
+    const firstGrade = gradeIdRef.current === undefined;
+    gradeIdRef.current = grade.id;
+    const block = grade.data?.[blockDataKey];
+    if (!block) {
+      if (!firstGrade) {
         setAnswers({});
         setFeedback({});
       }
+      return;
     }
+    // The attempt was just created by an answer that is already on screen
+    if (firstGrade && Object.keys(feedback).length > 0) return;
+    const saved = { ...(block.feedback || {}) };
+    restoredFeedbackRef.current = saved;
+    setAnswers({});
+    setFeedback(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs per attempt
   }, [grade?.id, grade?.data, blockDataKey]);
 
   // Shows each word and asks for its definition, or shows each definition and
@@ -315,6 +327,8 @@ export function AnswerView({
   // Track completion and save grade
   React.useEffect(() => {
     if (!wordIDs || !feedback || !saveGrade || !blockDataKey) return;
+    // Loaded from the grade, so there is nothing new to save
+    if (feedback === restoredFeedbackRef.current) return;
 
     // Check if all words have been answered correctly. Answers still waiting
     // for the server's grade (offline) count once they are graded.

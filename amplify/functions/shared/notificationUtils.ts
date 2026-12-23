@@ -11,7 +11,7 @@ const CREATE_NOTIFICATION = `mutation CreateNotification($input: CreateNotificat
 
 const LIST_NOTIFICATIONS_BY_RECIPIENT = `query ListNotificationByRecipientId($recipientId: String!, $limit: Int, $nextToken: String) {
   listNotificationByRecipientId(recipientId: $recipientId, limit: $limit, nextToken: $nextToken) {
-    items { id recipientId type referenceId _version }
+    items { id recipientId type referenceId createdAt _version }
     nextToken
   }
 }`;
@@ -99,10 +99,12 @@ export async function createNotification(
 /**
  * Create a notification only if one with the same (recipientId, type, referenceId)
  * doesn't already exist. Used for deduplication in scheduled jobs.
+ * With `since`, only one created at or after that time counts as existing.
  */
 export async function createNotificationIfNotExists(
   gqlClient: any,
   input: CreateNotificationInput,
+  { since }: { since?: Date } = {},
 ): Promise<boolean> {
   if (!input.referenceId) {
     await createNotification(gqlClient, input);
@@ -110,18 +112,26 @@ export async function createNotificationIfNotExists(
   }
 
   try {
-    // Query recent notifications for this recipient
-    const { data } = await gqlClient.graphql({
-      query: LIST_NOTIFICATIONS_BY_RECIPIENT,
-      variables: { recipientId: input.recipientId, limit: 100 },
-    });
-    const items = data?.listNotificationByRecipientId?.items || [];
-    const exists = items.some(
-      (n: any) => n.type === input.type && n.referenceId === input.referenceId,
-    );
-    if (exists) {
-      return false; // Already exists, skip
-    }
+    // Results come in no useful order, so read every page: a student with a
+    // full inbox would otherwise get the same reminder on every run.
+    let nextToken: string | null = null;
+    do {
+      const { data } = await gqlClient.graphql({
+        query: LIST_NOTIFICATIONS_BY_RECIPIENT,
+        variables: { recipientId: input.recipientId, limit: 100, nextToken },
+      });
+      const page: any = data?.listNotificationByRecipientId;
+      const exists = (page?.items || []).some(
+        (n: any) =>
+          n?.type === input.type &&
+          n.referenceId === input.referenceId &&
+          (!since || !n.createdAt || new Date(n.createdAt) >= since),
+      );
+      if (exists) {
+        return false; // Already exists, skip
+      }
+      nextToken = page?.nextToken || null;
+    } while (nextToken);
   } catch (err) {
     console.warn(`[notification] Dedup check failed, creating anyway:`, err);
   }

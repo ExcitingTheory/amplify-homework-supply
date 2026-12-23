@@ -426,4 +426,67 @@ describe("section handler integration tests", () => {
       expect(roster).toHaveLength(1);
     });
   });
+
+  it("rebuilds a section's grade rollups from every stored grade", async () => {
+    const updates: Record<string, any> = {};
+    const gradePages: Record<string, any> = {
+      first: {
+        items: [
+          { id: "g1", owner: "emma::emma", unitID: "u1", complete: true, accuracy: 80, updatedAt: "2026-12-01T00:00:00Z" },
+          { id: "g2", owner: "emma::emma", unitID: "u1", complete: false, accuracy: null },
+          { id: "g3", owner: "liam::liam", unitID: "dropped", complete: true, accuracy: 10, updatedAt: "2026-12-01T00:00:00Z" },
+        ],
+        nextToken: "more",
+      },
+      more: {
+        items: [{ id: "g4", owner: "liam::liam", unitID: "u1", complete: true, accuracy: 60, updatedAt: "2026-12-02T00:00:00Z" }],
+        nextToken: null,
+      },
+    };
+    mockGraphql.mockImplementation(async ({ query, variables }: any) => {
+      if (query.includes("listGradeBySectionID"))
+        return { data: { listGradeBySectionID: gradePages[variables.nextToken ?? "first"] } };
+      if (query.includes("listAssignments"))
+        return {
+          data: {
+            listAssignments: {
+              items: [
+                { id: "a1", unitID: "u1", _version: 2 },
+                { id: "a1-emma", unitID: "u1", _version: 1 },
+                { id: "a2", unitID: "dropped", lateStatus: "DROPPED", _version: 1 },
+              ],
+            },
+          },
+        };
+      if (query.includes("updateAssignment")) {
+        (updates.assignments ??= []).push(variables);
+        return { data: { updateAssignment: { id: variables.input.id } } };
+      }
+      if (query.includes("updateSection")) {
+        updates.section = variables;
+        return { data: { updateSection: { id: "s1" } } };
+      }
+      return { data: { getSection: { id: "s1", instructor: "maria", _version: 4 } } };
+    });
+
+    const { handler } = await import("../section/handler");
+    const result = JSON.parse(
+      (await (handler as any)({
+        fieldName: "recomputeGradeAggregation",
+        typeName: "Mutation",
+        arguments: { sectionId: "s1" },
+        identity: { sub: "maria", username: "maria", claims: { sub: "maria", "cognito:username": "maria" } },
+        request: { headers: { authorization: "token" } },
+      })) as string,
+    );
+
+    expect(result).toMatchObject({ success: true, studentsUpdated: 2, assignmentsUpdated: 1 });
+    const progress = JSON.parse(updates.section.input.studentProgress);
+    expect(progress.emma.averageGrade).toBe(80);
+    expect(progress.liam.averageGrade).toBe(60);
+    expect(updates.section.condition).toEqual({ _version: { eq: 4 } });
+    expect(updates.assignments).toHaveLength(1);
+    expect(updates.assignments[0].input.id).toBe("a1");
+    expect(JSON.parse(updates.assignments[0].input.gradeSummary).submittedCount).toBe(2);
+  });
 });

@@ -49,7 +49,8 @@ export function TimingPatternPicker({ value, onChange, disabled = false }) {
         renderInput={(params) => (
           <TextField
             {...params}
-            label={t("timingPattern.label", "Availability window")}
+            label={t("timingPattern.label", "Opens (optional)")}
+            helperText={t("timingPattern.help")}
           />
         )}
         disabled={disabled}

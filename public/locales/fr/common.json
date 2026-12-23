@@ -128,7 +128,8 @@
   "sectionDetail": {
     "studentHeader": "Étudiant",
     "enrollEmailsPlaceholder": "alice@example.com, bob@example.com",
-    "enrollFailed": "Échec de l'inscription des étudiants"
+    "enrollFailed": "Échec de l'inscription des étudiants",
+    "bulkDueDateOpens": "Ouverture (facultatif)"
   },
   "status": {
     "complete": "Terminer",
@@ -215,5 +216,15 @@
   },
   "editor": {
     "anonymousUser": "Anonyme"
+  },
+  "assignmentComposer": {
+    "opens": "Ouverture (facultatif)",
+    "opensHelp": "Laissez vide pour l'ouvrir dès l'attribution.",
+    "assignFailed": "Impossible d'attribuer cette unité. Veuillez réessayer.",
+    "opensAfterDue": "Doit être antérieure à la date d'échéance."
+  },
+  "timingPattern": {
+    "label": "Ouverture (facultatif)",
+    "help": "Laissez vide pour l'ouvrir dès l'attribution."
   }
 }

@@ -591,6 +591,20 @@ function DeleteModal() {
   const handleClose = () => setOpen(false);
 
   const { handleDelete } = useContext(UnitContext);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
+  const confirmDelete = async () => {
+    setDeleting(true);
+    setDeleteFailed(false);
+    try {
+      await handleDelete();
+    } catch (error) {
+      console.error("[ToolBarPlugin] Unable to delete the unit:", error);
+      setDeleteFailed(true);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <>
@@ -629,6 +643,11 @@ function DeleteModal() {
             <Typography id="modal-modal-title" variant="h6" component="h2">
               {t("toolBarPlugin.deleteUnitConfirmation")}
             </Typography>
+            {deleteFailed && (
+              <Typography role="alert" color="error" sx={{ mt: 1 }}>
+                {t("toolBarPlugin.deleteUnitFailed")}
+              </Typography>
+            )}
             <Stack
               direction="row"
               // eslint-disable-next-line i18next/no-literal-string -- CSS value
@@ -640,7 +659,12 @@ function DeleteModal() {
                 overflowY: "auto",
               }}
             >
-              <Button variant="contained" color="error" onClick={handleDelete}>
+              <Button
+                variant="contained"
+                color="error"
+                disabled={deleting}
+                onClick={confirmDelete}
+              >
                 {t("toolBarPlugin.delete")}
               </Button>
               <Box sx={{ margin: "1rem" }} />

@@ -19,6 +19,7 @@
     "documentAnalysisRateLimits": "Límites de proveedores para el análisis de documentos",
     "documentAnalysisRateLimitsDescription": "Establece límites compartidos de solicitudes, tokens y concurrencia por proveedor. Las implementaciones de demostración tienen un máximo fijo de 5 solicitudes/minuto, 20 000 tokens/minuto y 1 solicitud simultánea por proveedor.",
     "requestsPerMinuteLabel": "Solicitudes por minuto",
+    "title": "Configuración del asistente de IA",
     "tokensPerMinuteLabel": "Tokens por minuto",
     "maxConcurrentRequestsLabel": "Máximo de solicitudes simultáneas",
     "requestsPerMinuteHint": "Número entero positivo",
@@ -1056,6 +1057,7 @@
     "loadingCadence": "Cargando cadencia de origen...",
     "missingMetadata": "la asignación de origen no tiene metadatos de cadencia y no se puede copiar.",
     "noAssignments": "La clase de origen no tiene asignaciones con fecha para copiar.",
+    "title": "Copiar el ritmo de la clase",
     "weeklyMeetingHint": "1 = primera, 2 = segunda, 0 = última",
     "weeklyMeetingLabel": "Reunión semanal",
     "weeksLabel": "Semanas",
@@ -2393,6 +2395,8 @@
       "title": "Unirse a la sesión de estudio"
     },
     "library": {
+      "emptyDescription": "Genere un ejercicio para practicar el vocabulario y las preguntas de esta unidad a su propio ritmo.",
+      "emptyTitle": "Aún no hay ejercicios",
       "generateNew": "Generar nuevo ejercicio",
       "resumeLabel": "Continuar ({completed}/{total} completados)",
       "resumeTitle": "Continúe donde lo dejó",

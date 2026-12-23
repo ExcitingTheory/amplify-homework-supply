@@ -28,7 +28,7 @@ export default async function SectionsPage() {
     const client = getServerClient();
     const { data } = await client.models.Section.list({ limit: 100 });
     initialSections = JSON.parse(
-      JSON.stringify((data || []).filter((s: unknown) => s != null)),
+      JSON.stringify((data || []).filter((s: any) => s != null && s.deletedAt == null)),
     );
   } catch (err) {
     console.error("[Sections RSC] Pre-fetch error:", err);

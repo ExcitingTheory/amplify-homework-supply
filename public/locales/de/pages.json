@@ -166,6 +166,7 @@
     "campus": "Campus",
     "cancel": "Abbrechen",
     "dayOfWeek": "Wochentag",
+    "deleteSectionFailed": "Der Abschnitt konnte nicht gelöscht werden. Bitte versuchen Sie es erneut.",
     "detailsSaveFailed": "Abschnittsdetails konnten nicht gespeichert werden. Bitte erneut versuchen.",
     "editSectionDetails": "Abschnittsdetails bearbeiten",
     "endDate": "Enddatum",
@@ -200,7 +201,7 @@
     "curveDebugInfo": "Kurven-Debug:",
     "curveMethod": "Kurvenmethode",
     "deleteSection": "Abschnitt löschen",
-    "deleteSectionConfirm": "Möchten Sie diesen Abschnitt wirklich löschen?",
+    "deleteSectionConfirm": "Diesen Abschnitt in den Papierkorb verschieben? Sie können ihn dort wiederherstellen.",
     "dragAndDropPrompt": "Ziehen Sie ein Bild hierher und legen Sie es ab, um es als Hauptbild festzulegen.",
     "editTooltip": "Bearbeiten",
     "emailHeader": "E-Mail",
@@ -407,6 +408,7 @@
       "description": "Aktualisieren Sie Ihren Anzeigenamen und Ihre E-Mail-Adresse",
       "heading": "Profilinformationen"
     },
+    "saveError": "Ihre Einstellungen konnten nicht gespeichert werden. Bitte versuchen Sie es erneut.",
     "title": "Einstellungen"
   },
   "squads": {

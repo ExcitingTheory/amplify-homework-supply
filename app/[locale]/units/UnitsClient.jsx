@@ -43,6 +43,7 @@ import { forkUnit } from "../../actions/forkUnit";
 import { getAsyncContentState } from "@/utils/asyncContentState";
 import { trackEvent, AnalyticsEvents } from "@/utils/analytics";
 import { getOwnerIdentifiers, partitionByAccess } from "@/utils/ownership";
+import { canCreateUnits } from "@/utils/unitAccess";
 
 function Units({ initialUnits = [] }) {
   const t = useTranslations("pages");
@@ -103,6 +104,7 @@ function Units({ initialUnits = [] }) {
     user?.attributes?.sub ||
     "";
   const userGroups = session?.groups;
+  const canCreate = canCreateUnits(userGroups);
   const isStaff = React.useMemo(
     () =>
       (userGroups || []).some((g) =>
@@ -268,10 +270,13 @@ function Units({ initialUnits = [] }) {
         );
 
         // Version map guard: skip if no item has a newer _version
-        const hasChanges = validItems.some((item) => {
-          const tracked = unitVersionMapRef.current[item.id];
-          return tracked == null || item._version > tracked;
-        });
+        // and none has left the list (deleted units go to the Recycle Bin)
+        const hasChanges =
+          validItems.length !== Object.keys(unitVersionMapRef.current).length ||
+          validItems.some((item) => {
+            const tracked = unitVersionMapRef.current[item.id];
+            return tracked == null || item._version > tracked;
+          });
 
         if (!hasChanges && Object.keys(unitVersionMapRef.current).length > 0) {
           return;
@@ -316,7 +321,7 @@ function Units({ initialUnits = [] }) {
           component="div"
           sx={{
             flexGrow: 1,
-            width: "80vw",
+            width: "100%",
             margin: "1rem auto",
           }}
         >
@@ -516,16 +521,18 @@ function Units({ initialUnits = [] }) {
           >
             {t("units.title")}&nbsp;
           </Typography>
-          <Button
-            data-tour="create-unit-button"
-            variant="outlined"
-            color="primary"
-            disabled={work}
-            onClick={createUnit}
-          >
-            <AddIcon />
-            &nbsp;{t("units.createNew")}
-          </Button>
+          {canCreate && (
+            <Button
+              data-tour="create-unit-button"
+              variant="outlined"
+              color="primary"
+              disabled={work}
+              onClick={createUnit}
+            >
+              <AddIcon />
+              &nbsp;{t("units.createNew")}
+            </Button>
+          )}
         </div>
 
         {/* Instructor/Admin Tab Bar */}
@@ -660,17 +667,19 @@ function Units({ initialUnits = [] }) {
                 dense
                 title={t("units.noCommunityUnits")}
                 description={t("units.noCommunityUnitsDescription")}
-                ctaLabel={t("units.createNewUnit")}
-                onCtaClick={(event) => {
-                  if (!work) createUnit(event);
-                }}
+                {...(canCreate && {
+                  ctaLabel: t("units.createNewUnit"),
+                  onCtaClick: (event) => {
+                    if (!work) createUnit(event);
+                  },
+                })}
               />
             ) : (
               communityUnits.map((unit) => (
                 <CommunityUnitCard
                   key={unit.id}
                   unit={unit}
-                  onFork={handleForkUnit}
+                  onFork={canCreate ? handleForkUnit : undefined}
                   forking={forking}
                 />
               ))
@@ -699,7 +708,7 @@ function Units({ initialUnits = [] }) {
                     sx={{
                       display: "flex",
                       margin: "1rem auto",
-                      width: "90vw",
+                      width: "100%",
                       maxWidth: "80rem",
                       borderRadius: `${SEMANTIC_THEME.radius.card}px`,
                       borderLeft: "4px solid",
@@ -768,22 +777,24 @@ function Units({ initialUnits = [] }) {
                     <Typography component="div" variant="h5" sx={{ mb: 3 }}>
                       {t("units.noPublishedUnits")}
                     </Typography>
-                    <Button
-                      data-tour="create-unit-button"
-                      variant="outlined"
-                      color="primary"
-                      onClick={createUnit}
-                      disabled={work}
-                      sx={{
-                        textTransform: "none",
-                        fontWeight: 600,
-                        px: 3,
-                        py: 1,
-                        borderRadius: `${SEMANTIC_THEME.radius.control}px`,
-                      }}
-                    >
-                      {t("units.createNewUnit")}
-                    </Button>
+                    {canCreate && (
+                      <Button
+                        data-tour="create-unit-button"
+                        variant="outlined"
+                        color="primary"
+                        onClick={createUnit}
+                        disabled={work}
+                        sx={{
+                          textTransform: "none",
+                          fontWeight: 600,
+                          px: 3,
+                          py: 1,
+                          borderRadius: `${SEMANTIC_THEME.radius.control}px`,
+                        }}
+                      >
+                        {t("units.createNewUnit")}
+                      </Button>
+                    )}
                   </CardContent>
                 </Box>
               </Card>
@@ -795,7 +806,7 @@ function Units({ initialUnits = [] }) {
                   component="div"
                   sx={{
                     flexGrow: 1,
-                    width: "80vw",
+                    width: "100%",
                     margin: "1rem auto",
                   }}
                 >
@@ -845,7 +856,7 @@ function Units({ initialUnits = [] }) {
                   component="div"
                   sx={{
                     flexGrow: 1,
-                    width: "80vw",
+                    width: "100%",
                     margin: "1rem auto",
                   }}
                 >
@@ -879,7 +890,7 @@ function Units({ initialUnits = [] }) {
                   component="div"
                   sx={{
                     flexGrow: 1,
-                    width: "80vw",
+                    width: "100%",
                     margin: "1rem auto",
                   }}
                 >

@@ -105,6 +105,7 @@
     "edit": "Edit",
     "gradeDisplay": "Grade: {score}",
     "invalid": "Invalid",
+    "noCorrectAnswer": "No answer is marked correct. Students can't answer this quiz until you check one.",
     "reset": "Reset",
     "save": "Save",
     "status": "Status"

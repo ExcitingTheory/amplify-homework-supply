@@ -32,7 +32,7 @@ import {
   type BundleUser,
 } from "./searchBundleAccess";
 import { isGrantFromUnitOwner } from "@/utils/collaboratorGrants";
-import { canManageSection } from "./sectionAccess";
+import { canManageSection, resolveManagedSection } from "./sectionAccess";
 import { assistantChatOwnerFilter, ownsAssistantChat } from "./assistantChatAccess";
 
 const tracer = trace.getTracer("agent-tools", "1.0.0");
@@ -1175,7 +1175,7 @@ export function createGetSectionAnalyticsTool(ctx: AgentContext) {
       sectionId: z
         .string()
         .optional()
-        .describe("Section ID. Defaults to current section."),
+        .describe("Section ID or name. Defaults to current section."),
     }),
     execute: async ({ sectionId }: { sectionId?: string }) => {
       try {
@@ -1187,15 +1187,13 @@ export function createGetSectionAnalyticsTool(ctx: AgentContext) {
           return { error: t("sectionAnalytics.instructorOnly") };
         }
 
-        const targetSectionId = sectionId || ctx.sectionId;
-        if (!targetSectionId) {
-          return {
-            error: t("sectionAnalytics.noSection"),
-          };
+        const section = await resolveManagedSection(ctx, sectionId);
+        if ("denied" in section) {
+          return section.denied === "missing"
+            ? { error: t("sectionAnalytics.noSection"), yourSections: section.yourSections }
+            : { error: t("sectionAnalytics.instructorOnly") };
         }
-        if (!(await canManageSection(ctx, targetSectionId))) {
-          return { error: t("sectionAnalytics.instructorOnly") };
-        }
+        const targetSectionId = section.id;
 
         const { getServerClient } = await import("@/utils/amplifyServerClient");
         const client = getServerClient();
@@ -1309,6 +1307,28 @@ export function createGetSectionAnalyticsTool(ctx: AgentContext) {
   });
 }
 
+/** Ids of the students enrolled in a section, or null if they can't be read. */
+async function listRosterIds(
+  client: any,
+  sectionId: string,
+): Promise<string[] | null> {
+  try {
+    const { data: section } = await client.models.Section.get(
+      { id: sectionId },
+      { selectionSet: ["id", "code"] },
+    );
+    if (!section?.code) return null;
+    const { data, errors } = await client.queries.listSectionStudents({
+      sectionCode: section.code,
+    });
+    if (errors?.length || !Array.isArray(data)) return null;
+    return data.map((student: any) => student?.id).filter(Boolean);
+  } catch (error) {
+    console.warn("[get_student_list] Roster lookup failed:", error);
+    return null;
+  }
+}
+
 export function createGetStudentListTool(ctx: AgentContext) {
   return tool({
     description:
@@ -1317,7 +1337,7 @@ export function createGetStudentListTool(ctx: AgentContext) {
       sectionId: z
         .string()
         .optional()
-        .describe("Section ID. Defaults to current section."),
+        .describe("Section ID or name. Defaults to current section."),
       unitId: z
         .string()
         .optional()
@@ -1339,13 +1359,13 @@ export function createGetStudentListTool(ctx: AgentContext) {
           return { error: t("studentList.instructorOnly") };
         }
 
-        const targetSectionId = sectionId || ctx.sectionId;
-        if (!targetSectionId) {
-          return { error: t("studentList.noSection") };
+        const section = await resolveManagedSection(ctx, sectionId);
+        if ("denied" in section) {
+          return section.denied === "missing"
+            ? { error: t("studentList.noSection"), yourSections: section.yourSections }
+            : { error: t("studentList.instructorOnly") };
         }
-        if (!(await canManageSection(ctx, targetSectionId))) {
-          return { error: t("studentList.instructorOnly") };
-        }
+        const targetSectionId = section.id;
 
         const { getServerClient } = await import("@/utils/amplifyServerClient");
         const client = getServerClient();
@@ -1357,6 +1377,10 @@ export function createGetStudentListTool(ctx: AgentContext) {
           filter: { sectionID: { eq: targetSectionId } },
           limit: 50,
         });
+
+        // The class roster, so students with no work yet are counted too.
+        // Ids only: names stay out of the model's context.
+        const roster = await listRosterIds(client, targetSectionId);
 
         const validAssignments = (assignments || []).filter(
           (a: any) => a != null && a.unitID,
@@ -1388,7 +1412,7 @@ export function createGetStudentListTool(ctx: AgentContext) {
           });
 
           for (const g of (grades || []).filter((g: any) => g != null)) {
-            const student = g.owner || "unknown";
+            const student = g.owner?.split("::")[0] || "unknown";
             if (!studentMap[student]) {
               studentMap[student] = {
                 grades: 0,
@@ -1411,6 +1435,16 @@ export function createGetStudentListTool(ctx: AgentContext) {
           }
         }
 
+        for (const id of roster ?? []) {
+          studentMap[id] ??= {
+            grades: 0,
+            completed: 0,
+            totalAccuracy: 0,
+            accuracyCount: 0,
+            latestAt: "",
+          };
+        }
+
         const students = Object.entries(studentMap)
           .map(([studentId, data]) => ({
             studentId,
@@ -1426,7 +1460,7 @@ export function createGetStudentListTool(ctx: AgentContext) {
         return {
           sectionId: targetSectionId,
           unitFilter: unitId || "all",
-          totalStudents: students.length,
+          totalStudents: roster ? roster.length : students.length,
           students: students.slice(0, 50), // Cap at 50
         };
       } catch (error: any) {
@@ -1446,7 +1480,7 @@ export function createGetAtRiskStudentsTool(ctx: AgentContext) {
       sectionId: z
         .string()
         .optional()
-        .describe("Section ID. Defaults to current section."),
+        .describe("Section ID or name. Defaults to current section."),
       threshold: z
         .number()
         .optional()
@@ -1470,13 +1504,13 @@ export function createGetAtRiskStudentsTool(ctx: AgentContext) {
           return { error: t("atRiskStudents.instructorOnly") };
         }
 
-        const targetSectionId = sectionId || ctx.sectionId;
-        if (!targetSectionId) {
-          return { error: t("atRiskStudents.noSection") };
+        const section = await resolveManagedSection(ctx, sectionId);
+        if ("denied" in section) {
+          return section.denied === "missing"
+            ? { error: t("atRiskStudents.noSection"), yourSections: section.yourSections }
+            : { error: t("atRiskStudents.instructorOnly") };
         }
-        if (!(await canManageSection(ctx, targetSectionId))) {
-          return { error: t("atRiskStudents.instructorOnly") };
-        }
+        const targetSectionId = section.id;
         const riskThreshold = threshold ?? 60;
 
         const { getServerClient } = await import("@/utils/amplifyServerClient");
@@ -1624,7 +1658,7 @@ export function createExportSectionGradesTool(ctx: AgentContext) {
       sectionId: z
         .string()
         .optional()
-        .describe("Section ID. Defaults to current section."),
+        .describe("Section ID or name. Defaults to current section."),
       format: z
         .enum(["csv", "json"])
         .optional()
@@ -1654,13 +1688,13 @@ export function createExportSectionGradesTool(ctx: AgentContext) {
           return { error: t("exportSectionGrades.instructorOnly") };
         }
 
-        const targetSectionId = sectionId || ctx.sectionId;
-        if (!targetSectionId) {
-          return { error: t("exportSectionGrades.noSection") };
+        const section = await resolveManagedSection(ctx, sectionId);
+        if ("denied" in section) {
+          return section.denied === "missing"
+            ? { error: t("exportSectionGrades.noSection"), yourSections: section.yourSections }
+            : { error: t("exportSectionGrades.instructorOnly") };
         }
-        if (!(await canManageSection(ctx, targetSectionId))) {
-          return { error: t("exportSectionGrades.instructorOnly") };
-        }
+        const targetSectionId = section.id;
         const outputFormat = format || "csv";
 
         const { getServerClient } = await import("@/utils/amplifyServerClient");

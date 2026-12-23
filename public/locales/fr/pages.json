@@ -95,6 +95,7 @@
     "campus": "Campus",
     "cancel": "Annuler",
     "dayOfWeek": "Jour",
+    "deleteSectionFailed": "La section n'a pas pu être supprimée. Veuillez réessayer.",
     "detailsSaveFailed": "Impossible d'enregistrer les détails de la section. Réessayez.",
     "editSectionDetails": "Modifier les détails de la section",
     "endDate": "Date de fin",
@@ -126,7 +127,7 @@
     "curveDebugInfo": "Débogage de courbe :",
     "curveMethod": "Méthode de courbe",
     "deleteSection": "Supprimer la section",
-    "deleteSectionConfirm": "Êtes-vous sûr de vouloir supprimer cette section ?",
+    "deleteSectionConfirm": "Déplacer cette section vers la corbeille ? Vous pourrez la restaurer depuis celle-ci.",
     "dragAndDropPrompt": "Glissez-déposez une image ici pour la définir comme image mise en avant.",
     "editTooltip": "Modifier",
     "emailHeader": "E-mail",
@@ -312,6 +313,7 @@
   },
   "settings": {
     "heading": "Paramètres",
+    "saveError": "Vos paramètres n'ont pas pu être enregistrés. Veuillez réessayer.",
     "title": "Paramètres"
   },
   "squads": {

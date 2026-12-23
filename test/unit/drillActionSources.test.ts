@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { generateText, generateObject, models } = vi.hoisted(() => ({
-  generateText: vi.fn(),
+const { generateObject, models } = vi.hoisted(() => ({
   generateObject: vi.fn(),
   models: {
     Unit: { get: vi.fn() },
@@ -16,10 +15,7 @@ const { generateText, generateObject, models } = vi.hoisted(() => ({
 }));
 
 vi.mock("ai", () => ({
-  generateText,
   generateObject,
-  stepCountIs: (count: number) => ({ type: "step-count", count }),
-  tool: (definition: unknown) => definition,
 }));
 vi.mock("@ai-sdk/openai", () => ({ createOpenAI: () => () => "mock-model" }));
 vi.mock("../../src/utils/amplifyServerClient", () => ({
@@ -39,6 +35,19 @@ const contentOf: Record<string, any> = {
   },
   d2: { vocabularyJSON: [{ word: "two", wordID: "w2", pages: [9] }] },
 };
+
+const block = (over: Record<string, unknown> = {}) => ({
+  type: "answer",
+  instruction: "Define it",
+  choices: null,
+  expectedAnswer: "x",
+  pairs: null,
+  hint: null,
+  sourceIndex: 0,
+  sourceIndices: null,
+  sourceType: "vocabulary",
+  ...over,
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -74,27 +83,10 @@ beforeEach(() => {
   });
 
   // Build a block from the first source index, as the model would
-  generateText.mockImplementation(async ({ tools }: any) => {
-    await tools.generate_blocks.execute({
-      blocks: [
-        {
-          type: "answer",
-          instruction: "Define it",
-          choices: null,
-          expectedAnswer: "x",
-          pairs: null,
-          hint: null,
-          sourceIndex: 0,
-          sourceIndices: null,
-          sourceType: "vocabulary",
-        },
-      ],
-    });
-    return {};
-  });
+  generateObject.mockResolvedValue({ object: { blocks: [block()] } });
 });
 
-const promptOf = () => generateText.mock.calls[0][0].prompt as string;
+const promptOf = () => generateObject.mock.calls[0][0].prompt as string;
 
 describe("generatePracticeDrill document sources", () => {
   it("shows where each word and question came from, and cites it on the block", async () => {
@@ -163,5 +155,72 @@ describe("generatePracticeDrill document sources", () => {
 
     expect(blocks).toHaveLength(1);
     expect(blocks[0].documentRef).toBeUndefined();
+  });
+});
+
+describe("generatePracticeDrill generation", () => {
+  const params = { unitId: "u1", drillType: "VOCABULARY" };
+
+  it("writes a long drill in parallel batches, so it fits the request limit", async () => {
+    let running = 0;
+    let mostAtOnce = 0;
+    let n = 0;
+    generateObject.mockImplementation(async ({ abortSignal }: any) => {
+      expect(abortSignal).toBeInstanceOf(AbortSignal);
+      running += 1;
+      mostAtOnce = Math.max(mostAtOnce, running);
+      await Promise.resolve();
+      running -= 1;
+      return {
+        object: {
+          blocks: Array.from({ length: 5 }, () => block({ instruction: `Define ${n++}` })),
+        },
+      };
+    });
+
+    const { blocks } = await generatePracticeDrill({ ...params, count: 10 });
+
+    expect(blocks).toHaveLength(10);
+    expect(generateObject).toHaveBeenCalledTimes(2);
+    expect(mostAtOnce).toBe(2);
+  });
+
+  it("replaces a block that cannot be answered instead of returning it", async () => {
+    const quiz = (correct: boolean) =>
+      block({
+        type: "quiz",
+        choices: [
+          { choice: "a", correct },
+          { choice: "b", correct: false },
+        ],
+      });
+    generateObject
+      .mockResolvedValueOnce({ object: { blocks: [quiz(false)] } })
+      .mockResolvedValueOnce({ object: { blocks: [quiz(true)] } });
+
+    const { blocks } = await generatePracticeDrill({ ...params, count: 1 });
+
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0].choices?.[0].correct).toBe(true);
+    expect(generateObject.mock.calls[1][0].prompt).toContain("exactly 1 correct choice");
+  });
+
+  it("returns the batches that finished when another one fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    generateObject
+      .mockResolvedValueOnce({ object: { blocks: [block()] } })
+      .mockRejectedValue(new Error("timed out"));
+
+    const { blocks } = await generatePracticeDrill({ ...params, count: 10 });
+
+    expect(blocks).toHaveLength(1);
+  });
+
+  it("fails clearly when nothing could be generated", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    generateObject.mockRejectedValue(new Error("timed out"));
+    await expect(generatePracticeDrill({ ...params, count: 5 })).rejects.toThrow(
+      "Could not generate a practice drill",
+    );
   });
 });

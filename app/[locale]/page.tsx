@@ -61,7 +61,7 @@ export default async function DashboardPage({
       ]);
 
       // Strip lazy-load relationship functions (not serializable across RSC boundary)
-      initialSections = JSON.parse(JSON.stringify((sectionsRes?.data || []).filter((s: unknown) => s != null)));
+      initialSections = JSON.parse(JSON.stringify((sectionsRes?.data || []).filter((s: any) => s != null && s.deletedAt == null)));
       initialAssignments = JSON.parse(JSON.stringify((assignmentsRes?.data || []).filter((a: unknown) => a != null)));
       initialGrades = JSON.parse(JSON.stringify((gradesRes?.data || []).filter((g: unknown) => g != null)));
     } catch (err) {

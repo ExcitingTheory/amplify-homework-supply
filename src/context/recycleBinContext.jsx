@@ -7,6 +7,7 @@
 
 import React from "react";
 import { getAmplifyClient } from "../utils/amplifyClient";
+import AuthContext from "./authContext";
 
 const RecycleBinContext = React.createContext(null);
 
@@ -19,6 +20,31 @@ const MODELS_WITH_SOFT_DELETE = [
   "Document",
   "AssistantChat",
 ];
+
+/**
+ * Every soft-deleted record of a model that the user can restore: their own,
+ * or everyone's for an admin. Instructors can also read colleagues' records,
+ * and the filter applies after each page is read, so all pages are needed.
+ */
+export async function listDeleted(model, { sub, isAdmin }) {
+  const items = [];
+  let nextToken;
+  do {
+    const page = await model.list({
+      filter: { deletedAt: { attributeExists: true } },
+      limit: 1000,
+      ...(nextToken ? { nextToken } : {}),
+    });
+    items.push(...(page.data || []));
+    nextToken = page.nextToken;
+  } while (nextToken);
+  return items.filter(
+    (item) =>
+      item != null &&
+      item.deletedAt != null &&
+      (isAdmin || String(item.owner || "").split("::")[0] === sub),
+  );
+}
 
 function recycleBinReducer(state, action) {
   switch (action.type) {
@@ -54,9 +80,13 @@ export function RecycleBinProvider({ children }) {
   });
 
   const client = React.useMemo(() => getAmplifyClient(), []);
+  const { user, session } = React.useContext(AuthContext) || {};
+  const sub = user?.attributes?.sub;
+  const isAdmin = (session?.groups || []).includes("Admins");
 
   // Fetch soft-deleted items from each model
   React.useEffect(() => {
+    if (!sub) return;
     let cancelled = false;
 
     async function fetchDeletedItems() {
@@ -64,15 +94,11 @@ export function RecycleBinProvider({ children }) {
 
       for (const modelName of MODELS_WITH_SOFT_DELETE) {
         try {
-          const { data } = await client.models[modelName].list({
-            filter: { deletedAt: { attributeExists: true } },
+          const deletedItems = await listDeleted(client.models[modelName], {
+            sub,
+            isAdmin,
           });
-
           if (cancelled) return;
-
-          const deletedItems = (data || []).filter(
-            (item) => item != null && item.deletedAt != null,
-          );
 
           dispatch({ type: "SET_ITEMS", modelName, items: deletedItems });
         } catch (err) {
@@ -92,7 +118,7 @@ export function RecycleBinProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [client]);
+  }, [client, sub, isAdmin]);
 
   // Actions
   const softDelete = React.useCallback(
@@ -110,20 +136,15 @@ export function RecycleBinProvider({ children }) {
       if (!result.success) throw new Error(result.message);
 
       // Re-fetch deleted items for this model
-      const { data: refreshed } = await client.models[modelName].list({
-        filter: { deletedAt: { attributeExists: true } },
+      const items = await listDeleted(client.models[modelName], {
+        sub,
+        isAdmin,
       });
-      dispatch({
-        type: "SET_ITEMS",
-        modelName,
-        items: (refreshed || []).filter(
-          (i) => i != null && i.deletedAt != null,
-        ),
-      });
+      dispatch({ type: "SET_ITEMS", modelName, items });
 
       return result;
     },
-    [client],
+    [client, sub, isAdmin],
   );
 
   const restoreRecord = React.useCallback(

@@ -113,6 +113,9 @@ export default function StudentReviewClient({
   const name =
     user?.attributes?.preferred_username ||
     user?.attributes?.name ||
+    [user?.attributes?.given_name, user?.attributes?.family_name]
+      .filter(Boolean)
+      .join(" ") ||
     user?.attributes?.email ||
     "";
 

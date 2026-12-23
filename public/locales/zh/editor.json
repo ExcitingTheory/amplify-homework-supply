@@ -427,6 +427,7 @@
     "edit": "编辑",
     "gradeDisplay": "成绩：{score}",
     "invalid": "无效",
+    "noCorrectAnswer": "没有标记正确答案。在您勾选一个之前，学生无法回答此测验。",
     "reset": "重置",
     "save": "保存",
     "status": "状态"
@@ -561,7 +562,8 @@
     "closePreview": "关闭{name}预览",
     "columnsLayout": "列布局",
     "delete": "删除",
-    "deleteUnitConfirmation": "您确定要删除此单元吗？",
+    "deleteUnitConfirmation": "将此单元移至回收站？您可以从回收站恢复。",
+    "deleteUnitFailed": "无法删除该单元，请重试。",
     "dialogTitle": "格式",
     "draft": "草稿",
     "dueDate": "截止日期",

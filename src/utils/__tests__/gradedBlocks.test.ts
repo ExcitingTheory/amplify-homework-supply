@@ -4,6 +4,7 @@ import {
   blockRefs,
   collectGradedBlocks,
   findGradedBlock,
+  isQuizWithoutAnswer,
   meaningAssociationModes,
 } from "../gradedBlocks";
 import { resolveResponseBlockId } from "../responseBlockId";
@@ -109,5 +110,16 @@ describe("gradedBlocks", () => {
   it("returns nothing for content it cannot read", () => {
     expect(collectGradedBlocks("not json")).toEqual([]);
     expect(collectGradedBlocks(null)).toEqual([]);
+  });
+
+  it("does not count a quiz with no correct answer toward the unit", () => {
+    const answerable = { type: "quiz", data: [{ answer: "A", correct: true }, { answer: "B", correct: false }] };
+    const unanswerable = { type: "quiz", data: [{ answer: "C", correct: false }] };
+    const unit = content([answerable, unanswerable]);
+    expect(isQuizWithoutAnswer(unanswerable)).toBe(true);
+    expect(isQuizWithoutAnswer(answerable)).toBe(false);
+    const { block, unitBlocks } = findGradedBlock(unit, blockRefs.quiz(answerable.data));
+    expect(block?.questionCount).toBe(1);
+    expect(unitBlocks).toHaveLength(1);
   });
 });

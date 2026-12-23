@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocale, useTranslations } from "next-intl";
 import { getAmplifyClient } from "@/utils/amplifyClient";
+import { useRecycleBin } from "@/hooks/useRecycleBin";
 import { observeQueryWithPolling } from "@/utils/observeQueryWithPolling";
 import { fetchUserAttributes, getCurrentUser } from "aws-amplify/auth";
 import { uploadData } from "aws-amplify/storage";
@@ -70,9 +71,11 @@ import {
   Radio,
   RadioGroup,
   FormLabel,
+  Stack,
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import { fuzzyMatch } from "@/utils/fuzzyMatch";
+import { isNotOpenYet } from "@/utils/assignmentTiming";
 import { maskEmail } from "@/utils/maskEmail";
 
 import PrefetchBadge from "@/components/PrefetchBadge";
@@ -346,6 +349,7 @@ function SectionDetail({
   }, [isAppBarScrolled, reducedMotion]);
 
   const router = useRouter();
+  const { softDelete } = useRecycleBin();
   const localizedRouter = useLocalizedRouter();
 
   const [currentUser, setCurrentUser] = useState(null);
@@ -592,16 +596,17 @@ function SectionDetail({
   }, []);
 
   const handleDeleteSection = async () => {
-    console.log("handleDeleteSection");
     setDeleteOpen(false);
-    if (confirm(t("sectionDetail.deleteSectionConfirm"))) {
-      const { errors } = await client.models.Section.delete({ id: section.id });
-      if (errors) {
-        console.error("Error deleting section:", errors);
-      } else {
-        router.push("/sections");
-      }
+    if (!confirm(t("sectionDetail.deleteSectionConfirm"))) return;
+    try {
+      // Moves it to the Recycle Bin, where it can be restored
+      await softDelete("Section", section.id);
+    } catch (error) {
+      console.error("[SectionDetail] Unable to delete the section:", error);
+      alert(t("sectionDetail.deleteSectionFailed"));
+      return;
     }
+    router.push("/sections");
   };
 
   React.useEffect(() => {
@@ -1183,10 +1188,13 @@ function SectionDetail({
   useEffect(() => {
     if (!currentUser?.username) return;
 
-    const subscription = client.models.Grade.observeQuery({
+    // Grade's live updates are filtered by the viewer's groups. A learner in 5
+    // or more is past AppSync's limit for that filter and the subscription is
+    // refused; the helper then re-lists the grades instead of showing none.
+    const subscription = observeQueryWithPolling(client.models.Grade, {
       filter: { sectionID: { eq: id } },
-    }).subscribe({
-      next: ({ items: allItems }) => {
+    }, {
+      next: (allItems) => {
         // Filter out null items
         const validGrades = allItems.filter((grade) => {
           if (!grade || !grade.id) return false;
@@ -1553,13 +1561,10 @@ function SectionDetail({
         return isOwner && showDraftAssignments;
       }
 
-      // Filter by due date (assignments with future due dates)
-      // Only apply this filter for instructors who have the toggle
-      if (assignment.dueDate) {
-        const dueDate = new Date(assignment.dueDate);
-        if (dueDate > clientNow) {
-          return isOwner && showFutureAssignments;
-        }
+      // Work that hasn't opened yet. Open work shows before its due date, so
+      // students can find it and scores appear as they come in.
+      if (isNotOpenYet(assignment, clientNow)) {
+        return isOwner && showFutureAssignments;
       }
 
       return true;
@@ -4048,11 +4053,7 @@ function SectionDetail({
                   <TableBody>
                     {visibleAssignments.map((assignment) => {
                       const isDraft = assignment.status === "DRAFT";
-                      const isFuture =
-                        clientNow &&
-                        assignment.dueDate &&
-                        new Date(assignment.dueDate) > clientNow;
-                      const canHaveGrades = !isDraft && !isFuture;
+                      const canHaveGrades = !isDraft;
 
                       const locked = isLocked(assignment.unitID);
                       const lockStatus = getLockStatus(assignment.unitID);
@@ -4264,11 +4265,7 @@ function SectionDetail({
 
                           visibleAssignments.forEach((assignment) => {
                             const isDraft = assignment.status === "DRAFT";
-                            const isFuture =
-                              clientNow &&
-                              assignment.dueDate &&
-                              new Date(assignment.dueDate) > clientNow;
-                            const canHaveGrades = !isDraft && !isFuture;
+                            const canHaveGrades = !isDraft;
 
                             if (canHaveGrades) {
                               const grade = getEffectiveGrade(
@@ -4380,9 +4377,7 @@ function SectionDetail({
                         const unitName = units[assignment.unitID]?.name;
                         const isDraft = assignment.status === "DRAFT";
                         const isFuture =
-                          clientNow &&
-                          assignment.dueDate &&
-                          new Date(assignment.dueDate) > clientNow;
+                          clientNow && isNotOpenYet(assignment, clientNow);
                         const curveMethod =
                           curveSettings[assignment.unitID]?.method || "";
 
@@ -4492,13 +4487,9 @@ function SectionDetail({
                       let completedAssignments = 0;
 
                       visibleAssignments.forEach((assignment) => {
-                        // Only count grades for published, non-future assignments
+                        // Drafts cannot have grades
                         const isDraft = assignment.status === "DRAFT";
-                        const isFuture =
-                          clientNow &&
-                          assignment.dueDate &&
-                          new Date(assignment.dueDate) > clientNow;
-                        const canHaveGrades = !isDraft && !isFuture;
+                        const canHaveGrades = !isDraft;
 
                         if (canHaveGrades) {
                           const highest = getEffectiveGrade(
@@ -4594,13 +4585,9 @@ function SectionDetail({
                             {formatLastFirst(student)}
                           </TableCell>
                           {visibleAssignments.map((assignment, colIndex) => {
-                            // Future and draft assignments cannot have grades yet
+                            // Drafts cannot have grades
                             const isDraft = assignment.status === "DRAFT";
-                            const isFuture =
-                              clientNow &&
-                              assignment.dueDate &&
-                              new Date(assignment.dueDate) > clientNow;
-                            const canHaveGrades = !isDraft && !isFuture;
+                            const canHaveGrades = !isDraft;
 
                             const effectiveEntry = getEffectiveGrade(
                               gradeMap[student.id]?.[assignment.unitID],
@@ -4688,13 +4675,13 @@ function SectionDetail({
                                   />
                                   {gradeRecord?.id && gradeRecord?.complete && (
                                     <Tooltip
-                                      title={tComponents("openGradeReview")}
+                                      title={tComponents("instructorDashboard.openGradeReview")}
                                       arrow
                                     >
                                       <IconButton
                                         size="small"
                                         aria-label={tComponents(
-                                          "openGradeReview",
+                                          "instructorDashboard.openGradeReview",
                                         )}
                                         onClick={(event) => {
                                           event.stopPropagation();

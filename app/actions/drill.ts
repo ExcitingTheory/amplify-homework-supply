@@ -3,12 +3,13 @@
 /**
  * Practice Drill Generation Server Action
  *
- * Generates pedagogically-sound practice drill blocks from unit content.
- * Uses an agentic validation loop: generate → validate → fix → return.
+ * Generates pedagogically-sound practice drill blocks from unit content:
+ * small batches in parallel, each block checked here, and one more try for any
+ * that fail. Everything has to finish inside the hosting request limit.
  */
 
 import { createOpenAI } from "@ai-sdk/openai";
-import { generateObject, generateText, tool, stepCountIs } from "ai";
+import { generateObject } from "ai";
 import { z } from "zod";
 import { getServerClient } from "../../src/utils/amplifyServerClient";
 import {
@@ -96,13 +97,12 @@ function safeParseJSON(
 
 /**
  * Validates drill blocks against the Lexical node schemas and source data.
- * This is the "tool" the LLM can conceptually call to verify its output.
  */
-async function validateDrillBlocks(
+function validateDrillBlocks(
   blocks: PracticeDrillBlock[],
   validWordIds: Set<string>,
   validQuestionIds: Set<string>,
-): Promise<ValidationResult> {
+): ValidationResult {
   const errors: ValidationError[] = [];
 
   if (blocks.length === 0) {
@@ -279,7 +279,7 @@ async function validateDrillBlocks(
 
 /**
  * The LLM outputs sourceIndex (integer) instead of UUIDs.
- * The tool execute function resolves indices to real IDs from the sourceItems array.
+ * resolveBlocks turns indices into real IDs from the sourceItems array.
  */
 const drillBlockSchema = z.object({
   blocks: z.array(
@@ -310,14 +310,21 @@ const drillBlockSchema = z.object({
 });
 
 // ============================================================================
-// Agentic Generation with Validation Loop
+// Generation
 // ============================================================================
 
 /**
- * Generate practice drill questions for a unit.
- * Uses an agentic loop: the LLM generates blocks, validates them via a tool,
- * and iterates to fix any issues before returning.
+ * A hosted request is cut off at about 30 seconds, and the browser then sees
+ * only "An unexpected response was received from the server". Writing ten
+ * blocks in one answer takes most of that, so blocks are written in parallel
+ * batches, and generation stops in time to return what it has.
  */
+const BLOCKS_PER_BATCH = 5;
+const GENERATION_BUDGET_MS = 20_000;
+/** Blocks that failed validation are only replaced when this much is left. */
+const REPLACEMENT_MIN_MS = 9_000;
+
+/** Generate practice drill questions for a unit. */
 export async function generatePracticeDrill(params: {
   unitId: string;
   drillType: string;
@@ -332,6 +339,7 @@ export async function generatePracticeDrill(params: {
     documentIds?: string[];
   };
 }): Promise<{ blocks: PracticeDrillBlock[]; contentToken?: string }> {
+  const startedAt = Date.now();
   const openai = getOpenAI();
   const client = getServerClient() as any;
 
@@ -607,9 +615,7 @@ export async function generatePracticeDrill(params: {
     }
   }
 
-  // ── Agentic generation with validation tool ────────────────────────────────
-  // The LLM generates blocks, then calls validate_blocks to check them.
-  // If validation fails, it gets the errors and can fix them in the same turn.
+  // ── Generation ─────────────────────────────────────────────────────────────
 
   const safeUnitName = sanitizeInput(unit.name);
   const safeDrillType = sanitizeInput(params.drillType);
@@ -618,9 +624,7 @@ export async function generatePracticeDrill(params: {
 
   const systemPrompt = `You are an educational content generator specializing in practice drills.
 
-Your task: Generate exactly ${params.count} practice drill blocks of type "${safeDrillType}" using the provided source material.
-
-AFTER generating blocks, you MUST call the validate_blocks tool to verify your output is correct. If validation returns errors, fix them and call validate_blocks again until all errors are resolved.
+Your task: Generate practice drill blocks of type "${safeDrillType}" using the provided source material.
 
 SOURCE REFERENCES — CRITICAL:
 - Each source item has a numbered index like [0], [1], [2].
@@ -641,16 +645,9 @@ Block types:
 - "meaning-association": Match terms to definitions with pairs array (2-6 pairs)
 - "custom-answer": Open-ended with expectedAnswer for AI grading`;
 
-  const userPrompt = `Unit: "${safeUnitName}"
+  const sourcePrompt = `Unit: "${safeUnitName}"
 Source material (reference items by their [index] number):
-${safeSources.join("\n\n")}
-
-Generate ${params.count} "${safeDrillType}" practice blocks. Reference sources by index number only.
-
-After generating, call validate_blocks to verify correctness. Fix any errors and re-validate until valid.`;
-
-  // State to capture the final validated blocks
-  let finalBlocks: PracticeDrillBlock[] = [];
+${safeSources.join("\n\n")}`;
 
   // Helper: resolve index-based LLM output to real IDs
   function resolveBlocks(
@@ -683,82 +680,95 @@ After generating, call validate_blocks to verify correctness. Fix any errors and
     });
   }
 
-  await generateText({
-    model: openai("gpt-4o"),
-    system: systemPrompt,
-    prompt: userPrompt,
-    stopWhen: stepCountIs(5),
-    tools: {
-      generate_blocks: tool({
-        description:
-          "Generate the drill blocks. Call this first to produce the initial set of blocks.",
-        inputSchema: drillBlockSchema as z.ZodType<
-          z.infer<typeof drillBlockSchema>
-        >,
-        execute: async (input: z.infer<typeof drillBlockSchema>) => {
-          const blocks = resolveBlocks(input);
-          finalBlocks = blocks;
-          const result = await validateDrillBlocks(
-            blocks,
-            validWordIds,
-            validQuestionIds,
-          );
-          return {
-            blocks_generated: blocks.length,
-            validation: result,
-          };
-        },
-      }),
-      validate_blocks: tool({
-        description:
-          "Validate the current set of drill blocks. Returns detailed errors for any blocks that won't render correctly. Call this after generating or fixing blocks.",
-        inputSchema: drillBlockSchema as z.ZodType<
-          z.infer<typeof drillBlockSchema>
-        >,
-        execute: async (input: z.infer<typeof drillBlockSchema>) => {
-          const blocks = resolveBlocks(input);
-          finalBlocks = blocks;
-          const result = await validateDrillBlocks(
-            blocks,
-            validWordIds,
-            validQuestionIds,
-          );
-          return result;
-        },
-      }),
-    },
-    temperature: 0.7,
-    maxOutputTokens: 4000,
-  });
+  const deadline = startedAt + GENERATION_BUDGET_MS;
 
-  // If the agentic loop produced valid blocks, return them.
-  // If no tool calls happened (fallback), run validation once.
-  if (finalBlocks.length === 0) {
-    // Fallback: direct generation without agentic loop
-    console.warn(
-      "[drill] Agentic loop produced no blocks, falling back to direct generation",
-    );
+  async function generateBatch(
+    count: number,
+    extra: string,
+  ): Promise<PracticeDrillBlock[]> {
     const { object } = await generateObject({
       model: openai("gpt-4o"),
       schema: drillBlockSchema as z.ZodType<z.infer<typeof drillBlockSchema>>,
       system: systemPrompt,
-      prompt: userPrompt,
+      prompt: `${sourcePrompt}
+
+Generate exactly ${count} "${safeDrillType}" practice blocks. Reference sources by index number only.${extra}`,
       temperature: 0.7,
       maxOutputTokens: 3000,
+      maxRetries: 1,
+      abortSignal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
     });
-    finalBlocks = resolveBlocks(object as z.infer<typeof drillBlockSchema>);
+    return resolveBlocks(object as z.infer<typeof drillBlockSchema>);
   }
 
-  // Final validation check (log only — don't block)
-  const finalValidation = await validateDrillBlocks(
-    finalBlocks,
-    validWordIds,
-    validQuestionIds,
+  const finalBlocks: PracticeDrillBlock[] = [];
+  const problems = new Set<string>();
+  const seenBlocks = new Set<string>();
+  // Keeps the blocks that will render and grade; a broken one is left out.
+  function keepValid(blocks: PracticeDrillBlock[]) {
+    for (const block of blocks) {
+      if (finalBlocks.length >= params.count) return;
+      const { valid, errors } = validateDrillBlocks(
+        [block],
+        validWordIds,
+        validQuestionIds,
+      );
+      if (!valid) {
+        for (const error of errors) {
+          if (error.severity === "error") problems.add(error.message);
+        }
+        continue;
+      }
+      const key = `${block.type}|${block.sourceItemId}|${block.instruction}`;
+      if (seenBlocks.has(key)) continue;
+      seenBlocks.add(key);
+      finalBlocks.push(block);
+    }
+  }
+
+  const batchCount = Math.max(1, Math.ceil(params.count / BLOCKS_PER_BATCH));
+  const batches = await Promise.allSettled(
+    Array.from({ length: batchCount }, (_, i) =>
+      generateBatch(
+        Math.min(BLOCKS_PER_BATCH, params.count - i * BLOCKS_PER_BATCH),
+        batchCount > 1
+          ? `\nThis is part ${i + 1} of ${batchCount}, written separately. To avoid repeats, prefer source indices that leave remainder ${i} when divided by ${batchCount}.`
+          : "",
+      ),
+    ),
   );
-  if (!finalValidation.valid) {
+  for (const batch of batches) {
+    if (batch.status === "fulfilled") keepValid(batch.value);
+    else console.warn("[drill] A batch failed:", batch.reason);
+  }
+
+  const missing = params.count - finalBlocks.length;
+  if (missing > 0 && deadline - Date.now() > REPLACEMENT_MIN_MS) {
+    try {
+      keepValid(
+        await generateBatch(
+          Math.min(missing, BLOCKS_PER_BATCH),
+          problems.size > 0
+            ? `\nEarlier blocks were rejected for these reasons; avoid them:\n${[...problems].map((p) => `- ${p}`).join("\n")}`
+            : "",
+        ),
+      );
+    } catch (error) {
+      console.warn("[drill] Replacing rejected blocks failed:", error);
+    }
+  }
+
+  if (finalBlocks.length === 0) {
+    const failed = batches.find(
+      (batch): batch is PromiseRejectedResult => batch.status === "rejected",
+    );
+    throw new Error("Could not generate a practice drill", {
+      cause: failed?.reason,
+    });
+  }
+  if (finalBlocks.length < params.count) {
     console.warn(
-      "[drill] Final output has validation issues:",
-      finalValidation.summary,
+      `[drill] Returning ${finalBlocks.length} of ${params.count} blocks`,
     );
   }
 

@@ -62,10 +62,18 @@ import {
   isConditionalCheckFailure,
   versionGuard,
 } from "../shared/concurrency";
+import { resolveGradeAggregationMethod } from "../shared/gradeAggregation";
 import {
-  resolveGradeAggregationMethod,
-  computeAggregatedGrade,
-} from "../shared/gradeAggregation";
+  buildGradeSummary,
+  computeClassStats,
+  gradeRecordsFromRows,
+  groupByStudent,
+  mergeActivityFeed,
+  mergeStudentBests,
+  mergeStudentProgress,
+  pickRollupAssignment,
+  type GradeRecord,
+} from "../shared/gradeRollup";
 import { isAllowedSubmissionKey } from "./submissionKeys";
 
 // Cache for User Pool ID discovery
@@ -350,6 +358,7 @@ const LIST_SECTIONS_BY_CODE = /* GraphQL */ `
         _deleted
         name
         code
+        deletedAt
       }
       nextToken
     }
@@ -399,7 +408,30 @@ const GET_SECTION_FOR_GRADE_RECOMPUTE = /* GraphQL */ `
         unitID
         method
       }
-      studentProgress
+    }
+  }
+`;
+
+// bySectionID index — every attempt in the section, a page at a time.
+const LIST_GRADES_FOR_RECOMPUTE = /* GraphQL */ `
+  query ListGradesForRecompute($sectionID: ID!, $nextToken: String) {
+    listGradeBySectionID(
+      sectionID: $sectionID
+      limit: 1000
+      nextToken: $nextToken
+    ) {
+      items {
+        id
+        owner
+        unitID
+        complete
+        accuracy
+        engagedTimeMs
+        createdAt
+        updatedAt
+        _deleted
+      }
+      nextToken
     }
   }
 `;
@@ -417,14 +449,19 @@ const UPDATE_SECTION_STUDENT_PROGRESS = /* GraphQL */ `
 `;
 
 const LIST_ASSIGNMENTS_FOR_GRADE_RECOMPUTE = /* GraphQL */ `
-  query ListAssignmentsForGradeRecompute($filter: ModelAssignmentFilterInput) {
-    listAssignments(filter: $filter) {
+  query ListAssignmentsForGradeRecompute(
+    $filter: ModelAssignmentFilterInput
+    $nextToken: String
+  ) {
+    listAssignments(filter: $filter, limit: 1000, nextToken: $nextToken) {
       items {
         id
         unitID
         gradeSummary
+        lateStatus
         _version
       }
+      nextToken
     }
   }
 `;
@@ -1130,7 +1167,8 @@ async function findSectionByCode(code: string): Promise<any | null> {
       console.error("[Section] Section lookup by code failed:", errors);
       throw new Error("Section lookup failed");
     }
-    const match = data?.listSections?.items?.find(Boolean);
+    // A section in the Recycle Bin can't be joined until it is restored
+    const match = data?.listSections?.items?.find((s: any) => s && !s.deletedAt);
     if (match) return match;
     nextToken = data?.listSections?.nextToken;
   } while (nextToken);
@@ -1399,21 +1437,32 @@ async function handleRemoveStudentFromSection(
   });
 }
 
-function parseJsonField(value: unknown): any {
-  if (value == null) return null;
-  try {
-    return typeof value === "string" ? JSON.parse(value) : value;
-  } catch {
-    return null;
-  }
+/** Reads every page of a list query. */
+async function listAllPages(
+  client: any,
+  query: string,
+  variables: Record<string, unknown>,
+  field: string,
+): Promise<any[]> {
+  const rows: any[] = [];
+  let nextToken: string | null = null;
+  do {
+    const { data }: any = await client.graphql({
+      query,
+      variables: { ...variables, nextToken },
+    });
+    rows.push(...(data?.[field]?.items || []));
+    nextToken = data?.[field]?.nextToken ?? null;
+  } while (nextToken);
+  return rows.filter((row) => row != null);
 }
 
 /**
- * Instructor-initiated — recomputes rollup `effective` grades from already-stored
- * recentValues under the section's CURRENT gradeAggregationMethod/Overrides.
- * Mirrors gradeRollupStream/handler.ts's merge logic but reads the already-persisted
- * rollup state instead of replaying the Grade table, so a mid-term method change
- * doesn't require every student to resubmit before the instructor dashboard reflects it.
+ * Instructor-initiated — rebuilds the section's grade rollups from its stored
+ * grades, under the section's CURRENT gradeAggregationMethod/Overrides. Used
+ * when the method changes, and to fill in grades the rollup stream never
+ * counted. Safe to run while students are working: each grade keeps its row
+ * id in the rollup, so the stream does not count it again.
  */
 async function handleRecomputeGradeAggregation(
   args: any,
@@ -1425,6 +1474,40 @@ async function handleRecomputeGradeAggregation(
 
   await authorizeSectionInstructor(sectionId, userId, claims);
 
+  const listAssignmentRows = () =>
+    listAllPages(
+      client,
+      LIST_ASSIGNMENTS_FOR_GRADE_RECOMPUTE,
+      { filter: { sectionID: { eq: sectionId } } },
+      "listAssignments",
+    );
+  const assignmentsByUnit = new Map<string, any[]>();
+  for (const row of await listAssignmentRows()) {
+    if (!row.id || !row.unitID) continue;
+    assignmentsByUnit.set(row.unitID, [
+      ...(assignmentsByUnit.get(row.unitID) || []),
+      row,
+    ]);
+  }
+  // Dropped late work stays out of the rollups, as in the stream handler.
+  const droppedUnits = new Set<string>();
+  for (const [unitID, rows] of assignmentsByUnit) {
+    if (pickRollupAssignment<any>(rows)?.lateStatus === "DROPPED") {
+      droppedUnits.add(unitID);
+    }
+  }
+
+  const readGrades = async (): Promise<GradeRecord[]> =>
+    gradeRecordsFromRows(
+      await listAllPages(
+        client,
+        LIST_GRADES_FOR_RECOMPUTE,
+        { sectionID: sectionId },
+        "listGradeBySectionID",
+      ),
+      sectionId,
+    ).filter((record) => !droppedUnits.has(record.unitID));
+
   let sectionConfig: any;
   let studentsUpdated = 0;
   for (let attempt = 0; attempt < MAX_RETRY_ATTEMPTS; attempt++) {
@@ -1435,30 +1518,14 @@ async function handleRecomputeGradeAggregation(
     sectionConfig = data?.getSection;
     if (!sectionConfig) throw new Error(`Section not found: ${sectionId}`);
 
-    const studentProgress = parseJsonField(sectionConfig.studentProgress) || {};
-    for (const student of Object.values(studentProgress) as any[]) {
-      if (!student?.perUnitStats) continue;
-      student.perUnitEffective = student.perUnitEffective || {};
-      for (const [unitID, stats] of Object.entries(student.perUnitStats) as [
-        string,
-        any,
-      ][]) {
-        const method = resolveGradeAggregationMethod(sectionConfig, unitID);
-        student.perUnitEffective[unitID] =
-          computeAggregatedGrade(method, stats?.recentValues || []) ??
-          stats?.best ??
-          0;
-      }
-      const effectives = Object.values(student.perUnitEffective) as number[];
-      student.averageGrade =
-        effectives.length > 0
-          ? effectives.reduce((sum, v) => sum + v, 0) / effectives.length
-          : 0;
-      student.unitsCompleted = effectives.length;
-    }
+    // Read after the section's version, so a grade the stream counts in the
+    // meantime fails the version check below instead of being overwritten.
+    const grades = await readGrades();
+    const now = new Date().toISOString();
+    const studentProgress = mergeStudentProgress({}, grades, sectionConfig, now);
     studentsUpdated = Object.keys(studentProgress).length;
 
-    const expectedVersion = sectionConfig._version ?? 1;
+    const { nextVersion, condition } = versionGuard(sectionConfig._version);
     try {
       await client.graphql({
         query: UPDATE_SECTION_STUDENT_PROGRESS,
@@ -1466,9 +1533,10 @@ async function handleRecomputeGradeAggregation(
           input: {
             id: sectionId,
             studentProgress: JSON.stringify(studentProgress),
-            _version: expectedVersion + 1,
+            activityFeed: JSON.stringify(mergeActivityFeed({}, grades, now)),
+            _version: nextVersion,
           },
-          condition: { _version: { eq: expectedVersion } },
+          condition,
         },
       });
       break; // Success.
@@ -1481,22 +1549,21 @@ async function handleRecomputeGradeAggregation(
     }
   }
 
-  const { data: assignmentsData } = await client.graphql({
-    query: LIST_ASSIGNMENTS_FOR_GRADE_RECOMPUTE,
-    variables: { filter: { sectionID: { eq: sectionId } } },
-  });
-  const assignments = (assignmentsData?.listAssignments?.items || []).filter(
-    (a: any) => a != null && a.id != null,
+  // Same order as above: row versions first, then the grades they must cover.
+  const freshRows = new Map<string, any>(
+    (await listAssignmentRows()).map((row) => [row.id, row]),
   );
+  const freshGrades = await readGrades();
 
   let assignmentsUpdated = 0;
-  for (const assignment of assignments) {
-    const method = resolveGradeAggregationMethod(
-      sectionConfig,
-      assignment.unitID,
-    );
+  for (const [unitID, rows] of assignmentsByUnit) {
+    if (droppedUnits.has(unitID)) continue;
+    const method = resolveGradeAggregationMethod(sectionConfig, unitID);
+    const assignment = pickRollupAssignment<any>(rows);
+    if (!assignment) continue;
+    let current = freshRows.get(assignment.id);
+    let grades = freshGrades;
 
-    let current = assignment;
     for (let attempt = 0; attempt < MAX_RETRY_ATTEMPTS; attempt++) {
       if (attempt > 0) {
         const { data } = await client.graphql({
@@ -1504,48 +1571,32 @@ async function handleRecomputeGradeAggregation(
           variables: { id: assignment.id },
         });
         current = data?.getAssignment;
-        if (!current) break; // Assignment deleted concurrently — nothing left to update.
+        grades = await readGrades();
       }
+      if (!current) break; // Assignment deleted concurrently — nothing left to update.
 
-      const summary = parseJsonField(current.gradeSummary) || {};
-      const perStudentBest = summary.perStudentBest || {};
-      for (const student of Object.values(perStudentBest) as any[]) {
-        student.effective =
-          computeAggregatedGrade(method, student?.recentValues || []) ??
-          student?.best ??
-          0;
-      }
-      const effectives = Object.values(perStudentBest).map(
-        (s: any) => s.effective,
+      const unitGrades = grades.filter((record) => record.unitID === unitID);
+      if (unitGrades.length === 0 && current.gradeSummary == null) break;
+
+      const now = new Date().toISOString();
+      const perStudentBest = mergeStudentBests(
+        {},
+        groupByStudent(unitGrades),
+        now,
+        method,
       );
-      const classStats =
-        effectives.length > 0
-          ? {
-              avg:
-                effectives.reduce((sum: number, v: number) => sum + v, 0) /
-                effectives.length,
-              min: Math.min(...effectives),
-              max: Math.max(...effectives),
-              count: effectives.length,
-            }
-          : null;
-
-      const expectedVersion = current._version ?? 1;
+      const { nextVersion, condition } = versionGuard(current._version);
       try {
         await client.graphql({
           query: UPDATE_ASSIGNMENT_GRADE_SUMMARY,
           variables: {
             input: {
               id: assignment.id,
-              gradeSummary: JSON.stringify({
-                ...summary,
-                perStudentBest,
-                lastComputedAt: new Date().toISOString(),
-              }),
-              classStats: JSON.stringify(classStats),
-              _version: expectedVersion + 1,
+              gradeSummary: JSON.stringify(buildGradeSummary(perStudentBest, now)),
+              classStats: JSON.stringify(computeClassStats(perStudentBest)),
+              _version: nextVersion,
             },
-            condition: { _version: { eq: expectedVersion } },
+            condition,
           },
         });
         assignmentsUpdated += 1;

@@ -347,6 +347,11 @@ export function GradedWorkbookViewer({
   );
 
   const overallAccuracy = currentGrade?.accuracy ?? 0;
+  // Attempts finished before percentComplete was saved have none stored.
+  const percentComplete =
+    currentGrade?.complete && !currentGrade.percentComplete
+      ? 100
+      : currentGrade?.percentComplete;
   const accuracyColor =
     overallAccuracy >= 80
       ? "success"
@@ -398,10 +403,10 @@ export function GradedWorkbookViewer({
               color={accuracyColor}
               variant="outlined"
             />
-            {currentGrade?.percentComplete != null && (
+            {percentComplete != null && (
               <Chip
                 label={t("gradedWorkbookViewer.percentCompleteChip", {
-                  percent: Math.round(currentGrade.percentComplete),
+                  percent: Math.round(percentComplete),
                 })}
                 variant="outlined"
                 size="small"
