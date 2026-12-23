@@ -726,6 +726,9 @@ Generate exactly ${count} "${safeDrillType}" practice blocks. Reference sources 
     }
   }
 
+  if (!Number.isSafeInteger(params.count) || params.count < 1 || params.count > 20) {
+    throw new Error("Drill count must be an integer between 1 and 20");
+  }
   const batchCount = Math.max(1, Math.ceil(params.count / BLOCKS_PER_BATCH));
   const batches = await Promise.allSettled(
     Array.from({ length: batchCount }, (_, i) =>
