@@ -38,6 +38,7 @@ export const test = base.extend({
   page: async ({ page }, use, testInfo) => {
     const consoleEntries: ConsoleEntry[] = [];
     const networkEntries: NetworkEntry[] = [];
+    const pageErrors: { message: string; stack?: string; timestamp: string }[] = [];
 
     await page.addInitScript(() => {
       const w = window as any;
@@ -129,6 +130,17 @@ export const test = base.extend({
       });
     });
 
+    // Uncaught errors are always reported, never filtered: one that breaks the
+    // page is usually the reason a later step can't find its element.
+    page.on("pageerror", (error) => {
+      pageErrors.push({
+        message: error.message,
+        stack: error.stack,
+        timestamp: new Date().toISOString(),
+      });
+      console.warn(`[journey] ${testInfo.title}: page error: ${error.message}`);
+    });
+
     page.on("response", (response) => {
       if (networkEntries.length >= MAX_NETWORK_ENTRIES) return;
       const req = response.request();
@@ -205,6 +217,7 @@ export const test = base.extend({
         warnings: consoleEntries.filter((e) => e.type === "warning").length,
         entries: consoleEntries,
       },
+      pageErrors,
       network: {
         total: networkEntries.length,
         failed: networkEntries.filter((e) => e.phase === "requestfailed").length,

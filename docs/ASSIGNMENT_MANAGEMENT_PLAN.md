@@ -77,6 +77,12 @@ Assignment: a.model({
 
 ## 2. Business logic
 
+**Dates (current rule)**
+- The due date is a deadline: work should be finished no later than the exact time chosen. `dueDate` and `availableUntil` always hold the same value.
+- Work opens as soon as it is assigned (`availableFrom` empty), unless the teacher sets an opening date.
+- Timing patterns are only offered when copying a whole schedule to other classes, where they set each copy's opening date.
+- The gradebook shows scores as they come in, before the due date.
+
 **Workbook access gating** (`unitContext` / workbook route guard)
 - Block opening a unit if `now < availableFrom` — show "opens at …", no navigation into content.
 - Allow opening after `availableUntil` only if `allowLateCompletion` is true; otherwise treat as closed.

@@ -492,6 +492,14 @@ function EditorContent(): React.ReactElement {
     scrollToItem,
   ]);
 
+  // Publishing copies the saved lesson, so wait until every edit is saved.
+  const beforePublish = React.useCallback(async () => {
+    if (!provider) {
+      throw new Error("Collaboration is not ready to publish");
+    }
+    await provider.waitForPersistence();
+  }, [provider]);
+
   // Memoize the tab provider value to prevent unnecessary re-renders
   const tabProviderValue: any = React.useMemo(
     () => ({
@@ -606,12 +614,7 @@ function EditorContent(): React.ReactElement {
                   appBarHeight={appBarHeight}
                   toolbar={<ToolBarPlugin
                     ref={toolbarRef}
-                    beforePublish={async () => {
-                      if (!provider) {
-                        throw new Error("Collaboration is not ready to publish");
-                      }
-                      await provider.waitForPersistence();
-                    }}
+                    beforePublish={beforePublish}
                     {...({
                       setOpen: setOpenTabVerticalLeft,
                       open: openTabVerticalLeft,
@@ -628,6 +631,7 @@ function EditorContent(): React.ReactElement {
                       "files", "campaign", "configuration",
                     ][tabValueLeft]}`),
                     content: <TabsVerticalLeft
+                      beforePublish={beforePublish}
                       setOpen={setOpenTabVerticalLeft}
                       open={openTabVerticalLeft}
                       setDrawerWidth={setCurrentDrawerWidthLeft}

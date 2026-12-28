@@ -139,11 +139,20 @@ export default async function XPHistoryPage() {
 
   try {
     const client = getServerClient();
-    const { data } = await client.models.StudentXPLog.list({
-      filter: { studentId: { eq: username } },
-      limit: 200,
-    });
-    const items = (data || [])
+    // The limit counts rows read, not rows that match the filter, so one page
+    // can miss this student's entries once other students have XP too.
+    const data = [];
+    let nextToken = null;
+    do {
+      const page = await client.models.StudentXPLog.list({
+        filter: { studentId: { eq: username } },
+        limit: 200,
+        nextToken,
+      });
+      data.push(...(page.data || []));
+      nextToken = page.nextToken ?? null;
+    } while (nextToken);
+    const items = data
       .filter((item) => item != null)
       .sort(
         (a, b) =>

@@ -182,6 +182,7 @@
     "addMeetingTime": "Add meeting time",
     "accommodations": "Accommodations",
     "allowReplay": "Allow replay by default",
+    "deleteSectionFailed": "The section could not be deleted. Please try again.",
     "retrySettingFailed": "Could not update the replay setting. Try again.",
     "actionsHeader": "Actions",
     "academicTerm": "Academic term",
@@ -216,7 +217,7 @@
     "curveMethod": "Curve Method",
     "curveType": "Curve type",
     "deleteSection": "Delete Section",
-    "deleteSectionConfirm": "Are you sure you want to delete this section?",
+    "deleteSectionConfirm": "Move this section to the Recycle Bin? You can restore it from there.",
     "descriptionPlaceholder": "Add a description…",
     "discuss": "Discuss",
     "dragAndDropPrompt": "Drag and drop an image here to set it as the featured image.",
@@ -426,6 +427,7 @@
       "description": "Update your display name and email address",
       "heading": "Profile Information"
     },
+    "saveError": "Your settings could not be saved. Please try again.",
     "title": "Settings"
   },
   "squads": {

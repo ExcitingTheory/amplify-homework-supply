@@ -166,6 +166,7 @@
     "campus": "校区",
     "cancel": "取消",
     "dayOfWeek": "星期",
+    "deleteSectionFailed": "无法删除该部分，请重试。",
     "detailsSaveFailed": "无法保存班级详情，请重试。",
     "editSectionDetails": "编辑班级详情",
     "endDate": "结束日期",
@@ -200,7 +201,7 @@
     "curveDebugInfo": "曲线调试：",
     "curveMethod": "曲线法",
     "deleteSection": "删除章节",
-    "deleteSectionConfirm": "您确定要删除此部分吗？",
+    "deleteSectionConfirm": "将此部分移至回收站？您可以从回收站恢复。",
     "dragAndDropPrompt": "拖拽图片到此处设置为特色图片。",
     "editTooltip": "编辑",
     "emailHeader": "电子邮件",
@@ -407,6 +408,7 @@
       "description": "更新您的显示名称和电子邮箱地址",
       "heading": "个人资料信息"
     },
+    "saveError": "无法保存您的设置，请重试。",
     "title": "设置"
   },
   "squads": {

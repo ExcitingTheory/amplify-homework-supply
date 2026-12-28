@@ -26,7 +26,11 @@
     "selectSectionHelper": "选择要分配截止日期的章节",
     "timerDescription": "计时器将在用户点击\"开始\"按钮后启动。用户在计时器结束后仍可继续操作，系统将记录作业的开始和完成时间。在计时器运行期间，倒计时将显示在屏幕顶部。",
     "timerLabel": "计时器",
-    "wholeSection": "整个章节"
+    "wholeSection": "整个章节",
+    "opensLabel": "开放时间（可选）",
+    "opensHelp": "留空则在布置后立即开放。",
+    "opensAfterDue": "必须早于截止日期。",
+    "opensOn": "{date} 开放"
   },
   "configurationManager": {
     "autoAnalyzeDescription": "启用后，PDF文件将在上传后立即发送至OpenAI进行词汇提取。",
@@ -108,7 +112,8 @@
     "columnsLayout": "列布局",
     "decreaseFontSize": "减小字体大小",
     "delete": "删除",
-    "deleteUnitConfirmation": "您确定要删除此单元吗？",
+    "deleteUnitConfirmation": "将此单元移至回收站？您可以从回收站恢复。",
+    "deleteUnitFailed": "无法删除该单元，请重试。",
     "dialogTitle": "格式",
     "draft": "草稿",
     "dueDate": "截止日期",

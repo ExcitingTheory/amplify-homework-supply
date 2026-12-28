@@ -44,7 +44,7 @@ describe("confirmed assignment due-date changes", () => {
     await confirmAssignmentDueDate(change);
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
       variables: {
-        input: { id: change.assignmentId, dueDate: change.newDueDate, _version: 4 },
+        input: { id: change.assignmentId, dueDate: change.newDueDate, availableUntil: change.newDueDate, _version: 4 },
         condition: { _version: { eq: 3 }, sectionID: { eq: "section-1" } },
       },
     }));
@@ -72,7 +72,7 @@ describe("confirmed assignment due-date changes", () => {
     await confirmAssignmentDueDate({ ...change, version: null });
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
       variables: {
-        input: { id: change.assignmentId, dueDate: change.newDueDate, _version: 1 },
+        input: { id: change.assignmentId, dueDate: change.newDueDate, availableUntil: change.newDueDate, _version: 1 },
         condition: { _version: { attributeExists: false }, sectionID: { eq: "section-1" } },
       },
     }));

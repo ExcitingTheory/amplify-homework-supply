@@ -119,9 +119,20 @@ function Settings() {
   } = useAvatarConfig();
   const botAvatarConfig = useBotAvatarConfig();
 
+  // For preferences with no error text of their own: a failed save shows the
+  // page's error message instead of looking saved.
+  const saveSettings = async (updates) => {
+    try {
+      if (!updateSettings) throw new Error("Settings are not ready");
+      await updateSettings(updates);
+    } catch (error) {
+      console.error("[Settings] Unable to save settings:", error);
+      setErrorMessage(t("settings.saveError"));
+    }
+  };
+
   const handleAvatarTierSelect = (tier) => {
-    if (!updateSettings) return;
-    updateSettings({
+    saveSettings({
       metadata: { ...metadataRef.current, avatarStyle: tier },
     });
   };
@@ -164,8 +175,7 @@ function Settings() {
   };
 
   const handleAvatarOverridesSave = (overrides, style) => {
-    if (!updateSettings) return;
-    updateSettings({
+    saveSettings({
       metadata: {
         ...metadataRef.current,
         avatarStyle: style,
@@ -175,8 +185,7 @@ function Settings() {
   };
 
   const handleBotAvatarChange = (config) => {
-    if (!updateSettings) return;
-    updateSettings({
+    saveSettings({
       metadata: {
         ...metadataRef.current,
         botAvatarStyle: config.style,
@@ -387,7 +396,13 @@ function Settings() {
       const userAttributes = await fetchUserAttributes();
       const { identityId } = await fetchAuthSession();
       setUser(userAttributes);
-      setName(userAttributes?.name || "");
+      // Accounts can have only a given and family name
+      setName(
+        userAttributes?.name ||
+          [userAttributes?.given_name, userAttributes?.family_name]
+            .filter(Boolean)
+            .join(" "),
+      );
       setEmail(userAttributes?.email || "");
       setUsername(userAttributes?.sub || "");
       setIdentityId(identityId);
@@ -613,9 +628,7 @@ function Settings() {
               <AccountPreferencesView
                 variant="bare"
                 preferences={settings}
-                onToggle={(key, value) =>
-                  updateSettings && updateSettings({ [key]: value })
-                }
+                onToggle={(key, value) => saveSettings({ [key]: value })}
                 t={t}
               />
             </AccordionDetails>
@@ -664,11 +677,9 @@ function Settings() {
                 selectedThemeId={
                   settings?.profileThemeId || settings?.editorTheme || "default"
                 }
-                onThemeSelect={(themeId) => {
-                  if (updateSettings) {
-                    updateSettings({ profileThemeId: themeId });
-                  }
-                }}
+                onThemeSelect={(themeId) =>
+                  saveSettings({ profileThemeId: themeId })
+                }
                 customThemePalette={
                   settings?.customThemePalette
                     ? typeof settings.customThemePalette === "string"
@@ -676,14 +687,12 @@ function Settings() {
                       : settings.customThemePalette
                     : null
                 }
-                onCustomPaletteSave={(palette) => {
-                  if (updateSettings) {
-                    updateSettings({
-                      profileThemeId: "custom",
-                      customThemePalette: JSON.stringify(palette),
-                    });
-                  }
-                }}
+                onCustomPaletteSave={(palette) =>
+                  saveSettings({
+                    profileThemeId: "custom",
+                    customThemePalette: JSON.stringify(palette),
+                  })
+                }
                 robotStylesUnlocked={robotStylesUnlocked}
                 avatarSeed={avatarSeed || username}
                 selectedAvatarTier={selectedAvatarTier}

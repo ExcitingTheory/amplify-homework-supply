@@ -128,7 +128,8 @@
   "sectionDetail": {
     "studentHeader": "学生",
     "enrollEmailsPlaceholder": "alice@example.com, bob@example.com",
-    "enrollFailed": "学生注册失败"
+    "enrollFailed": "学生注册失败",
+    "bulkDueDateOpens": "开放时间（可选）"
   },
   "status": {
     "complete": "完成",
@@ -215,5 +216,15 @@
   },
   "editor": {
     "anonymousUser": "匿名用户"
+  },
+  "assignmentComposer": {
+    "opens": "开放时间（可选）",
+    "opensHelp": "留空则在布置后立即开放。",
+    "assignFailed": "无法布置此单元。请重试。",
+    "opensAfterDue": "必须早于截止日期。"
+  },
+  "timingPattern": {
+    "label": "开放时间（可选）",
+    "help": "留空则在布置后立即开放。"
   }
 }

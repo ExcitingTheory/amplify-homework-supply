@@ -174,10 +174,15 @@ Instructors configure per-unit progression requirements:
 |-----------|-------|--------|
 | XP Gate | `Unit.requiredXP` | Must have minimum XP to access |
 | Badge Gate | `Unit.requiredBadgeId` | Must hold specific badge |
-| Module Gate | `Unit.requiredModuleCompletion` | Previous unit must be complete |
+| Module Gate | `Unit.requiredModuleCompletion` | Minimum percentage of the section's other assigned units completed |
 | Linear Lock | Section setting | Sequential unit progression |
 
-`ContentLockCard` component and `useContentLock()` hook enforce locks on the student side.
+The module gate is evaluated separately for each section, excluding the gated unit.
+If there are no other assigned units, the requirement is met. Without a selected
+section or while progress is loading, the gate stays locked.
+
+`ContentLockCard` and `useContentLock()` apply locks in the student interface;
+they are not server-side authorization.
 
 ---
 

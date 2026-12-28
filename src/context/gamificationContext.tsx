@@ -36,6 +36,10 @@ import { trackBadgeEarned, trackLevelUp } from "../utils/analytics";
 import { observeQueryWithPolling } from "../utils/observeQueryWithPolling";
 import { squadAction } from "../utils/squadActions";
 import {
+  sectionCompletionForUnit,
+  type SectionCompletionData,
+} from "../utils/sectionCompletion";
+import {
   gamificationReducer,
   initialState,
   actionTypes,
@@ -133,8 +137,8 @@ export interface GamificationContextValue {
 
   // ContentLock
   locks: LockStatus[];
-  isLocked: (contentId: string) => boolean;
-  getLockStatus: (contentId: string) => LockStatus | undefined;
+  isLocked: (contentId: string, section?: SectionCompletionData) => boolean;
+  getLockStatus: (contentId: string, section?: SectionCompletionData) => LockStatus | undefined;
   contentLockLoading: boolean;
 
   // Global settings (from PlatformSettings singleton)
@@ -375,12 +379,16 @@ export interface GamificationProviderProps {
   moduleNames?: Record<string, string>;
   /** Set of badge types the student has earned */
   earnedBadgeTypes?: Set<string>;
-  /** Map of moduleId → completion percent (0–100) */
-  moduleCompletionMap?: Record<string, number>;
   /** Optional sections array — pass from SectionContext to avoid duplicate subscriptions */
   sections?: any[];
   /** Optional assignments array — pass from SectionContext to avoid duplicate subscriptions */
   assignments?: any[];
+  /**
+   * Show XP toasts and chapter celebrations, and report level-ups and new
+   * badges to analytics. Off for a provider nested in another one, which
+   * already does.
+   */
+  celebrations?: boolean;
   children: React.ReactNode;
 }
 
@@ -392,9 +400,9 @@ export function GamificationProvider({
   explicitSectionID,
   moduleNames = {},
   earnedBadgeTypes = new Set(),
-  moduleCompletionMap = {},
   sections: sectionsProp,
   assignments: assignmentsProp,
+  celebrations = true,
   children,
 }: GamificationProviderProps) {
   const [state, dispatch] = useReducer(gamificationReducer, initialState);
@@ -428,10 +436,6 @@ export function GamificationProvider({
   const stableEarnedBadgeTypes = useStableByKey(
     earnedBadgeTypes,
     [...earnedBadgeTypes].sort().join(","),
-  );
-  const stableModuleCompletionMap = useStableByKey(
-    moduleCompletionMap,
-    JSON.stringify(moduleCompletionMap),
   );
 
   // Stable setter for selectedSkillId
@@ -1173,7 +1177,7 @@ export function GamificationProvider({
   const prevLevelRef = useRef<number | null>(null);
   useEffect(() => {
     const current = level?.level;
-    if (current == null) return;
+    if (!celebrations || current == null) return;
     if (prevLevelRef.current == null) {
       prevLevelRef.current = current;
       return;
@@ -1182,11 +1186,12 @@ export function GamificationProvider({
       trackLevelUp(current, computedTotalXP);
     }
     prevLevelRef.current = current;
-  }, [level?.level, computedTotalXP]);
+  }, [celebrations, level?.level, computedTotalXP]);
 
   // Emit analytics when a new (non-anti) badge is earned
   const trackedBadgesRef = useRef<Set<string> | null>(null);
   useEffect(() => {
+    if (!celebrations) return;
     const keys = new Set(
       badges
         .filter((b) => !b.isAnti)
@@ -1202,7 +1207,7 @@ export function GamificationProvider({
       }
     });
     trackedBadgesRef.current = keys;
-  }, [badges]);
+  }, [celebrations, badges]);
 
   const activeDebuffs = useMemo<ActiveDebuff[]>(() => {
     try {
@@ -1462,18 +1467,18 @@ export function GamificationProvider({
       }
       if (lock.requiredBadgeId) {
         status.requiredBadge = lock.requiredBadgeId;
-        status.hasBadge = stableEarnedBadgeTypes.has(lock.requiredBadgeId);
+        status.hasBadge =
+          stableEarnedBadgeTypes.has(lock.requiredBadgeId) ||
+          badges.some((b) => !b.isAnti && b.badgeType === lock.requiredBadgeId);
         if (!status.hasBadge) isLockedVal = true;
       }
       if (
         lock.requiredModuleCompletion != null &&
         lock.requiredModuleCompletion > 0
       ) {
-        const requiredPercent = Math.round(lock.requiredModuleCompletion * 100);
-        const currentPercent = stableModuleCompletionMap[lock.contentId] || 0;
-        status.requiredCompletion = requiredPercent;
-        status.currentCompletion = currentPercent;
-        if (currentPercent < requiredPercent) isLockedVal = true;
+        status.requiredCompletion = lock.requiredModuleCompletion;
+        status.currentCompletion = 0;
+        isLockedVal = true;
       }
       status.isLocked = isLockedVal;
       return status;
@@ -1482,7 +1487,7 @@ export function GamificationProvider({
     state.rawLocks,
     computedTotalXP,
     stableEarnedBadgeTypes,
-    stableModuleCompletionMap,
+    badges,
   ]);
 
   // ── Derived: Linear Lock (sequential by due date) ───────────────
@@ -1611,13 +1616,27 @@ export function GamificationProvider({
     return map;
   }, [locks, linearLocks]);
 
-  const isLockedFn = useCallback(
-    (contentId: string) => lockMap.get(contentId)?.isLocked ?? false,
-    [lockMap],
-  );
   const getLockStatus = useCallback(
-    (contentId: string) => lockMap.get(contentId),
-    [lockMap],
+    (contentId: string, section?: SectionCompletionData) => {
+      const status = lockMap.get(contentId);
+      if (!status || !section || status.requiredCompletion == null) return status;
+      const completion = sectionCompletionForUnit(contentId, section);
+      const otherLock =
+        (status.requiredXP != null && (status.currentXP ?? 0) < status.requiredXP) ||
+        (!!status.requiredBadge && !status.hasBadge) ||
+        linearLocks.some((lock) => lock.contentId === contentId && lock.isLocked);
+      return {
+        ...status,
+        currentCompletion: completion ?? 0,
+        isLocked: otherLock || completion == null || completion < status.requiredCompletion,
+      };
+    },
+    [lockMap, linearLocks],
+  );
+  const isLockedFn = useCallback(
+    (contentId: string, section?: SectionCompletionData) =>
+      getLockStatus(contentId, section)?.isLocked ?? false,
+    [getLockStatus],
   );
 
   // ── Loading flags ───────────────────────────────────────────────
@@ -1728,13 +1747,13 @@ export function GamificationProvider({
     <GamificationContext.Provider value={contextValue}>
       {children}
       <XPToast
-        open={currentToast != null}
+        open={celebrations && currentToast != null}
         xpAmount={currentToast?.xpAmount || 0}
         xpReason={currentToast?.xpReason || ""}
         onClose={handleToastClose}
       />
       <ChapterUnlockCelebration
-        open={chapterCelebration.open}
+        open={celebrations && chapterCelebration.open}
         chapterTitle={chapterCelebration.title}
         chapterOrder={chapterCelebration.order}
         nextChapterTitle={chapterCelebration.nextTitle}

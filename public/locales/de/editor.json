@@ -517,6 +517,7 @@
     "edit": "Bearbeiten",
     "gradeDisplay": "Note: {score}",
     "invalid": "Ungültig",
+    "noCorrectAnswer": "Keine Antwort ist als richtig markiert. Lernende können dieses Quiz erst beantworten, wenn Sie eine markieren.",
     "reset": "Zurücksetzen",
     "save": "Speichern",
     "status": "Status"
@@ -703,7 +704,8 @@
     "closePreview": "Vorschau von {name} schließen",
     "columnsLayout": "Spaltenlayout",
     "delete": "Löschen",
-    "deleteUnitConfirmation": "Sind Sie sicher, dass Sie diese Einheit löschen möchten?",
+    "deleteUnitConfirmation": "Diese Lerneinheit in den Papierkorb verschieben? Sie können sie dort wiederherstellen.",
+    "deleteUnitFailed": "Die Lerneinheit konnte nicht gelöscht werden. Bitte versuchen Sie es erneut.",
     "dialogTitle": "Format",
     "draft": "Entwurf",
     "dueDate": "Fälligkeitsdatum",

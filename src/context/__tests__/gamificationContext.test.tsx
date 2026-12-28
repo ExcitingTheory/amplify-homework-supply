@@ -18,6 +18,7 @@ import {
   useSkillTree,
   useContentLock,
 } from '../gamificationContext'
+import type { SectionCompletionData } from '../../utils/sectionCompletion'
 
 // ============================================================================
 // Helpers
@@ -149,15 +150,15 @@ function SkillTreeConsumer() {
   )
 }
 
-function ContentLockConsumer() {
+function ContentLockConsumer({ section }: { section?: SectionCompletionData }) {
   const { locks, isLocked, getLockStatus, isLoading } = useContentLock()
   return (
     <div>
       <div data-testid="lock-loading">{String(isLoading)}</div>
       <div data-testid="lock-count">{locks.length}</div>
-      <div data-testid="is-locked-unit1">{String(isLocked('unit-1'))}</div>
+      <div data-testid="is-locked-unit1">{String(isLocked('unit-1', section))}</div>
       <div data-testid="lock-status-unit1">
-        {JSON.stringify(getLockStatus('unit-1') || null)}
+        {JSON.stringify(getLockStatus('unit-1', section) || null)}
       </div>
     </div>
   )
@@ -436,6 +437,69 @@ describe('GamificationProvider', () => {
 
   // ==== ContentLock ====
   describe('ContentLock domain', () => {
+    it('evaluates completion separately for the selected section and fails closed without data', () => {
+      const client = createMockClient({
+        Unit: [{ id: 'unit-1', status: 'PUBLISHED', requiredModuleCompletion: 80, _version: 1 }],
+      })
+      const section: SectionCompletionData = {
+        sectionID: 's1',
+        studentIds: ['s1'],
+        ready: true,
+        assignments: [
+          { sectionID: 's1', unitID: 'unit-1' },
+          { sectionID: 's1', unitID: 'unit-2' },
+        ],
+        grades: [],
+      }
+      const { rerender } = render(
+        <GamificationProvider client={client} studentId="s1">
+          <ContentLockConsumer section={section} />
+        </GamificationProvider>,
+      )
+      expect(screen.getByTestId('is-locked-unit1').textContent).toBe('true')
+      expect(JSON.parse(screen.getByTestId('lock-status-unit1').textContent!)).toMatchObject({
+        requiredCompletion: 80, currentCompletion: 0,
+      })
+      const completed = {
+        ...section,
+        grades: [{ sectionID: 's1', unitID: 'unit-2', owner: 's1', complete: true }],
+      }
+      rerender(
+        <GamificationProvider client={client} studentId="s1">
+          <ContentLockConsumer section={completed} />
+        </GamificationProvider>,
+      )
+      expect(screen.getByTestId('is-locked-unit1').textContent).toBe('false')
+      rerender(
+        <GamificationProvider client={client} studentId="s1">
+          <ContentLockConsumer />
+        </GamificationProvider>,
+      )
+      expect(screen.getByTestId('is-locked-unit1').textContent).toBe('true')
+    })
+
+    it('keeps other requirements locked even after section completion is met', () => {
+      const client = createMockClient({
+        Unit: [{ id: 'unit-1', status: 'PUBLISHED', requiredModuleCompletion: 80, requiredXP: 100, _version: 1 }],
+      })
+      const section: SectionCompletionData = {
+        sectionID: 's1',
+        studentIds: ['s1'],
+        ready: true,
+        assignments: [{ sectionID: 's1', unitID: 'unit-1' }],
+        grades: [],
+      }
+      render(
+        <GamificationProvider client={client} studentId="s1">
+          <ContentLockConsumer section={section} />
+        </GamificationProvider>,
+      )
+      expect(screen.getByTestId('is-locked-unit1').textContent).toBe('true')
+      expect(JSON.parse(screen.getByTestId('lock-status-unit1').textContent!)).toMatchObject({
+        requiredCompletion: 80, currentCompletion: 100, requiredXP: 100,
+      })
+    })
+
     it('evaluates XP-based locks from Unit model fields', () => {
       const client = createMockClient({
         StudentXPLog: [

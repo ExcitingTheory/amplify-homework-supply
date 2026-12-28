@@ -65,6 +65,7 @@ export default function TabsVerticalLeft({
   value,
   setValue,
   setDrawerWidth,
+  beforePublish,
 }) {
   const t = useTranslations("editor.authoring");
   const [isResizing, setIsResizing] = React.useState(false);
@@ -277,7 +278,7 @@ export default function TabsVerticalLeft({
       </Tabs>
       <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, display: open ? "block" : "none" }}>
       <TabPanel value={value} index={0}>
-        <AssignmentConfiguration />
+        <AssignmentConfiguration beforePublish={beforePublish} />
       </TabPanel>
       <TabPanel value={value} index={1}>
         <TableOfContents />

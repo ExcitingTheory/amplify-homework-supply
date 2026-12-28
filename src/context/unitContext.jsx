@@ -16,8 +16,10 @@ import { useWorkbookCollaboration } from "../yjs/workbookHooks";
 import { trackWorkbookStarted, trackGradeSubmitted } from "../utils/analytics";
 import { getAssignmentWindowState } from "../utils/assignmentTiming";
 import { resolveRetryEnabled } from "../utils/retrySettings";
+import { useRecycleBin } from "../hooks/useRecycleBin";
 import { observeQueryWithPolling } from "../utils/observeQueryWithPolling";
 import { runGradeAction, parseServerGrade } from "../utils/gradeActions";
+import { isQuizWithoutAnswer } from "../utils/gradedBlocks";
 import { registerUnitGradingData } from "../utils/grading/browser";
 import { summarizeGradeForSave } from "../../app/actions/feedback";
 import {
@@ -25,6 +27,7 @@ import {
   computeUnitAccuracy,
 } from "../utils/unitAccuracy";
 import {
+  rankRecentGrades,
   unitReducer,
   initialState as unitInitialState,
   actionTypes,
@@ -90,7 +93,9 @@ function gradedBlockKeys(nodes = [], parentPath = "root") {
   return nodes.flatMap((node, index) => {
     const path = `${parentPath}.${index}`;
     return [
-      ...(gradedBlockTypes.includes(node.type) ? [node.key ?? path] : []),
+      ...(gradedBlockTypes.includes(node.type) && !isQuizWithoutAnswer(node)
+        ? [node.key ?? path]
+        : []),
       ...gradedBlockKeys(node.children, path),
     ];
   });
@@ -151,6 +156,7 @@ const UnitProvider = ({ children, id }) => {
   );
 
   const router = useRouter();
+  const { softDelete } = useRecycleBin();
 
   // const [featuredImageUrl, setFeaturedImageUrl] = React.useState(null);
 
@@ -432,6 +438,8 @@ const UnitProvider = ({ children, id }) => {
         gradeStateRef.current = newGrade;
         pendingGradeIdRef.current = newGrade.id;
         dispatch({ type: actionTypes.SET_GRADE, payload: newGrade });
+        // A new attempt starts from zero, not from the last one's count.
+        dispatch({ type: actionTypes.SET_FINISHED_QUESTIONS, payload: 0 });
         noteGradeProgressRef.current?.(newGrade);
 
         trackWorkbookStarted(id, sectionId || undefined);
@@ -843,16 +851,7 @@ const UnitProvider = ({ children, id }) => {
       }
 
       // Handle recent grades (top 5 completed, sorted by accuracy then date)
-      const sortedCompletedGrades = completedGrades
-        .sort((a, b) => {
-          if (b.accuracy !== a.accuracy) {
-            return (b.accuracy || 0) - (a.accuracy || 0);
-          }
-          return (
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-          );
-        })
-        .slice(0, 5);
+      const sortedCompletedGrades = rankRecentGrades(completedGrades);
 
       dispatch({
         type: actionTypes.GRADE_SUBSCRIPTION_UPDATE,
@@ -1549,19 +1548,14 @@ const UnitProvider = ({ children, id }) => {
 
   const handleDelete = React.useCallback(async () => {
     /**
-     * This deletes the unit from the database.
+     * Moves the unit to the Recycle Bin, where it can be restored.
      * It is called from the Editor component.
-     * It is passed to the Editor component through the unit context.
+     * It is passed to the Editor component through the unit context, and
+     * rejects if the unit could not be deleted.
      */
-    const currentUnit = unitRef.current;
-    try {
-      const client = getAmplifyClient();
-      await client.models.Unit.delete({ id: currentUnit.id });
-      router.push(`/units`);
-    } catch (errors) {
-      console.error(errors);
-    }
-  }, [router]);
+    await softDelete("Unit", unitRef.current.id);
+    router.push(`/units`);
+  }, [router, softDelete]);
 
   const saveDescription = React.useCallback(
     async (description) => {

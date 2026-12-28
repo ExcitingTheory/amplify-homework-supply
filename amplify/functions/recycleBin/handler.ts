@@ -217,14 +217,15 @@ export const handler: Handler = async (event) => {
   if (!username) {
     return { success: false, message: "Unauthorized: no authenticated user" };
   }
+  const isAdmin = callerGroups(identity).includes("Admins");
 
   try {
     switch (fieldName) {
       case "softDelete":
-        return await handleSoftDelete(client, args, username);
+        return await handleSoftDelete(client, args, username, isAdmin);
 
       case "restoreRecord":
-        return await handleRestore(client, args, username);
+        return await handleRestore(client, args, username, isAdmin);
 
       case "permanentDelete":
         return await handlePermanentDelete(
@@ -260,10 +261,22 @@ export const handler: Handler = async (event) => {
 // Operation Handlers
 // ============================================================================
 
+/** Owners are stored as "sub::username"; the API may return either form. */
+function ownsRecord(owner: string | null | undefined, username: string): boolean {
+  return !!owner && owner.split("::").includes(username);
+}
+
+function callerGroups(identity: any): string[] {
+  const groups = identity?.groups ?? identity?.claims?.["cognito:groups"];
+  return Array.isArray(groups) ? groups : [];
+}
+
 async function handleSoftDelete(
   client: any,
   args: { modelName: string; id: string },
   username: string,
+  // Admins may already update and delete these models directly.
+  isAdmin: boolean,
 ) {
   const { modelName, id } = args;
 
@@ -284,7 +297,7 @@ async function handleSoftDelete(
     return { success: false, message: "Record not found" };
   }
 
-  if (record.owner !== username) {
+  if (!isAdmin && !ownsRecord(record.owner, username)) {
     return { success: false, message: "Unauthorized: not the record owner" };
   }
 
@@ -330,6 +343,8 @@ async function handleRestore(
   client: any,
   args: { modelName: string; id: string },
   username: string,
+  // Admins may already update and delete these models directly.
+  isAdmin: boolean,
 ) {
   const { modelName, id } = args;
 
@@ -348,7 +363,7 @@ async function handleRestore(
     return { success: false, message: "Record not found" };
   }
 
-  if (record.owner !== username) {
+  if (!isAdmin && !ownsRecord(record.owner, username)) {
     return { success: false, message: "Unauthorized: not the record owner" };
   }
 
@@ -419,7 +434,7 @@ async function handlePermanentDelete(
     return { success: false, message: "Record not found" };
   }
 
-  if (record.owner !== username) {
+  if (!ownsRecord(record.owner, username)) {
     return { success: false, message: "Unauthorized: not the record owner" };
   }
 
@@ -811,7 +826,7 @@ async function softDeleteFileDocument(
   username: string,
 ): Promise<boolean> {
   const document = await getDocumentFor(client, file);
-  if (!document || document.deletedAt || document.owner !== username) return false;
+  if (!document || document.deletedAt || !ownsRecord(document.owner, username)) return false;
   if (await otherLiveFileUses(client, document.id, file.id)) return false;
 
   await client.graphql({
@@ -838,7 +853,7 @@ async function restoreFileDocument(
   const document = await getDocumentFor(client, file);
   if (
     !document ||
-    document.owner !== username ||
+    !ownsRecord(document.owner, username) ||
     !sameInstant(document.deletedAt, file.deletedAt)
   ) {
     return false;
@@ -874,7 +889,7 @@ async function permanentlyDeleteFileDocument(
     const document = await getDocumentFor(client, file);
     if (
       !document ||
-      document.owner !== username ||
+      !ownsRecord(document.owner, username) ||
       !sameInstant(document.deletedAt, file.deletedAt) ||
       (await otherLiveFileUses(client, document.id, file.id))
     ) {

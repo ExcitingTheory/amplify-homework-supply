@@ -12,6 +12,7 @@ import { fetchAuthSession } from "aws-amplify/auth/server";
 import { getServerClient } from "@/utils/amplifyServerClient";
 import { runWithAmplifyServerContext } from "@/utils/amplifyServerUtils";
 import { unitDraftKey } from "@/utils/unitDraftPaths";
+import { canCreateUnits } from "@/utils/unitAccess";
 import {
   S3Client,
   CopyObjectCommand,
@@ -46,6 +47,7 @@ async function sessionCaller(): Promise<{
   sub: string;
   username?: string;
   identityId: string;
+  groups: string[];
 } | null> {
   try {
     const session = await runWithAmplifyServerContext({
@@ -57,10 +59,12 @@ async function sessionCaller(): Promise<{
     const identityId = session?.identityId;
     if (!sub || !identityId) return null;
     const username = payload?.["cognito:username"];
+    const groups = payload?.["cognito:groups"];
     return {
       sub,
       username: typeof username === "string" ? username : undefined,
       identityId,
+      groups: Array.isArray(groups) ? groups.map(String) : [],
     };
   } catch {
     return null;
@@ -87,6 +91,9 @@ export async function forkUnit(
   const caller = await sessionCaller();
   if (!caller || caller.identityId !== currentIdentityId) {
     return { success: false, error: "Sign in again to copy this unit" };
+  }
+  if (!canCreateUnits(caller.groups)) {
+    return { success: false, error: "Only instructors can copy units" };
   }
 
   const client = getServerClient();

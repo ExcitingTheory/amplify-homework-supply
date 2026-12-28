@@ -1,4 +1,5 @@
 import * as Y from "yjs";
+import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import {
   CollabWriteConflictError,
@@ -78,6 +79,53 @@ const unitContent = JSON.stringify({
 });
 
 describe("seedCollabUnitHistory", () => {
+  it("seeds and projects Unit content through the sandbox tsx loader", () => {
+    const output = execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `
+          import { readFileSync } from "node:fs";
+          import { tsImport } from "tsx/esm/api";
+          const { seedCollabUnitHistory } = await tsImport("./amplify/seed/collabHistorySeed.ts", import.meta.url);
+          const objects = new Map();
+          const store = {
+            get: async (key) => objects.get(key) ?? null,
+            put: async (key, body) => objects.set(key, { body, etag: key }),
+          };
+          const content = readFileSync(0, "utf8");
+          const results = await seedCollabUnitHistory("sandbox", [{ id: "unit-1", content }], store);
+          const checkpoint = [...objects].find(([key]) => key.includes("/ckpt/"))[1].body;
+          process.stdout.write(JSON.stringify({ results, checkpoint: Buffer.from(checkpoint).toString("base64") }));
+        `,
+      ],
+      { input: unitContent, encoding: "utf8" },
+    );
+    const { results, checkpoint } = JSON.parse(output);
+    expect(results).toEqual([{ id: "unit-1", status: "migrated" }]);
+    const projection = execFileSync(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        "--input-type=module",
+        "-e",
+        `
+          import { readFileSync } from "node:fs";
+          import { projectLexicalYjsUpdate } from "./amplify/functions/shared/collabLexical.ts";
+          const update = Buffer.from(readFileSync(0, "utf8"), "base64");
+          process.stdout.write(JSON.stringify(projectLexicalYjsUpdate(update)));
+        `,
+      ],
+      { input: checkpoint, encoding: "utf8" },
+    );
+    const projected = JSON.parse(projection);
+    expect(projected.root.children[0].children[0].text).toBe(
+      "Seeded collaboration content",
+    );
+  });
+
   it("writes a readable initial checkpoint and manifest for seeded Unit content", async () => {
     const store = new MemoryStore();
     const [result] = await seedCollabUnitHistory(

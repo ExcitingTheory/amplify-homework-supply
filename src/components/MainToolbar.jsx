@@ -68,7 +68,7 @@ import {
   DialogActions,
   Menu,
 } from "@mui/material";
-import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { Help, Settings } from "@mui/icons-material";
 import { getAmplifyClient } from "../utils/amplifyClient";
 import { joinSection } from "../../app/actions/section";
@@ -558,7 +558,7 @@ export default function MainToolbar({ children }) {
   const t = useTranslations("common");
   const tComponents = useTranslations("components");
   const tEditorAuth = useTranslations("editor.authoring");
-  const { level, sectionLevel } = useXP();
+  const { level } = useXP();
   const { streak } = useProgress();
   const { mySquad } = useSquad();
   const { openPanel } = useNotifications();
@@ -688,8 +688,6 @@ export default function MainToolbar({ children }) {
 
   const router = useRouter();
   const currentPathname = usePathname();
-  const currentSearchParams = useSearchParams();
-  const hasSectionParam = Boolean(currentSearchParams.get("sectionId"));
   const usesContextualToolbarSearch =
     currentPathname?.includes("/workbook/") ||
     currentPathname?.includes("/unit/");
@@ -1059,10 +1057,14 @@ export default function MainToolbar({ children }) {
         {isCurrent &&
           sectionHeadings
             .filter((heading) => {
+              // Students have no roster, gradebook or leaderboard tab
               if (!isInstructorOrAdmin) {
-                return heading.id !== "nav-section-students";
+                return heading.id === "nav-section-assignments";
               }
-              return true;
+              return (
+                heading.id !== "nav-section-leaderboard" ||
+                section.leaderboardEnabled === true
+              );
             })
             .map((heading) => (
               <ListItem key={heading.id} disablePadding>
@@ -1630,7 +1632,7 @@ export default function MainToolbar({ children }) {
           showEmpty={!isInstructorOrAdmin}
         />
         <LevelBadge
-          level={hasSectionParam ? sectionLevel : level}
+          level={level}
           showProgress={false}
         />
         <IconButton
@@ -1983,7 +1985,7 @@ export default function MainToolbar({ children }) {
             showEmpty={!isInstructorOrAdmin}
           />
           <LevelBadge
-            level={hasSectionParam ? sectionLevel : level}
+            level={level}
             showProgress={false}
           />
         </Box>

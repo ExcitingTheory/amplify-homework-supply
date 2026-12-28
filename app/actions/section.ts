@@ -92,7 +92,8 @@ export async function createSection(
     const { data, errors } = await (client as any).mutations.createSectionGroup(
       {
         name: name.trim(),
-        description: description?.trim() || null,
+        // Required by the API: null fails, an empty one is fine
+        description: description?.trim() ?? "",
       },
     );
 

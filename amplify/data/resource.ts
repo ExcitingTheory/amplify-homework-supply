@@ -749,6 +749,7 @@ const rawSchemaDefinition = {
       _lastChangedAt: a.timestamp(),
       _deleted: a.boolean(),
       // Ownership
+      // "create" for the owner stays: it stamps a new unit with its owner.
       owner: a
         .string()
         .authorization((allow) => [
@@ -802,11 +803,12 @@ const rawSchemaDefinition = {
       deletedBy: a.string(),
     })
     .authorization((allow) => [
-      // Owners (creators - typically Instructors) have full control
-      allow.owner(),
+      // Owners have full control of their units. Owning is not a way to create
+      // one: that would let any signed-in user do it.
+      allow.owner().to(["read", "update", "delete"]),
       // Admins have full access
       allow.group("Admins").to(["create", "read", "update", "delete"]),
-      // Instructors can create new units
+      // Instructors can create new units (see also custom/unitCreateGuard)
       allow.group("Instructors").to(["create"]),
       // Learners can read all units (for published/assigned content)
       allow.group("Learners").to(["read"]),

@@ -100,7 +100,8 @@ function ProgressRing({ module }: { module: ModuleProgress }) {
 
   return (
     <Link
-      href={`/unit/${module.moduleId}`}
+      // A module is a class section
+      href={`/section/${module.moduleId}`}
       style={{ textDecoration: 'none', color: 'inherit' }}
     >
       {content}

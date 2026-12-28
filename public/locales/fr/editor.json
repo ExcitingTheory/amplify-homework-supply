@@ -427,6 +427,7 @@
     "edit": "Modifier",
     "gradeDisplay": "Note : {score}",
     "invalid": "Invalide",
+    "noCorrectAnswer": "Aucune réponse n'est marquée comme correcte. Les élèves ne peuvent pas répondre à ce quiz tant que vous n'en avez pas coché une.",
     "reset": "Réinitialiser",
     "save": "Enregistrer",
     "status": "Statut"
@@ -561,7 +562,8 @@
     "closePreview": "Fermer l'aperçu de {name}",
     "columnsLayout": "Disposition en colonnes",
     "delete": "Supprimer",
-    "deleteUnitConfirmation": "Êtes-vous sûr de vouloir supprimer cette unité ?",
+    "deleteUnitConfirmation": "Déplacer cette unité vers la corbeille ? Vous pourrez la restaurer depuis celle-ci.",
+    "deleteUnitFailed": "L'unité n'a pas pu être supprimée. Veuillez réessayer.",
     "dialogTitle": "Format",
     "draft": "Brouillon",
     "dueDate": "Date limite",

@@ -25,10 +25,10 @@ import AddIcon from "@mui/icons-material/Add";
 import UndoIcon from "@mui/icons-material/Undo";
 import { getNextClassDate } from "@/utils/classSchedule";
 import {
-  BUILT_IN_TIMING_PATTERNS,
-  resolveTimingWindow,
+  buildAssignmentDates,
+  opensAfterDue,
+  toLocalInputValue,
 } from "@/utils/assignmentTiming";
-import { TimingPatternPicker } from "@/components/TimingPatternPicker";
 
 /**
  * AssignmentComposer: Reusable component for creating assignments
@@ -59,7 +59,10 @@ export function AssignmentComposer({
     selectedSectionIds || [],
   );
   const [dueDate, setDueDate] = useState("");
-  const [retryEnabled, setRetryEnabled] = useState(true);
+  // Retries are a setting of the unit; null means leave it as it is.
+  const [retryChoice, setRetryChoice] = useState(null);
+  const retryEnabled = retryChoice ?? unit?.retryEnabled ?? true;
+  const [failed, setFailed] = useState(false);
   const [publishFirst, setPublishFirst] = useState(false);
   const [creating, setCreating] = useState(false);
   const [lastCreatedAssignments, setLastCreatedAssignments] = useState([]);
@@ -70,9 +73,9 @@ export function AssignmentComposer({
   const [creatingSection, setCreatingSection] = useState(false);
   const [selectedStudentId, setSelectedStudentId] = useState(null);
   const [studentOptions, setStudentOptions] = useState([]);
-  const [timingPattern, setTimingPattern] = useState(
-    BUILT_IN_TIMING_PATTERNS[0],
-  );
+  // Empty means the work opens as soon as it is assigned.
+  const [opensAt, setOpensAt] = useState("");
+  const opensTooLate = opensAfterDue(opensAt, dueDate);
 
   // Merge server-provided sections with any created inline before the parent's
   // subscription has had a chance to refresh its own `sections` prop.
@@ -90,17 +93,16 @@ export function AssignmentComposer({
     setCreatingSection(true);
     try {
       const client = getAmplifyClient();
-      const { data: platformSettings, errors: settingsErrors } =
-        await client.models.PlatformSettings.list({ limit: 1 });
-      if (settingsErrors?.length)
-        throw new Error(
-          settingsErrors[0]?.message || "Failed to load section defaults",
-        );
-      const defaultLocation = platformSettings?.find((setting) => setting != null)
-        ?.defaultSectionLocation;
-      const { data: newSection, errors } = await client.models.Section.create({
-        name,
-        location: defaultLocation,
+      // The backend creates the section's instructor and learner groups and
+      // its join code; a bare Section record has none, so nobody could join
+      // it or be graded in it. It also fills in the default location.
+      const { data, errors: createErrors } =
+        await client.mutations.createSectionGroup({ name, description: "" });
+      if (createErrors?.length)
+        throw new Error(createErrors[0]?.message || "Failed to create section");
+      const created = typeof data === "string" ? JSON.parse(data) : data;
+      const { data: newSection, errors } = await client.models.Section.get({
+        id: created?.sectionId,
       });
       if (errors?.length)
         throw new Error(errors[0]?.message || "Failed to create section");
@@ -134,7 +136,7 @@ export function AssignmentComposer({
         date.setHours(23, 59, 0, 0);
       }
 
-      return date.toISOString().split("T")[0];
+      return toLocalInputValue(date);
     },
     [selectedSections, sections],
   );
@@ -187,18 +189,50 @@ export function AssignmentComposer({
     }
 
     setCreating(true);
+    setFailed(false);
     try {
       const client = getAmplifyClient();
       const createdIds = [];
-      const dueDateISO = dueDate;
+      let unitVersion = unit._version;
 
       // Handle publish first if needed
       if (publishFirst && unit.status !== "PUBLISHED") {
-        await client.models.Unit.update({
-          id: unit.id,
-          status: "PUBLISHED",
-          _version: unit._version,
-        });
+        // publishUnit copies the lesson to where students read it from; the
+        // status alone would leave them an empty workbook.
+        const { data: published, errors: publishErrors } =
+          await client.mutations.publishUnit({ unitId: unit.id });
+        const result =
+          typeof published === "string" ? JSON.parse(published) : published;
+        if (publishErrors?.length || !result?.success)
+          throw new Error(
+            publishErrors?.[0]?.message || "Failed to publish the unit",
+          );
+        const { data: fresh } = await client.models.Unit.get({ id: unit.id });
+        const { data: updated, errors: statusErrors } =
+          await client.models.Unit.update({
+            id: unit.id,
+            status: "PUBLISHED",
+            _version: fresh?._version ?? unit._version,
+          });
+        if (statusErrors?.length)
+          throw new Error(
+            statusErrors[0]?.message || "Failed to publish the unit",
+          );
+        unitVersion = updated?._version ?? unitVersion;
+      }
+
+      if (retryEnabled !== (unit.retryEnabled ?? true)) {
+        const { data: updated, errors: retryErrors } =
+          await client.models.Unit.update({
+            id: unit.id,
+            retryEnabled,
+            _version: unitVersion,
+          });
+        if (retryErrors?.length)
+          throw new Error(
+            retryErrors[0]?.message || "Failed to save the retry setting",
+          );
+        unitVersion = updated?._version ?? unitVersion;
       }
 
       // Create assignments for each selected section
@@ -207,26 +241,18 @@ export function AssignmentComposer({
           typeof sectionRef === "string" ? sectionRef : sectionRef?.id;
         if (!sectionId) continue;
         const section = sections.find((item) => item?.id === sectionId);
-        const timingWindow = resolveTimingWindow(
-          timingPattern,
-          dueDateISO,
-          section?.classSchedule || [],
-        );
-        const assignment = await client.models.Assignment.create({
+        const { data: assignment, errors } =
+          await client.models.Assignment.create({
           unitID: unit.id,
           sectionID: sectionId,
           studentID: selectedStudentId || undefined,
-          dueDate: timingWindow.availableUntil.toISOString(),
-          availableFrom: timingWindow.availableFrom.toISOString(),
-          availableUntil: timingWindow.availableUntil.toISOString(),
-          allowLateCompletion: timingWindow.allowLateCompletion,
-          timingPatternId: timingPattern.id,
-          retryEnabled,
+          ...buildAssignmentDates({ dueDate, opensAt }),
         });
-
-        if (assignment?.id) {
-          createdIds.push(assignment.id);
-        }
+        if (errors?.length || !assignment)
+          throw new Error(
+            errors?.[0]?.message || "Failed to create the assignment",
+          );
+        createdIds.push(assignment.id);
 
         // Update Unit.learners group to include this section's students
         if (section && section.students) {
@@ -238,7 +264,7 @@ export function AssignmentComposer({
           await client.models.Unit.update({
             id: unit.id,
             learners: newLearners,
-            _version: unit._version,
+            _version: unitVersion,
           });
         }
       }
@@ -250,7 +276,8 @@ export function AssignmentComposer({
       setUnit(selectedUnit || null);
       setSelectedSections(selectedSectionIds || []);
       setDueDate("");
-      setRetryEnabled(true);
+      setOpensAt("");
+      setRetryChoice(null);
       setPublishFirst(false);
 
       if (onSuccess) {
@@ -260,6 +287,7 @@ export function AssignmentComposer({
       onClose?.();
     } catch (error) {
       console.error("Error creating assignments:", error);
+      setFailed(true);
     } finally {
       setCreating(false);
     }
@@ -271,15 +299,10 @@ export function AssignmentComposer({
     try {
       const client = getAmplifyClient();
       for (const assignmentId of lastCreatedAssignments) {
-        const assignment = await client.models.Assignment.observeQuery({
-          filter: { id: { eq: assignmentId } },
-        })
-          .toPromise()
-          .then((result) => result.items?.[0]);
-
-        if (assignment) {
-          await client.models.Assignment.delete({ id: assignmentId });
-        }
+        const { errors } = await client.models.Assignment.delete({
+          id: assignmentId,
+        });
+        if (errors?.length) throw new Error(errors[0]?.message);
       }
 
       setLastCreatedAssignments([]);
@@ -385,11 +408,26 @@ export function AssignmentComposer({
 
           <TextField
             label={t("assignmentComposer.dueDate", "Due Date")}
-            type="date"
+            type="datetime-local"
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
             InputLabelProps={{ shrink: true }}
             disabled={creating}
+          />
+
+          <TextField
+            label={t("assignmentComposer.opens", "Opens (optional)")}
+            type="datetime-local"
+            value={opensAt}
+            onChange={(e) => setOpensAt(e.target.value)}
+            InputLabelProps={{ shrink: true }}
+            disabled={creating}
+            error={opensTooLate}
+            helperText={
+              opensTooLate
+                ? t("assignmentComposer.opensAfterDue")
+                : t("assignmentComposer.opensHelp")
+            }
           />
 
           {/* Quick due-date chips */}
@@ -418,7 +456,7 @@ export function AssignmentComposer({
             control={
               <Switch
                 checked={retryEnabled}
-                onChange={(e) => setRetryEnabled(e.target.checked)}
+                onChange={(e) => setRetryChoice(e.target.checked)}
                 disabled={creating}
               />
             }
@@ -438,6 +476,15 @@ export function AssignmentComposer({
             />
           )}
 
+          {failed && (
+            <Alert severity="error">
+              {t(
+                "assignmentComposer.assignFailed",
+                "Could not assign this unit. Please try again.",
+              )}
+            </Alert>
+          )}
+
           {/* Assignment preview */}
           {selectedSections.length > 0 && dueDate && (
             <Alert severity="info">
@@ -448,7 +495,7 @@ export function AssignmentComposer({
                 {selectedSections.map((section) => (
                   <Chip
                     key={section.id}
-                    label={`${section.name} - Due ${dueDate}`}
+                    label={`${section.name} - Due ${new Date(dueDate).toLocaleString()}`}
                     size="small"
                   />
                 ))}
@@ -463,7 +510,11 @@ export function AssignmentComposer({
             <Button
               onClick={createAssignments}
               disabled={
-                creating || !unit || selectedSections.length === 0 || !dueDate
+                creating ||
+                !unit ||
+                selectedSections.length === 0 ||
+                !dueDate ||
+                opensTooLate
               }
               variant="contained"
               startIcon={<AddIcon />}
@@ -567,23 +618,26 @@ export function AssignmentComposer({
 
             <TextField
               label={t("assignmentComposer.dueDate", "Due Date")}
-              type="date"
+              type="datetime-local"
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
               InputLabelProps={{ shrink: true }}
               disabled={creating}
             />
 
-            <TimingPatternPicker
-              value={timingPattern}
-              onChange={setTimingPattern}
+            <TextField
+              label={t("assignmentComposer.opens", "Opens (optional)")}
+              type="datetime-local"
+              value={opensAt}
+              onChange={(e) => setOpensAt(e.target.value)}
+              InputLabelProps={{ shrink: true }}
               disabled={creating}
-            />
-
-            <TimingPatternPicker
-              value={timingPattern}
-              onChange={setTimingPattern}
-              disabled={creating}
+              error={opensTooLate}
+              helperText={
+                opensTooLate
+                  ? t("assignmentComposer.opensAfterDue")
+                  : t("assignmentComposer.opensHelp")
+              }
             />
 
             <Autocomplete
@@ -654,7 +708,7 @@ export function AssignmentComposer({
               control={
                 <Switch
                   checked={retryEnabled}
-                  onChange={(e) => setRetryEnabled(e.target.checked)}
+                  onChange={(e) => setRetryChoice(e.target.checked)}
                   disabled={creating}
                 />
               }
@@ -677,6 +731,15 @@ export function AssignmentComposer({
               />
             )}
 
+            {failed && (
+              <Alert severity="error">
+                {t(
+                  "assignmentComposer.assignFailed",
+                  "Could not assign this unit. Please try again.",
+                )}
+              </Alert>
+            )}
+
             {/* Assignment preview */}
             {selectedSections.length > 0 && dueDate && (
               <Alert severity="info">
@@ -687,7 +750,7 @@ export function AssignmentComposer({
                   {selectedSections.map((section) => (
                     <Chip
                       key={section.id}
-                      label={`${section.name} - Due ${dueDate}`}
+                      label={`${section.name} - Due ${new Date(dueDate).toLocaleString()}`}
                       size="small"
                     />
                   ))}
@@ -704,7 +767,11 @@ export function AssignmentComposer({
           <Button
             onClick={createAssignments}
             disabled={
-              creating || !unit || selectedSections.length === 0 || !dueDate
+              creating ||
+              !unit ||
+              selectedSections.length === 0 ||
+              !dueDate ||
+              opensTooLate
             }
             variant="contained"
             startIcon={<AddIcon />}

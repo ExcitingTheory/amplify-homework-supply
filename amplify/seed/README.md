@@ -41,6 +41,8 @@ The seed script ([seed.ts](./seed.ts)) creates:
 - `instructor2@example.com` → Instructors group
 - `student1@example.com` → Learners group
 - `student2@example.com` → Learners group
+- `student3@example.com` → Learners group
+- `student4@example.com` → Learners group
 
 Each user receives a unique password derived from the private
 `TEST_USER_PASSWORD_SEED`; individual passwords are never logged or displayed.
@@ -48,17 +50,32 @@ Each user receives a unique password derived from the private
 ### **Sample Data**
 - **5 vocabulary words** (Japanese + Biology terms)
 - **3 practice questions** (with choices and answers)
-- **4 curriculum units** (Japanese, Biology, Draft unit, AI Biology Exercise)
-- **3 initial MQTT/Yjs histories** for the content-bearing Japanese, Biology, and AI exercise units
+- **5 published units** (Japanese Greetings, Photosynthesis, Advanced Japanese Verbs, AI Biology Exercise, and Japanese Numbers, which is left unassigned)
+- **5 initial MQTT/Yjs histories**, one per unit
 - **2 class sections** (JPN101-P1, BIO101-P3)
-- **4 assignments** (with due dates)
-- **3 grade submissions** (completed, in-progress, not started)
+- **4 assignments**; see [Homework dates](#homework-dates)
+- **9 grade submissions** across four students, including three attempts by student2
 - **3 file metadata records** (audio, images, protected files)
 - **2 documents** (PDFs for analysis testing)
 - **1 parsed content** (extracted vocabulary/questions)
 - **User settings** (preferences for test users)
 - **Student answers** (`GradeResponse` items, one per question) with real
   recordings and handwriting; see [Student answers](#student-answers)
+
+### Homework dates
+
+Homework follows the app's rule: it is due by its due date and opens as soon as
+it is assigned, unless it has an opening date. All times are Pacific.
+
+| Unit | Class | Opens | Due (11:59 PM) |
+| --- | --- | --- | --- |
+| Japanese Greetings | Japanese 101 | when assigned | in 7 days |
+| Advanced Japanese Verbs | Japanese 101 | in 7 days, 8:00 AM | in 14 days |
+| Photosynthesis | Biology 101 | when assigned | in 7 days |
+| AI Biology Exercise | Biology 101 | when assigned | in 14 days |
+
+Thoth homework is self-paced and has no due date. Dates come from
+[`seedDates.ts`](./seedDates.ts).
 
 ### Section metadata and defaults
 
@@ -67,7 +84,8 @@ campuses, buildings, rooms, and recurring meeting times in `America/Los_Angeles`
 When Thoth seeding is enabled, its section demonstrates a location without a
 building or room. Term dates are calculated from the UTC seed date: the current
 six-month semester for Japanese, four-month trimester for Biology, and
-three-month quarter for Thoth.
+three-month quarter for Thoth. A term is stretched when the seed runs near its
+start or end, so seeded answers and due dates always fall while the class runs.
 
 Japanese inherits the platform's outside-date work policy. Biology allows
 outside-date work but flags it for instructor review; Thoth explicitly accepts

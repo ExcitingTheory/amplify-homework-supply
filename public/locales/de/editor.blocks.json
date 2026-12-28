@@ -105,6 +105,7 @@
     "edit": "Bearbeiten",
     "gradeDisplay": "Note: {score}",
     "invalid": "Ungültig",
+    "noCorrectAnswer": "Keine Antwort ist als richtig markiert. Lernende können dieses Quiz erst beantworten, wenn Sie eine markieren.",
     "reset": "Zurücksetzen",
     "save": "Speichern",
     "status": "Status"

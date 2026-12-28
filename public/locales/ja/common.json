@@ -128,7 +128,8 @@
   "sectionDetail": {
     "studentHeader": "学生",
     "enrollEmailsPlaceholder": "alice@example.com, bob@example.com",
-    "enrollFailed": "受講生の登録に失敗しました"
+    "enrollFailed": "受講生の登録に失敗しました",
+    "bulkDueDateOpens": "公開日時（任意）"
   },
   "status": {
     "complete": "完了しました",
@@ -215,5 +216,15 @@
   },
   "editor": {
     "anonymousUser": "匿名ユーザー"
+  },
+  "assignmentComposer": {
+    "opens": "公開日時（任意）",
+    "opensHelp": "空欄の場合、割り当てるとすぐに公開されます。",
+    "assignFailed": "このユニットを割り当てられませんでした。もう一度お試しください。",
+    "opensAfterDue": "期限より前の日時にしてください。"
+  },
+  "timingPattern": {
+    "label": "公開日時（任意）",
+    "help": "空欄の場合、割り当てるとすぐに公開されます。"
   }
 }

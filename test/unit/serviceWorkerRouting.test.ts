@@ -8,6 +8,7 @@ vi.mock("serwist", () => {
   class Strategy {
     options: any;
     handle = vi.fn();
+    matchPrecache = vi.fn();
     constructor(options?: any) {
       this.options = options;
       strategies.push(this);
@@ -44,6 +45,7 @@ describe("service worker request routing", () => {
     cacheDelete.mockResolvedValue(true);
     networkFetch.mockResolvedValue(networkResponse);
     vi.stubGlobal("self", {
+      __SW_MANIFEST: [{ url: "/_next/static/build-1/_buildManifest.js", revision: null }],
       __CDN_DOMAIN__: "cdn.example.com",
       addEventListener(type: string, handler: typeof fetchHandler & typeof activateHandler) {
         if (type === "fetch") fetchHandler = handler;
@@ -122,6 +124,27 @@ describe("service worker request routing", () => {
     });
     const response = await respondWith.mock.calls[0][0];
     expect(response.status).toBe(503);
+  });
+
+  it("stores the offline page at install and serves it when a workbook can't load", async () => {
+    const worker = strategies.find((s) => s.options?.precacheEntries);
+    expect(worker.options.precacheEntries).toContainEqual({
+      url: "/offline",
+      revision: "/_next/static/build-1/_buildManifest.js",
+    });
+
+    const offlinePage = new Response("offline page");
+    worker.matchPrecache.mockResolvedValue(offlinePage);
+    networkFetch.mockRejectedValue(new TypeError("offline"));
+    vi.stubGlobal("caches", {
+      open: vi.fn().mockResolvedValue({ match: vi.fn() }),
+      match: vi.fn().mockResolvedValue(undefined),
+    });
+    const respondWith = vi.fn();
+    const request = { method: "GET", mode: "navigate", url: "https://app.test/workbook/abc-123" };
+    fetchHandler({ request: request as Request, respondWith });
+    expect(await respondWith.mock.calls[0][0]).toBe(offlinePage);
+    expect(worker.matchPrecache).toHaveBeenCalledWith("/offline");
   });
 
   it("removes earlier media caches on activation", async () => {

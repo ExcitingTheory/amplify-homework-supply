@@ -56,6 +56,7 @@ import {
   modelNameFromStackId,
 } from "./custom/dataStackWaveOrder/resource";
 import { CfKeyRotationConstruct } from "./custom/cfKeyRotation/resource";
+import { restrictUnitCreation } from "./custom/unitCreateGuard/resource";
 import { CollabTicketPublicKey } from "./custom/collabIot/publicKey";
 import { applyConnectionIndexMigration } from "./custom/collabIot/connectionIndexMigration";
 import { ApplySyncConfigConstruct } from "./custom/applySyncConfig/resource";
@@ -185,6 +186,9 @@ grantGroupRolesOwnerStorageAccess();
 
 const dataStack = backend.data.resources.cfnResources.cfnGraphqlApi.stack;
 const apiId = backend.data.resources.cfnResources.cfnGraphqlApi.attrApiId;
+
+// Students work through units; only instructors and admins make them.
+restrictUnitCreation(backend.data.resources.cfnResources.cfnResolvers);
 const collabTicketSigningKey = new kms.Key(
   dataStack,
   "CollabTicketSigningKey",
@@ -3290,8 +3294,12 @@ if (gradeTable) {
       bisectBatchOnError: true,
       onFailure: new SqsDlq(gradeRollupDlq),
       filters: [
+        // A grade is created unfinished and completed by a later update, so
+        // INSERT alone misses almost every completion. The handler counts
+        // each grade once, when it first becomes complete.
         lambda.FilterCriteria.filter({
-          eventName: lambda.FilterRule.isEqual("INSERT"),
+          eventName: lambda.FilterRule.or("INSERT", "MODIFY"),
+          dynamodb: { NewImage: { complete: { BOOL: [true] } } },
         }),
       ],
     }),
@@ -3390,6 +3398,27 @@ const notificationCronAppSyncPolicy = new Policy(
 );
 backend.notificationCronHandler.resources.lambda.role?.attachInlinePolicy(
   notificationCronAppSyncPolicy,
+);
+
+// Due date reminders go to each student in the class, read from its learners
+// group.
+backend.notificationCronHandler.addEnvironment(
+  "USER_POOL_ID",
+  backend.auth.resources.userPool.userPoolId,
+);
+backend.notificationCronHandler.resources.lambda.role?.attachInlinePolicy(
+  new Policy(
+    backend.notificationCronHandler.resources.lambda.stack,
+    "NotificationCronCognitoPolicy",
+    {
+      statements: [
+        new PolicyStatement({
+          actions: ["cognito-idp:ListUsersInGroup"],
+          resources: [backend.auth.resources.userPool.userPoolArn],
+        }),
+      ],
+    },
+  ),
 );
 
 // ==========================================================================

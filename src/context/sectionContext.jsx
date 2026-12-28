@@ -122,10 +122,14 @@ const SectionProvider = ({ children, unitId, initialSections = [] }) => {
         setDeletedSections(deleted);
 
         // Version map guard: skip if no item has a newer _version
-        const hasChanges = validItems.some((item) => {
-          const tracked = sectionVersionMapRef.current[item.id];
-          return tracked == null || item._version > tracked;
-        });
+        // and none has left the list (deleted sections go to the Recycle Bin)
+        const hasChanges =
+          validItems.length !==
+            Object.keys(sectionVersionMapRef.current).length ||
+          validItems.some((item) => {
+            const tracked = sectionVersionMapRef.current[item.id];
+            return tracked == null || item._version > tracked;
+          });
 
         if (
           !hasChanges &&
@@ -216,7 +220,7 @@ const SectionProvider = ({ children, unitId, initialSections = [] }) => {
         console.error("[SectionContext] Refetch errors:", errors);
       }
       const validItems = (fetchedSections || []).filter(
-        (item) => item != null && item.id != null,
+        (item) => item != null && item.id != null && item.deletedAt == null,
       );
       console.log(
         "[SectionContext] Refetch complete, sections:",

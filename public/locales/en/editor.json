@@ -427,6 +427,7 @@
     "edit": "Edit",
     "gradeDisplay": "Grade: {score}",
     "invalid": "Invalid",
+    "noCorrectAnswer": "No answer is marked correct. Students can't answer this quiz until you check one.",
     "reset": "Reset",
     "save": "Save",
     "status": "Status"
@@ -561,7 +562,8 @@
     "closePreview": "Close Preview of {name}",
     "columnsLayout": "Columns Layout",
     "delete": "Delete",
-    "deleteUnitConfirmation": "Are you sure you want to delete this Unit?",
+    "deleteUnitConfirmation": "Move this unit to the Recycle Bin? You can restore it from there.",
+    "deleteUnitFailed": "The unit could not be deleted. Please try again.",
     "dialogTitle": "Format",
     "draft": "Draft",
     "dueDate": "Due Date",

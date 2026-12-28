@@ -26,7 +26,7 @@ const EventCalendar = lazy(() =>
 );
 import { getAmplifyClient } from "@/utils/amplifyClient";
 import {
-  BUILT_IN_TIMING_PATTERNS,
+  buildAssignmentDates,
   resolveTimingWindow,
 } from "@/utils/assignmentTiming";
 import { TimingPatternPicker } from "@/components/TimingPatternPicker";
@@ -93,9 +93,8 @@ export function CadenceCopyDialog({
   const [loading, setLoading] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [message, setMessage] = React.useState(null);
-  const [timingPattern, setTimingPattern] = React.useState(
-    BUILT_IN_TIMING_PATTERNS[0],
-  );
+  // No pattern means the copies open as soon as they are assigned.
+  const [timingPattern, setTimingPattern] = React.useState(null);
 
   React.useEffect(() => {
     if (!open) return;
@@ -262,7 +261,7 @@ export function CadenceCopyDialog({
               ? row.item.meetingIndex
               : row.weeklyMeetingIndex,
           dueDate: row.date.toISOString(),
-          timingPatternId: timingPattern.id,
+          timingPatternId: timingPattern?.id,
         };
         const targetSlots = row.target.assignmentSlots || [];
         if (!targetSlots.some((slot) => slot?.id === slotID)) {
@@ -277,26 +276,26 @@ export function CadenceCopyDialog({
           }
         }
 
-        const assignmentInput = {
-          sectionID: row.target.id,
-          dueDate: resolveTimingWindow(
+        let timing = buildAssignmentDates({ dueDate: row.date });
+        if (timingPattern) {
+          const timingWindow = resolveTimingWindow(
             timingPattern,
             row.date,
             row.target.classSchedule || [],
-          ).availableUntil.toISOString(),
-          ...(() => {
-            const timingWindow = resolveTimingWindow(
-              timingPattern,
-              row.date,
-              row.target.classSchedule || [],
-            );
-            return {
-              availableFrom: timingWindow.availableFrom.toISOString(),
-              availableUntil: timingWindow.availableUntil.toISOString(),
-              allowLateCompletion: timingWindow.allowLateCompletion,
-              timingPatternId: timingPattern.id,
-            };
-          })(),
+          );
+          timing = {
+            ...buildAssignmentDates({
+              dueDate: timingWindow.availableUntil,
+              opensAt: timingWindow.availableFrom,
+            }),
+            allowLateCompletion: timingWindow.allowLateCompletion,
+            timingPatternId: timingPattern.id,
+          };
+        }
+
+        const assignmentInput = {
+          sectionID: row.target.id,
+          ...timing,
           slotID,
           unitID: row.item.assignment.unitID,
           status: row.item.assignment.status,

@@ -4,6 +4,7 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import Checkbox from "@mui/material/Checkbox";
 import TextField from "@mui/material/TextField";
 import Switch from "@mui/material/Switch";
+import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
@@ -465,6 +466,11 @@ const QuizEditor = ({ className, nodeKey, data }) => {
         accuracy={grade}
         graded={isLocked}
       >
+        {correctCount === 0 && (
+          <Alert severity="warning" sx={{ mb: 1 }}>
+            {t("quizEditor.noCorrectAnswer")}
+          </Alert>
+        )}
         {!editMode && (
           <>
             <QuizProgressMeters

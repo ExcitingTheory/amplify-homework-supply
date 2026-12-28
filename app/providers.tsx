@@ -15,6 +15,7 @@ import { DebugPanelProvider } from "../src/components/DebugPanel/DebugPanelProvi
 import AuthContext, { AuthProvider } from "../src/context/authContext";
 import AppShell from "../src/components/AppShell";
 import { SettingsProvider } from "../src/context/settingsContext";
+import { GamificationProviderWrapper } from "../src/context/gamificationProviderWrapper";
 import DynamicThemeProvider from "../src/components/DynamicThemeProvider";
 import { NotificationProvider } from "../src/context/notificationContext";
 import { TourProvider } from "../src/context/tourContext";
@@ -212,8 +213,12 @@ function AuthenticatedShell({
   children: React.ReactNode;
   hideChatButton: boolean;
 }) {
-  const { user } = React.useContext(AuthContext);
-  const userGroups = (user as { groups?: string[] } | undefined)?.groups || [];
+  const { user, session } = React.useContext(AuthContext) as {
+    user?: unknown;
+    session?: { groups?: string[] };
+  };
+  // Groups are on the session; the user object only holds attributes.
+  const userGroups = session?.groups || [];
   const role = userGroups.some((group) =>
     ["Admins", "Instructors"].includes(group),
   )
@@ -224,8 +229,10 @@ function AuthenticatedShell({
     return children;
   }
 
+  // The toolbar shows the student's level, streak and squad, so gamification
+  // data has to be provided above the shell, not only by each page.
   return (
-    <>
+    <GamificationProviderWrapper sectionID={undefined}>
       <AppShell toolbarChildren={null}>{children}</AppShell>
       <FirstRunChecklist role={role} />
       {!hideChatButton && <GlobalChatButton />}
@@ -233,6 +240,6 @@ function AuthenticatedShell({
       <NotificationPanel />
       <OfflineBanner />
       <EasterEggLayer />
-    </>
+    </GamificationProviderWrapper>
   );
 }

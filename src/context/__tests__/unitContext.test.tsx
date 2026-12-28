@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   questionGet: vi.fn(),
   publishUnit: vi.fn(),
   gradeAction: vi.fn(),
+  graphql: vi.fn(),
 }));
 
 /**
@@ -72,6 +73,7 @@ vi.mock("../../offline/saveGradeOffline", () => ({
 }));
 vi.mock("../../utils/amplifyClient", () => ({
   getAmplifyClient: () => ({
+    graphql: mocks.graphql,
     models: {
       Grade: {
         create: mocks.gradeCreate,
@@ -607,5 +609,48 @@ describe("UnitProvider attempt lifecycle", () => {
     expect(result.current.recentGrades).toHaveLength(1);
     emitGrades([grade]);
     expect(result.current.recentGrades).toHaveLength(0);
+  });
+
+  it("starts a retry with no questions completed", async () => {
+    const { result } = await setup();
+    emitGrades([{ ...grade, complete: true, data: JSON.stringify(completedData) }]);
+    expect(result.current.finishedQuestions).toBe(1);
+    mocks.gradeCreate.mockResolvedValue({ data: { ...grade, id: "grade-2" } });
+    await act(async () => {
+      await result.current.createGrade();
+    });
+    expect(result.current.finishedQuestions).toBe(0);
+  });
+
+  it("lists a finished attempt from the save itself, before any live update", async () => {
+    const { result } = await setup();
+    emitGrades([grade]);
+    await act(async () => {
+      await result.current.saveGrade(completedData);
+    });
+    expect(result.current.recentGrades.map((g: any) => g.id)).toEqual(["grade-1"]);
+  });
+
+  it("moves a deleted unit to the Recycle Bin instead of erasing it", async () => {
+    mocks.graphql.mockResolvedValue({
+      data: { softDelete: JSON.stringify({ success: true }) },
+    });
+    const { result } = await setup();
+    await act(async () => {
+      await result.current.handleDelete();
+    });
+    expect(mocks.graphql).toHaveBeenCalledWith(
+      expect.objectContaining({ variables: { modelName: "Unit", id: "unit-1" } }),
+    );
+  });
+
+  it("reports a unit that could not be deleted", async () => {
+    mocks.graphql.mockResolvedValue({
+      data: { softDelete: JSON.stringify({ success: false, message: "Unauthorized" }) },
+    });
+    const { result } = await setup();
+    await act(async () => {
+      await expect(result.current.handleDelete()).rejects.toThrow("Unauthorized");
+    });
   });
 });

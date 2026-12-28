@@ -25,6 +25,7 @@ import {
   CircularProgress,
 } from "@mui/material";
 import { getAmplifyClient } from "@/utils/amplifyClient";
+import { opensAfterDue } from "@/utils/assignmentTiming";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -38,7 +39,8 @@ function shiftIso(iso, days) {
 
 /**
  * BulkDueDateDialog: multi-select assignments and either shift their due dates
- * by a number of days (preserving each timing window) or set an absolute date.
+ * by a number of days (preserving each timing window) or set a new due date,
+ * a new opening date, or both.
  *
  * Props:
  *   - open: boolean
@@ -59,6 +61,7 @@ export function BulkDueDateDialog({
   const [mode, setMode] = React.useState("shift");
   const [shiftDays, setShiftDays] = React.useState("7");
   const [absoluteDate, setAbsoluteDate] = React.useState("");
+  const [opensDate, setOpensDate] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState("");
 
@@ -73,6 +76,7 @@ export function BulkDueDateDialog({
     setMode("shift");
     setShiftDays("7");
     setAbsoluteDate("");
+    setOpensDate("");
     setError("");
   }, [open]);
 
@@ -93,11 +97,20 @@ export function BulkDueDateDialog({
     );
   };
 
+  const opensTooLate =
+    mode === "set" &&
+    candidates.some(
+      (a) =>
+        selected.has(a.id) &&
+        opensAfterDue(opensDate, absoluteDate || a.availableUntil || a.dueDate),
+    );
+
   const canApply =
     selected.size > 0 &&
+    !opensTooLate &&
     (mode === "shift"
       ? Number.isFinite(Number(shiftDays)) && Number(shiftDays) !== 0
-      : !!absoluteDate);
+      : !!absoluteDate || !!opensDate);
 
   const handleApply = async () => {
     if (!canApply) return;
@@ -130,10 +143,15 @@ export function BulkDueDateDialog({
             update = {
               id: assignment.id,
               _version: assignment._version,
-              dueDate: absoluteIso,
             };
-            // Keep the closing edge of the availability window aligned with the due date.
-            if (assignment.availableUntil) update.availableUntil = absoluteIso;
+            // The due date is the deadline, so both fields move together.
+            if (absoluteIso) {
+              update.dueDate = absoluteIso;
+              update.availableUntil = absoluteIso;
+            }
+            if (opensDate) {
+              update.availableFrom = new Date(opensDate).toISOString();
+            }
           }
           return client.models.Assignment.update(update);
         }),
@@ -219,15 +237,30 @@ export function BulkDueDateDialog({
               sx={{ width: 130 }}
             />
           ) : (
-            <TextField
-              size="small"
-              type="datetime-local"
-              label={t("sectionDetail.bulkDueDateNewDate", "New due date")}
-              value={absoluteDate}
-              onChange={(e) => setAbsoluteDate(e.target.value)}
-              slotProps={{ inputLabel: { shrink: true } }}
-              sx={{ width: 230 }}
-            />
+            <>
+              <TextField
+                size="small"
+                type="datetime-local"
+                label={t("sectionDetail.bulkDueDateNewDate", "New due date")}
+                value={absoluteDate}
+                onChange={(e) => setAbsoluteDate(e.target.value)}
+                slotProps={{ inputLabel: { shrink: true } }}
+                sx={{ width: 230 }}
+              />
+              <TextField
+                size="small"
+                type="datetime-local"
+                label={t("sectionDetail.bulkDueDateOpens")}
+                value={opensDate}
+                onChange={(e) => setOpensDate(e.target.value)}
+                error={opensTooLate}
+                helperText={
+                  opensTooLate ? t("assignmentComposer.opensAfterDue") : undefined
+                }
+                slotProps={{ inputLabel: { shrink: true } }}
+                sx={{ width: 230 }}
+              />
+            </>
           )}
         </Box>
 

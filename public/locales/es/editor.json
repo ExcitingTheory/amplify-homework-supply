@@ -517,6 +517,7 @@
     "edit": "Editar",
     "gradeDisplay": "Calificación: {score}",
     "invalid": "Inválido",
+    "noCorrectAnswer": "Ninguna respuesta está marcada como correcta. Los estudiantes no pueden responder este cuestionario hasta que marque una.",
     "reset": "Restablecer",
     "save": "Guardar",
     "status": "Estado"
@@ -703,7 +704,8 @@
     "closePreview": "Cerrar vista previa de {name}",
     "columnsLayout": "Diseño de Columnas",
     "delete": "Eliminar",
-    "deleteUnitConfirmation": "¿Está seguro de que desea eliminar esta Unidad?",
+    "deleteUnitConfirmation": "¿Mover esta unidad a la papelera de reciclaje? Puede restaurarla desde allí.",
+    "deleteUnitFailed": "No se pudo eliminar la unidad. Inténtelo de nuevo.",
     "dialogTitle": "Formato",
     "draft": "Borrador",
     "dueDate": "Fecha de Vencimiento",

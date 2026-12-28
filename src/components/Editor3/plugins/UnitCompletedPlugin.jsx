@@ -84,7 +84,14 @@ export default function UnitCompletedPlugin() {
 
   const retryEnabled = retrySetting ?? (unit?.retryEnabled !== false);
   // Most recent completed grade for peer review
-  const latestCompletedGrade = recentGrades[0];
+  // recentGrades is ordered by score, so its first entry can be an older one.
+  const latestCompletedGrade =
+    grade?.complete === true
+      ? grade
+      : [...recentGrades].sort(
+          (a, b) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+        )[0];
   const timeLimitSeconds = unit?.timeLimitSeconds || 0;
   const getCompletionLabel = (targetGrade) => {
     const completionSeconds = getGradeCompletionSeconds(targetGrade);

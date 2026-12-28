@@ -37,6 +37,17 @@ export const actionTypes = {
   GRADE_SUBSCRIPTION_UPDATE: 'GRADE_SUBSCRIPTION_UPDATE',
 };
 
+/** The five best completed attempts, newest first among equal scores. */
+export function rankRecentGrades(completedGrades) {
+  return [...completedGrades]
+    .sort(
+      (a, b) =>
+        (b.accuracy || 0) - (a.accuracy || 0) ||
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    )
+    .slice(0, 5);
+}
+
 export function unitReducer(state, action) {
   switch (action.type) {
     case actionTypes.SET_UNIT:
@@ -63,8 +74,22 @@ export function unitReducer(state, action) {
       return { ...state, permissionError: action.payload };
     case actionTypes.SET_IS_SAVING:
       return { ...state, isSaving: action.payload };
-    case actionTypes.SET_GRADE:
-      return { ...state, grade: action.payload };
+    case actionTypes.SET_GRADE: {
+      const grade = action.payload;
+      // The server's answer to the last save can be the first word that an
+      // attempt is finished: live updates may be polled, so list it now.
+      if (grade?.id && grade.complete === true && !grade.provisional) {
+        return {
+          ...state,
+          grade,
+          recentGrades: rankRecentGrades([
+            ...state.recentGrades.filter((g) => g.id !== grade.id),
+            grade,
+          ]),
+        };
+      }
+      return { ...state, grade };
+    }
     case actionTypes.SET_RECENT_GRADES:
       return { ...state, recentGrades: action.payload };
     case actionTypes.SET_PRACTICE_SESSIONS: {

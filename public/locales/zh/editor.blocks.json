@@ -105,6 +105,7 @@
     "edit": "编辑",
     "gradeDisplay": "成绩：{score}",
     "invalid": "无效",
+    "noCorrectAnswer": "没有标记正确答案。在您勾选一个之前，学生无法回答此测验。",
     "reset": "重置",
     "save": "保存",
     "status": "状态"

@@ -206,6 +206,17 @@ const LIST_XP_LOGS_FOR_SECTION = `query ListXPLogsBySectionID($sectionID: String
 
 // Leaderboard now on StudentProfile - no separate model
 
+/**
+ * How a student's grades may be stored: the owner is "sub::username" on grades
+ * the backend creates, and the bare id on older ones. A user pool with email
+ * sign-in uses the sub as the username.
+ */
+function storedOwnerForms(studentId: string): string[] {
+  return studentId.includes("::")
+    ? [studentId]
+    : [studentId, `${studentId}::${studentId}`];
+}
+
 const LIST_GRADES_BY_SECTION = `query ListGradesBySectionID($sectionID: ID!) {
   listGradeBySectionID(sectionID: $sectionID) {
     items { id owner sectionID complete accuracy engagedTimeMs _version _lastChangedAt _deleted }
@@ -3110,18 +3121,23 @@ async function handleRecomputeProgress(
   // Bounded by this student's own grade rows (byOwnerAndSection index) and by
   // the section's actual assignment count — never by every student's attempt
   // history in the section.
-  const [gradesResult, assignmentsResult] = await Promise.all([
-    gqlClient.graphql({
-      query: LIST_GRADES_BY_OWNER_AND_SECTION,
-      variables: { owner: studentId, sectionID: moduleId },
-    }),
+  const [gradesResults, assignmentsResult] = await Promise.all([
+    Promise.all(
+      storedOwnerForms(studentId).map((owner) =>
+        gqlClient.graphql({
+          query: LIST_GRADES_BY_OWNER_AND_SECTION,
+          variables: { owner, sectionID: moduleId },
+        }),
+      ),
+    ),
     gqlClient.graphql({
       query: LIST_ASSIGNMENTS_BY_SECTION,
       variables: { sectionID: moduleId },
     }),
   ]);
-  const studentGrades =
-    gradesResult.data?.listGradeByOwnerAndSectionID?.items || [];
+  const studentGrades = gradesResults.flatMap(
+    (result: any) => result.data?.listGradeByOwnerAndSectionID?.items || [],
+  );
   const assignments = assignmentsResult.data?.listAssignments?.items || [];
 
   // Distinct units, not raw row counts — a retaken completed unit shouldn't
@@ -3861,13 +3877,14 @@ async function handleEvaluateSkillsForUnit(
   }
 
   // Fetch student's grades (all completed)
-  const { data: gradesResult } = await gqlClient.graphql({
-    query: LIST_GRADES_BY_OWNER,
-    variables: { owner: studentId },
-  });
-  const grades = (gradesResult?.listGrades?.items || []).filter(
-    (g: any) => g != null && g.complete,
+  const gradesResults = await Promise.all(
+    storedOwnerForms(studentId).map((owner) =>
+      gqlClient.graphql({ query: LIST_GRADES_BY_OWNER, variables: { owner } }),
+    ),
   );
+  const grades = gradesResults
+    .flatMap((result: any) => result.data?.listGrades?.items || [])
+    .filter((g: any) => g != null && g.complete);
 
   // Build a map of unitID -> best accuracy
   const unitAccuracyMap = new Map<string, number>();

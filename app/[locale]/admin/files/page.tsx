@@ -1,9 +1,5 @@
-import { cookies } from "next/headers";
-import { fetchAuthSession } from "aws-amplify/auth/server";
-import { runWithAmplifyServerContext } from "@/utils/amplifyServerUtils";
 import { getServerClient } from "@/utils/amplifyServerClient";
-import { redirect } from "next/navigation";
-import { canAccessAdminArea } from "../_components/adminAccess";
+import { requireAdmin } from "../_components/requireAdmin";
 import FileListClient from "./FileListClient";
 
 const FILE_SELECTION_SET = [
@@ -32,22 +28,7 @@ const JOIN_SELECTION_SET = ["fileID"] as const;
  * "orphaned" (unreferenced) files can be flagged without a client-side waterfall.
  */
 export default async function FileListMaintenancePage() {
-  let groups: string[] = [];
-  try {
-    const session = await runWithAmplifyServerContext({
-      nextServerContext: { cookies },
-      operation: (contextSpec) => fetchAuthSession(contextSpec),
-    });
-    const payload = session?.tokens?.idToken?.payload as
-      { "cognito:groups"?: string[] } | undefined;
-    groups = payload?.["cognito:groups"] || [];
-  } catch {
-    // Fall through — treated as no access below
-  }
-
-  if (!canAccessAdminArea(groups)) {
-    redirect("/?returnUrl=" + encodeURIComponent("/admin/files"));
-  }
+  await requireAdmin("/admin/files");
 
   let initialFiles: unknown = [];
   try {

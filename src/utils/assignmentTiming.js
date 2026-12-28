@@ -155,6 +155,49 @@ export function resolveTimingWindow(pattern, meetingDate, classSchedule = []) {
   };
 }
 
+/**
+ * The date fields of a new assignment. The due date is a deadline, kept
+ * exactly as chosen. Work opens as soon as it is assigned, unless an opening
+ * date is given.
+ */
+export function buildAssignmentDates({ dueDate, opensAt }) {
+  const due = new Date(dueDate).toISOString();
+  return {
+    dueDate: due,
+    availableUntil: due,
+    ...(opensAt ? { availableFrom: new Date(opensAt).toISOString() } : {}),
+    allowLateCompletion: true,
+  };
+}
+
+/** True when work would only open once it is already due. */
+export function opensAfterDue(opensAt, dueDate) {
+  return Boolean(
+    opensAt && dueDate && new Date(opensAt) >= new Date(dueDate),
+  );
+}
+
+/** True until an assignment's opening date, when it has one. */
+export function isNotOpenYet(assignment, now = new Date()) {
+  const opens = assignment?.availableFrom || assignment?.unlockDate;
+  return Boolean(opens && now && new Date(opens) > now);
+}
+
+/**
+ * Value for a datetime-local input. Those hold local time with no zone and are
+ * read back that way, so an ISO (UTC) string would show the wrong hour.
+ */
+export function toLocalInputValue(date) {
+  if (!date) return "";
+  const value = new Date(date);
+  if (Number.isNaN(value.getTime())) return "";
+  const pad = (part) => String(part).padStart(2, "0");
+  return (
+    `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}` +
+    `T${pad(value.getHours())}:${pad(value.getMinutes())}`
+  );
+}
+
 export function shouldFlagLateSubmission(assignment = {}) {
   if (!assignment) return false;
   if (assignment.lateStatus === "DROPPED" || assignment.lateStatus === "KEPT") {

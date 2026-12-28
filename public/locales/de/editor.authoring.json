@@ -26,7 +26,11 @@
     "selectSectionHelper": "Wählen Sie einen Abschnitt aus, dem Sie das Fälligkeitsdatum zuweisen möchten",
     "timerDescription": "Der Timer startet, nachdem der Benutzer auf die Schaltfläche „Start\" geklickt hat. Benutzer können fortfahren, nachdem der Timer abgelaufen ist, und es wird aufgezeichnet, wann die Aufgabe gestartet und abgeschlossen wurde. Der Countdown wird für die Dauer des Timers oben auf dem Bildschirm angezeigt.",
     "timerLabel": "Timer",
-    "wholeSection": "Gesamter Abschnitt"
+    "wholeSection": "Gesamter Abschnitt",
+    "opensLabel": "Öffnet am (optional)",
+    "opensHelp": "Leer lassen, um sofort nach der Zuweisung zu öffnen.",
+    "opensAfterDue": "Dies muss vor dem Fälligkeitsdatum liegen.",
+    "opensOn": "Öffnet am {date}"
   },
   "configurationManager": {
     "autoAnalyzeDescription": "Wenn aktiviert, werden PDFs unmittelbar nach dem Upload zur Vokabelextraktion an OpenAI gesendet.",
@@ -108,7 +112,8 @@
     "columnsLayout": "Spaltenlayout",
     "decreaseFontSize": "Schriftgröße verringern",
     "delete": "Löschen",
-    "deleteUnitConfirmation": "Sind Sie sicher, dass Sie diese Einheit löschen möchten?",
+    "deleteUnitConfirmation": "Diese Lerneinheit in den Papierkorb verschieben? Sie können sie dort wiederherstellen.",
+    "deleteUnitFailed": "Die Lerneinheit konnte nicht gelöscht werden. Bitte versuchen Sie es erneut.",
     "dialogTitle": "Format",
     "draft": "Entwurf",
     "dueDate": "Fälligkeitsdatum",

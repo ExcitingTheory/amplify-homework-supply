@@ -165,7 +165,7 @@ describe("gradeAction", () => {
       blockType: "custom-answer",
       attempts: 1,
     });
-    expect(first.grade).toMatchObject({ complete: false, gradedBlockCount: 2 });
+    expect(first.grade).toMatchObject({ complete: false, gradedBlockCount: 2, percentComplete: 50 });
 
     await runGradeAction(store, caller, {
       action: "saveResponse",
@@ -186,6 +186,7 @@ describe("gradeAction", () => {
     });
     const decided = grades.get(grade.id)!;
     expect(decided.complete).toBe(true);
+    expect(decided.percentComplete).toBe(100);
     // (100% + 0%) / 2 = 50%, less the section's 10% late penalty.
     expect(decided.accuracy).toBe(45);
     expect(JSON.parse(decided.latePolicy as string)).toMatchObject({ lateStatus: "KEPT", xpPenaltyPercent: 50 });

@@ -4,13 +4,13 @@ import Card from "@mui/material/Card";
 import Container from "@mui/material/Container";
 import { getTranslations } from "next-intl/server";
 
-export const dynamic = "force-static";
-export const revalidate = false;
+// Rendered per request: the CSP only lets scripts with that request's nonce run,
+// and a prerendered page has none, so it would stay blank.
+export const dynamic = "force-dynamic";
 
 /**
  * Privacy Policy page that displays the privacy policy information.
  * This page is accessible to all users and does not require authentication.
- * Fully cached — content only changes on deployments.
  */
 async function PrivacyContent({ locale }) {
   const t = await getTranslations({ locale, namespace: "pages" });

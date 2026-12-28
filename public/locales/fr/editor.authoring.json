@@ -26,7 +26,11 @@
     "selectSectionHelper": "Sélectionnez une section pour lui attribuer une date d'échéance",
     "timerDescription": "Le minuteur démarrera après que l'utilisateur ait cliqué sur le bouton « Commencer ». Les utilisateurs seront autorisés à continuer après l'expiration du minuteur, et il sera enregistré quand le devoir a été commencé et terminé. Le compte à rebours sera affiché en haut de l'écran pendant toute la durée du minuteur.",
     "timerLabel": "Minuteur",
-    "wholeSection": "Section entière"
+    "wholeSection": "Section entière",
+    "opensLabel": "Ouverture (facultatif)",
+    "opensHelp": "Laissez vide pour l'ouvrir dès l'attribution.",
+    "opensAfterDue": "Doit être antérieure à la date d'échéance.",
+    "opensOn": "Ouverture le {date}"
   },
   "configurationManager": {
     "autoAnalyzeDescription": "Lorsque cette option est activée, les PDF seront envoyés à OpenAI pour l'extraction de vocabulaire immédiatement après le téléchargement.",
@@ -108,7 +112,8 @@
     "columnsLayout": "Disposition en colonnes",
     "decreaseFontSize": "Réduire la taille de la police",
     "delete": "Supprimer",
-    "deleteUnitConfirmation": "Êtes-vous sûr de vouloir supprimer cette unité ?",
+    "deleteUnitConfirmation": "Déplacer cette unité vers la corbeille ? Vous pourrez la restaurer depuis celle-ci.",
+    "deleteUnitFailed": "L'unité n'a pas pu être supprimée. Veuillez réessayer.",
     "dialogTitle": "Format",
     "draft": "Brouillon",
     "dueDate": "Date d'échéance",

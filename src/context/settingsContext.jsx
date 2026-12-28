@@ -11,6 +11,47 @@ import {
 
 const SettingsContext = createContext();
 
+/**
+ * The signed-in user's own settings record, or null. Everyone's settings are
+ * readable (public profiles show each user's name and theme), so a list holds
+ * other people's records too. Loading one of those shows the wrong
+ * preferences, and saving to it is refused.
+ */
+export function findOwnSettings(items, sub) {
+  if (!sub) return null;
+  const own = (items || []).filter(
+    (item) =>
+      item != null &&
+      item.id != null &&
+      String(item.owner || "").split("::")[0] === sub,
+  );
+  // Prefer the record with the most saves if a user ever has two.
+  own.sort(
+    (a, b) =>
+      (b._version || 0) - (a._version || 0) || a.id.localeCompare(b.id),
+  );
+  return own[0] || null;
+}
+
+/** Reads every page: a filtered page can be empty with more to come. */
+async function loadOwnSettings(client, sub) {
+  const items = [];
+  let nextToken;
+  do {
+    const page = await client.models.Settings.list({
+      filter: { owner: { beginsWith: sub } },
+      limit: 1000,
+      ...(nextToken ? { nextToken } : {}),
+    });
+    if (page.errors?.length) {
+      throw new Error(page.errors[0]?.message || "Failed to load settings");
+    }
+    items.push(...(page.data || []));
+    nextToken = page.nextToken;
+  } while (nextToken);
+  return findOwnSettings(items, sub);
+}
+
 const SettingsProvider = ({ children }) => {
   const [state, dispatch] = useReducer(settingsReducer, initialState);
   const settingsVersionRef = useRef(0);
@@ -56,17 +97,15 @@ const SettingsProvider = ({ children }) => {
     }
 
     async function initSettings() {
+      let own = null;
       try {
-        // Check if settings exist; if not, create defaults first
-        const { data: items } = await client.models.Settings.list();
+        // Check if this user has settings; if not, create defaults first
+        own = await loadOwnSettings(client, user.attributes.sub);
         if (cancelled) return;
 
-        const validItems = (items || []).filter(
-          (item) => item != null && item.id != null,
-        );
-        if (validItems.length === 0) {
+        if (!own) {
           // Create default settings with _version: 1 for optimistic concurrency
-          await client.models.Settings.create({
+          const { data: created, errors } = await client.models.Settings.create({
             _version: 1,
             autoAnalyzeDocuments: true,
             documentAnalysisModel: "gpt-4o",
@@ -81,21 +120,31 @@ const SettingsProvider = ({ children }) => {
             audioCleanupStrength: "standard",
           });
           if (cancelled) return;
+          if (errors?.length) {
+            throw new Error(errors[0]?.message || "Failed to create settings");
+          }
+          own = created;
         }
       } catch (error) {
         console.error("[SettingsContext] initSettings error:", error);
       }
+      if (cancelled) return;
+      if (!own?.id) {
+        dispatch({ type: actionTypes.SETTINGS_LOAD_FAILED });
+        return;
+      }
 
-      // observeQuery handles initial fetch + real-time updates in one subscription
-      subscription = client.models.Settings.observeQuery().subscribe({
+      settingsVersionRef.current = own._version || 0;
+      dispatch({ type: actionTypes.SETTINGS_LOADED, payload: own });
+
+      // Live updates for this record only
+      subscription = client.models.Settings.observeQuery({
+        filter: { id: { eq: own.id } },
+      }).subscribe({
         next: ({ items }) => {
           if (cancelled) return;
-          const validItems = (items || []).filter(
-            (item) => item != null && item.id != null,
-          );
-          if (validItems.length === 0) return;
-
-          const settings = validItems[0];
+          const settings = (items || []).find((item) => item?.id === own.id);
+          if (!settings) return;
 
           // Version guard: only process if incoming version is strictly greater
           if (
@@ -168,7 +217,7 @@ const SettingsProvider = ({ children }) => {
 
   const updateSettings = React.useCallback(
     async (updates) => {
-      if (!state.settings) return;
+      if (!state.settings) throw new Error("Settings are not loaded yet");
 
       // ── Theme level-gating enforcement ──────────────────────────────────
       // Prevent users from persisting a theme they haven't unlocked.
@@ -217,8 +266,8 @@ const SettingsProvider = ({ children }) => {
           ...updates,
         });
         if (errors?.length) {
-          console.error("[SettingsContext] update errors:", errors);
-          settingsVersionRef.current = state.settings._version || 0;
+          // Let the caller know: a refused save used to look like a saved one.
+          throw new Error(errors[0]?.message || "Settings were not saved");
         }
         if (updated) {
           settingsVersionRef.current = updated._version || 0;

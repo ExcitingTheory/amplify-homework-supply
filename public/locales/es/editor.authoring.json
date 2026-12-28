@@ -26,7 +26,11 @@
     "selectSectionHelper": "Seleccione una sección para asignar la fecha de vencimiento",
     "timerDescription": "El temporizador comenzará después de que el usuario haya hecho clic en el botón \"Iniciar\". Se permitirá a los usuarios continuar después de que el temporizador haya terminado, y se registrará cuándo se inició y completó la tarea. La cuenta regresiva se mostrará en la parte superior de la pantalla durante la duración del temporizador.",
     "timerLabel": "Temporizador",
-    "wholeSection": "Sección completa"
+    "wholeSection": "Sección completa",
+    "opensLabel": "Se abre el (opcional)",
+    "opensHelp": "Déjelo vacío para abrirlo en cuanto lo asigne.",
+    "opensAfterDue": "Debe ser anterior a la fecha de entrega.",
+    "opensOn": "Se abre el {date}"
   },
   "configurationManager": {
     "autoAnalyzeDescription": "Cuando esté habilitado, los PDFs se enviarán a OpenAI para la extracción de vocabulario inmediatamente después de la carga.",
@@ -108,7 +112,8 @@
     "columnsLayout": "Diseño de Columnas",
     "decreaseFontSize": "Disminuir tamaño de fuente",
     "delete": "Eliminar",
-    "deleteUnitConfirmation": "¿Estás seguro de que quieres eliminar esta Unidad?",
+    "deleteUnitConfirmation": "¿Mover esta unidad a la papelera de reciclaje? Puede restaurarla desde allí.",
+    "deleteUnitFailed": "No se pudo eliminar la unidad. Inténtelo de nuevo.",
     "dialogTitle": "Formato",
     "draft": "Borrador",
     "dueDate": "Fecha de entrega",

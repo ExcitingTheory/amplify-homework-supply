@@ -128,7 +128,8 @@
   "sectionDetail": {
     "studentHeader": "Schüler",
     "enrollEmailsPlaceholder": "alice@example.com, bob@example.com",
-    "enrollFailed": "Die Teilnehmer konnten nicht angemeldet werden"
+    "enrollFailed": "Die Teilnehmer konnten nicht angemeldet werden",
+    "bulkDueDateOpens": "Öffnet am (optional)"
   },
   "status": {
     "complete": "Abschließen",
@@ -215,5 +216,15 @@
   },
   "editor": {
     "anonymousUser": "Anonym"
+  },
+  "assignmentComposer": {
+    "opens": "Öffnet am (optional)",
+    "opensHelp": "Leer lassen, um sofort nach der Zuweisung zu öffnen.",
+    "assignFailed": "Die Einheit konnte nicht zugewiesen werden. Bitte versuchen Sie es erneut.",
+    "opensAfterDue": "Dies muss vor dem Fälligkeitsdatum liegen."
+  },
+  "timingPattern": {
+    "label": "Öffnet am (optional)",
+    "help": "Leer lassen, um sofort nach der Zuweisung zu öffnen."
   }
 }

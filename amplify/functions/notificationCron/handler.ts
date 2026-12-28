@@ -3,7 +3,8 @@
  *
  * Runs every hour via EventBridge to create time-based notifications:
  * - ASSIGNMENT_DUE_SOON (due within next 24h)
- * - ASSIGNMENT_DUE_NOW (due within current hour)
+ * - ASSIGNMENT_DUE_NOW (due within the next hour)
+ *   Both go to each student in the class who has not finished the work.
  * - CHALLENGE_ENDING_SOON (ending within 24h)
  * - STREAK_AT_RISK (no activity today, active streak)
  *
@@ -15,25 +16,12 @@ import { Amplify } from "aws-amplify";
 import { generateClient } from "aws-amplify/data";
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
 import { createNotificationIfNotExists } from "../shared/notificationUtils";
+import { listSectionLearners } from "../shared/sectionRoster";
+import { sendAssignmentReminders } from "./assignmentReminders";
 
 // ============================================================================
 // GraphQL Queries
 // ============================================================================
-
-const LIST_ASSIGNMENTS = `query ListAssignments($limit: Int, $nextToken: String) {
-  listAssignments(limit: $limit, nextToken: $nextToken) {
-    items {
-      id unitID sectionID learner dueDate status
-    }
-    nextToken
-  }
-}`;
-
-const GET_UNIT = `query GetUnit($id: ID!) {
-  getUnit(id: $id) {
-    id name
-  }
-}`;
 
 const LIST_STUDENT_PROFILES = `query ListStudentProfiles($limit: Int, $nextToken: String) {
   listStudentProfiles(limit: $limit, nextToken: $nextToken) {
@@ -124,27 +112,6 @@ async function paginateQuery<T>(
 }
 
 // ============================================================================
-// Unit name cache
-// ============================================================================
-
-const unitNameCache = new Map<string, string>();
-
-async function getUnitName(client: any, unitId: string): Promise<string> {
-  if (unitNameCache.has(unitId)) return unitNameCache.get(unitId)!;
-  try {
-    const { data } = await client.graphql({
-      query: GET_UNIT,
-      variables: { id: unitId },
-    });
-    const name = data?.getUnit?.name || unitId;
-    unitNameCache.set(unitId, name);
-    return name;
-  } catch {
-    return unitId;
-  }
-}
-
-// ============================================================================
 // Handler
 // ============================================================================
 
@@ -153,7 +120,6 @@ export const handler: Handler = async () => {
   const client = getClient();
   const now = new Date();
   const in24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-  const in1h = new Date(now.getTime() + 60 * 60 * 1000);
   const today = now.toISOString().split("T")[0];
 
   const stats = {
@@ -167,48 +133,15 @@ export const handler: Handler = async () => {
   // 1. Assignment due soon (within 24h) & due now (within 1h)
   // ────────────────────────────────────────────────────────────
   try {
-    const assignments = await paginateQuery<any>(client, LIST_ASSIGNMENTS);
-    const withDueDates = assignments.filter(
-      (a) => a.dueDate && a.status === "PUBLISHED" && a.learner,
+    Object.assign(
+      stats,
+      await sendAssignmentReminders({
+        client,
+        now,
+        paginate: paginateQuery,
+        listStudents: listSectionLearners,
+      }),
     );
-
-    for (const assignment of withDueDates) {
-      const dueDate = new Date(assignment.dueDate);
-      if (isNaN(dueDate.getTime())) continue;
-
-      // Due within 1h (DUE_NOW)
-      if (dueDate > now && dueDate <= in1h) {
-        const unitName = await getUnitName(client, assignment.unitID);
-        const created = await createNotificationIfNotExists(client, {
-          recipientId: assignment.learner,
-          type: "ASSIGNMENT_DUE_NOW",
-          title: `Assignment Due Now: ${unitName}`,
-          body: `Your assignment is due right now!`,
-          linkPath: `/workbook/${assignment.unitID}?sectionId=${assignment.sectionID}`,
-          linkLabel: "Open Assignment",
-          referenceId: assignment.id,
-          referenceType: "Assignment",
-          senderName: "System",
-        });
-        if (created) stats.assignmentDueNow++;
-      }
-      // Due within 24h (DUE_SOON)
-      else if (dueDate > in1h && dueDate <= in24h) {
-        const unitName = await getUnitName(client, assignment.unitID);
-        const created = await createNotificationIfNotExists(client, {
-          recipientId: assignment.learner,
-          type: "ASSIGNMENT_DUE_SOON",
-          title: `Assignment Due Soon: ${unitName}`,
-          body: `Due ${dueDate.toLocaleString()}. Don't forget to submit!`,
-          linkPath: `/workbook/${assignment.unitID}?sectionId=${assignment.sectionID}`,
-          linkLabel: "Open Assignment",
-          referenceId: assignment.id,
-          referenceType: "Assignment",
-          senderName: "System",
-        });
-        if (created) stats.assignmentDueSoon++;
-      }
-    }
   } catch (err) {
     console.error("[notificationCron] Assignment check failed:", err);
   }
@@ -247,7 +180,7 @@ export const handler: Handler = async () => {
           type: "CHALLENGE_ENDING_SOON",
           title: `Challenge Ending Soon: ${challenge.title}`,
           body: `Your squad challenge ends within 24 hours. Make your final contributions!`,
-          linkPath: `/challenges/${challenge.id}`,
+          linkPath: "/", // challenges are on the dashboard
           linkLabel: "View Challenge",
           referenceId: challenge.id,
           referenceType: "GroupChallenge",

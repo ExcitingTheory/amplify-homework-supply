@@ -105,6 +105,7 @@
     "edit": "編集します",
     "gradeDisplay": "成績: {score}",
     "invalid": "無効です",
+    "noCorrectAnswer": "正解が選択されていません。正解を選択するまで、学習者はこのクイズに回答できません。",
     "reset": "リセット",
     "save": "保存",
     "status": "ステータス"

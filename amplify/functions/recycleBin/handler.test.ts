@@ -227,6 +227,32 @@ describe("recycleBin handler", () => {
       expect(result.cascadedJoinRecords).toBe(0);
     });
 
+    const softDeleteUnit = async (owner: string, identity: Record<string, unknown>) => {
+      routeGraphql({
+        GetUnit: () => ({ getUnit: { id: "u1", owner, _version: 1, deletedAt: null } }),
+        UpdateUnitDeletedAt: () => ({ updateUnit: { id: "u1", _version: 1 } }),
+        ListUnitFileByunitID: () => ({ listUnitFiles: { items: [] } }),
+        ListUnitWordByunitID: () => ({ listUnitWords: { items: [] } }),
+        ListQuestionUnitByunitID: () => ({ listQuestionUnits: { items: [] } }),
+        ListUnitDocumentByunitID: () => ({ listUnitDocuments: { items: [] } }),
+      });
+      return handler(
+        { fieldName: "softDelete", arguments: { modelName: "Unit", id: "u1" }, identity } as any,
+        {} as any,
+        vi.fn(),
+      );
+    };
+
+    it("recognizes the owner when it is stored as sub::username", async () => {
+      expect((await softDeleteUnit("user-123::user-123", { username: "user-123" })).success).toBe(true);
+    });
+
+    it("lets an admin, but no other user, delete someone else's record", async () => {
+      expect((await softDeleteUnit("user-123", { username: "root", groups: ["Admins"] })).success).toBe(true);
+      expect((await softDeleteUnit("user-123", { username: "mallory", groups: ["Instructors"] })).message)
+        .toBe("Unauthorized: not the record owner");
+    });
+
     it("cascades soft delete to join records", async () => {
       mockGraphql.mockResolvedValueOnce({
         data: {

@@ -227,5 +227,23 @@ describe('AnswerComponent', () => {
       // Component should render without errors with pre-existing data
       expect(screen.getByText('answerComponent.defaultPromptByWord')).toBeDefined();
     });
+
+    it("shows the attempt's saved verdicts without saving them again", async () => {
+      renderAnswerComponent({
+        saveGrade,
+        gradeData: {
+          'answer-1': {
+            complete: true,
+            feedback: {
+              0: { answer: true, reason: 'Right, a greeting' },
+              1: { answer: false, reason: 'It means thank you' },
+            },
+          },
+        },
+      });
+      expect(await screen.findByText('Right, a greeting')).toBeDefined();
+      expect(screen.getByText('It means thank you')).toBeDefined();
+      expect(saveGrade).not.toHaveBeenCalled();
+    });
   });
 });
