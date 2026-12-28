@@ -9,8 +9,9 @@
 import * as React from "react";
 import { useEffect, useContext, useState } from "react";
 import { createPortal } from "react-dom";
-import { Box, Toolbar, Typography, Chip, Stack, Popover } from "@mui/material";
+import { Box, Button, Toolbar, Typography, Chip, Stack, Popover } from "@mui/material";
 import { useTranslations } from "next-intl";
+import { Link } from "@/i18n/navigation";
 // import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 
 import { useToolbarScroll } from "../../../hooks/useToolbarScroll";
@@ -177,7 +178,8 @@ export default function ToolBarRoPlugin({
   isScrolled = false,
 }) {
   const t = useTranslations("workbook");
-  const { unit, finishedQuestions, rubric } = React.useContext(UnitContext);
+  const tPages = useTranslations("pages");
+  const { unit, finishedQuestions, rubric, recentGrades = [] } = React.useContext(UnitContext);
   const { toolbarPortalRef, toolbarChildrenPortalRef, appBarHeight } =
     useAppShell();
   const { xpLogs } = useXP();
@@ -317,6 +319,16 @@ export default function ToolBarRoPlugin({
                     size={isScrolled ? "small" : "medium"}
                     sx={workbookChipSx}
                   />
+                  {unit?.id && recentGrades.length > 0 && (
+                    <Button
+                      component={Link}
+                      href={`/workbook/${unit.id}/review`}
+                      size="small"
+                      sx={{ whiteSpace: "nowrap" }}
+                    >
+                      {tPages("workbook.reviewAnswers")}
+                    </Button>
+                  )}
                 </Stack>
                 {showRightArrow && (
                   <ToolbarScrollButton

@@ -179,10 +179,20 @@ describe('HomeworkXPSummary', () => {
     expect(screen.getByText(withValues('homeworkXPSummary.total', { totalXP: 165 }))).toBeDefined()
   })
 
-  it('renders level progress bar', () => {
-    const { container } = render(<HomeworkXPSummary {...defaultProps} />)
-    const progressBar = container.querySelector('[role="progressbar"]')
-    expect(progressBar).not.toBeNull()
+  it('updates level progress and remaining XP as cumulative XP changes', () => {
+    const { rerender } = render(<HomeworkXPSummary {...defaultProps} />)
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('25')
+    expect(screen.getByText(withValues('homeworkXPSummary.xpToNextLevel', { xp: 300, level: 4 }))).toBeDefined()
+
+    rerender(<HomeworkXPSummary {...defaultProps} cumulativeXP={700} />)
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('75')
+    expect(screen.getByText(withValues('homeworkXPSummary.xpToNextLevel', { xp: 100, level: 4 }))).toBeDefined()
+  })
+
+  it('shows full progress without a next-level message at the maximum level', () => {
+    render(<HomeworkXPSummary {...defaultProps} cumulativeXP={2500} />)
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('100')
+    expect(screen.queryByText(/^homeworkXPSummary\.xpToNextLevel/)).toBeNull()
   })
 })
 

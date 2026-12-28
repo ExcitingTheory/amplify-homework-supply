@@ -64,15 +64,17 @@ export function HomeworkXPSummary({
       </Typography>
       <LinearProgress
         variant="determinate"
-        value={levelInfo.progress * 100}
+        value={levelInfo.progress}
         sx={{ mt: 2, height: 10, borderRadius: 5 }}
       />
-      <Typography variant="caption" color="text.secondary">
-        {t('homeworkXPSummary.xpToNextLevel', {
-          xp: (levelInfo.xpForNextLevel ?? 0) - (cumulativeXP - levelInfo.xpRequired),
-          level: levelInfo.level + 1,
-        })}
-      </Typography>
+      {levelInfo.xpForNextLevel !== null && (
+        <Typography variant="caption" color="text.secondary">
+          {t('homeworkXPSummary.xpToNextLevel', {
+            xp: levelInfo.xpForNextLevel - cumulativeXP,
+            level: levelInfo.level + 1,
+          })}
+        </Typography>
+      )}
     </Card>
   )
 }
