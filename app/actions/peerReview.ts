@@ -389,7 +389,7 @@ export async function randomAssignPeerReview(
       const gradeA = shuffled[i];
       const gradeB = shuffled[i + 1];
 
-      for (const [grade, reviewer] of [[gradeA, gradeB.owner], [gradeB, gradeA.owner]]) {
+      for (const [grade, reviewer] of [[gradeA, gradeB.owner], [gradeB, gradeA.owner]] as const) {
         const room = await createPeerReviewRoom(
           grade.id,
           [reviewer],
