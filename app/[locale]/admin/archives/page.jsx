@@ -122,8 +122,19 @@ function AdminArchivesContent() {
   }
 
   return (
-    <Box sx={{ p: 3, maxWidth: 1000, mx: "auto" }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 2, mb: 3 }}>
+    <Box
+      sx={{ p: { xs: 1.5, sm: 3 }, maxWidth: 1000, mx: "auto", minWidth: 0 }}
+    >
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: 2,
+          mb: 3,
+          flexWrap: "wrap",
+          minWidth: 0,
+        }}
+      >
         <ArchiveIcon sx={{ fontSize: 32 }} />
         <Typography variant="h5" sx={{ flexGrow: 1 }}>
           Archives (Admin)
@@ -133,7 +144,7 @@ function AdminArchivesContent() {
           value={modelFilter}
           options={MODEL_FILTER_OPTIONS}
           onChange={setModelFilter}
-          minWidth={160}
+          minWidth={0}
         />
       </Box>
 
@@ -155,6 +166,7 @@ function AdminArchivesContent() {
                 sx={{
                   mb: 1,
                   gap: 1,
+                  flexWrap: { xs: "wrap", sm: "nowrap" },
                   bgcolor: "background.paper",
                   borderRadius: 1,
                   border: 1,
@@ -195,6 +207,7 @@ function AdminArchivesContent() {
                     title="Preview"
                     disabled={actionLoading === archive.key}
                     onClick={() => handlePreview(archive)}
+                    sx={{ width: 44, height: 44 }}
                   >
                     <VisibilityIcon />
                   </IconButton>
@@ -203,6 +216,7 @@ function AdminArchivesContent() {
                     title="Unarchive"
                     disabled={actionLoading === archive.key}
                     onClick={() => setConfirmDialog(archive)}
+                    sx={{ width: 44, height: 44 }}
                   >
                     <RestoreIcon />
                   </IconButton>

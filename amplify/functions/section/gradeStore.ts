@@ -16,10 +16,12 @@ import { isConditionalCheckFailure } from "../shared/concurrency";
 const GRADE_FIELDS = /* GraphQL */ `
   id
   owner
+  _deleted
   unitID
   sectionID
   instructorGroup
   identityId
+  verifiedStorageIdentity
   data
   feedback
   accuracy
@@ -34,6 +36,8 @@ const GRADE_FIELDS = /* GraphQL */ `
   timerStarted
   unitVersion
   reviewRoomId
+  reviewerIds
+  peerReviewGroup
   aiReviewSummary
   nailedItCount
   engagedTimeMs
@@ -84,7 +88,7 @@ const RESPONSE_SUMMARY_FIELDS = /* GraphQL */ `
   audioPath
 `;
 
-const RESPONSE_FIELDS = /* GraphQL */ `
+export const RESPONSE_FIELDS = /* GraphQL */ `
   ${RESPONSE_SUMMARY_FIELDS}
   inputMethod
   prompt

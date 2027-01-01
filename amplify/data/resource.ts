@@ -936,6 +936,21 @@ const rawSchemaDefinition = {
       unitVersion: a.integer(),
       // Peer review
       reviewRoomId: a.id(),
+      // Cognito subject IDs authorized to review this grade. Only trusted
+      // backend operations may change the list.
+      reviewerIds: a
+        .string()
+        .array()
+        .authorization((allow) => [
+          allow.owner().to(["read"]),
+          allow.group("Admins").to(["create", "read", "update", "delete"]),
+          allow.groupDefinedIn("instructorGroup").to(["read"]),
+        ]),
+      verifiedStorageIdentity: a.string().authorization((allow) => [
+        allow.owner().to(["read"]),
+        allow.group("Admins").to(["create", "read", "update", "delete"]),
+        allow.groupDefinedIn("instructorGroup").to(["read"]),
+      ]),
       aiReviewSummary: a.string(),
       nailedItCount: a.integer(),
       // Dynamic group auth for peer review — Cognito group name like 'review-{roomId}-peers'
@@ -3780,6 +3795,13 @@ const rawSchemaDefinition = {
     .handler(a.handler.function(sectionHandler)),
 
   // Peer Review Mutations
+  bindPeerReviewStorageIdentity: a
+    .mutation()
+    .arguments({ gradeId: a.id().required() })
+    .returns(a.boolean())
+    .authorization((allow) => [allow.authenticated("identityPool")])
+    .handler(a.handler.function(sectionHandler)),
+
   createPeerReviewRoom: a
     .mutation()
     .arguments({

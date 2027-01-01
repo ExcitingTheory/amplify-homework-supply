@@ -1,7 +1,7 @@
 # Demo recordings
 
 Scripted Playwright walkthroughs that record 1080p product videos to
-`test-results/demos/`. They are not assertions-first tests: each `*.demo.ts`
+`test-results/demos/<theme>/`. They are not assertions-first tests: each `*.demo.ts`
 drives the app the way a person would while `demoKit.ts` records it.
 
 ## Run
@@ -16,6 +16,40 @@ npx playwright test --config=test/e2e/demos/playwright.demo.config.ts           
 npx playwright test --config=test/e2e/demos/playwright.demo.config.ts --grep "Demo 3" # one video
 node test/e2e/demos/cutFeatureClips.mjs   # feature clips 2, 5, 6, 11 from demos 1 and 2
 ```
+
+### Matching light and dark suites
+
+`DEMO_THEME=light` (default) or `DEMO_THEME=dark` selects both the browser
+color preference and the app's saved MUI mode before navigation. Other values
+fail immediately. Videos, timelines, failure captures, Playwright output and
+the instructor-to-learner handoff are isolated under the theme directory.
+`DEMO_OUTPUT_ROOT` optionally changes their parent directory.
+
+After the workbook fixes have been deployed, run against the shared demo:
+
+```bash
+BASE_URL=https://demo.homework.supply DEMO_THEME=light node test/e2e/demos/recordSuite.mjs --list
+BASE_URL=https://demo.homework.supply DEMO_THEME=light node test/e2e/demos/recordSuite.mjs
+# Retire the light run's assigned lesson before creating the dark run's lesson.
+BASE_URL=https://demo.homework.supply DEMO_THEME=dark node test/e2e/demos/recordSuite.mjs
+```
+
+The runner preserves the dependency order below, stops on a failed stage, and
+cuts derived feature clips only after every recording passes. `--list` performs
+discovery only: it does not open browsers or change demo data. Other Playwright
+flags, such as `--headed`, are forwarded to each stage.
+
+These are real backend writes and AI calls: obtain permission before running
+on a shared environment. Do not deploy, reseed, or use a sandbox-targeted
+retirement script against the live demo. Retire only the lesson identified by
+the selected theme's `instructor-lesson.json`, using the matching environment.
+The runner does not retire lessons automatically.
+
+All source browsers use 1920x1080 at device scale 1. The coauthoring recording
+uses two full-width browsers, scaled to fit side by side and letterboxed in the
+1920x1080 output, rather than switching either browser to a narrow layout.
+Timelines include the requested theme and source viewport for verification;
+also visually check the rendered theme, including the drawing editor.
 
 Run one recording at a time: two runs at once share the frame folder.
 `test-results/demos/run.sh "<grep>" <log>` does that with a lock, and the
@@ -84,9 +118,12 @@ spoken answer, as a second clip for video 11.
   stop moving, glide to it, rest briefly and press once. Do not call
   `locator.click()`, `scrollIntoViewIfNeeded()`, `dragTo()` or `page.mouse`
   directly in a demo: they jump.
-- **Eased scrolling.** `demo.reveal()` and `demo.scroll()` animate the right
-  scroll container instead of jumping. Any scroll that jumps by itself is
-  logged as a warning.
+- **Eased scrolling.** `demo.reveal()` frames the active panel, even if it is
+  already visible but off-center. Call it on the whole question before input
+  and after feedback expands, not just its score or Submit button. Pointer
+  actions scroll only when needed so clicking does not repeatedly recenter
+  tiny controls. Oversized panels align at their top rather than being cropped
+  to simulate a zoom. Any scroll that jumps by itself is logged as a warning.
 - **Natural typing.** Uneven keystroke timing with pauses after punctuation.
   The pointer hides while typing, as macOS does.
 - **Waits are cut, not shown.** `demo.offCamera()` keeps the first moments of

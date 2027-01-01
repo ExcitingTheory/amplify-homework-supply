@@ -52,6 +52,7 @@
     "yourAnswer": "Ihre Antwort"
   },
   "toolBarRoPlugin": {
+    "actions": "Arbeitsheftaktionen",
     "fallbackText": "Format",
     "noDescription": "Keine Beschreibung",
     "untitledUnit": "Unbenannte Einheit"

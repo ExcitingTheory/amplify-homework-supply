@@ -1,4 +1,4 @@
-import * as Y from "yjs";
+import { Y } from "../../../src/yjs/yjs";
 import { createLexicalYjsSeedUpdate } from "./collabLexical";
 import type { CollabDocType } from "./collabTicket";
 

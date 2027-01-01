@@ -21,9 +21,10 @@ interface CallResponseSlideViewProps {
   slide: CallResponseSlide;
   cueId: string;
   /** Saved slide grade for this cue, used to restore graded block state. */
-  slideGrade?: SlideGrade;
+  slideGrade?: Pick<SlideGrade, "blocks">;
   onSlideGrade?: (cueId: string, grade: SlideGrade) => void;
   ariaLabel: string;
+  displayOnly?: boolean;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -98,7 +99,7 @@ function GradedSlideContent({
 export default function CallResponseSlideView(
   props: CallResponseSlideViewProps,
 ) {
-  const { slide, ariaLabel } = props;
+  const { slide, ariaLabel, displayOnly } = props;
   if (slide.type === "text") {
     return (
       <Box
@@ -110,6 +111,9 @@ export default function CallResponseSlideView(
         </Typography>
       </Box>
     );
+  }
+  if (displayOnly) {
+    return <StaticLexicalSlide {...props} slide={slide} />;
   }
   return (
     <Box data-testid="call-response-slide" sx={{ py: 1 }}>
@@ -123,6 +127,35 @@ export default function CallResponseSlideView(
           />
         </React.Suspense>
       )}
+    </Box>
+  );
+}
+
+function StaticLexicalSlide({
+  slide,
+  slideGrade,
+  ariaLabel,
+}: CallResponseSlideViewProps & {
+  slide: Extract<CallResponseSlide, { type: "lexical" }>;
+}) {
+  const parentContext = React.useContext(UnitContext);
+  const parentGrade = (parentContext as { grade?: Record<string, unknown> | null })?.grade;
+  const context = React.useMemo(
+    () => ({
+      ...parentContext,
+      readOnly: true,
+      grade: { ...(parentGrade ?? {}), data: slideGrade?.blocks ?? {} },
+      saveGrade: () => { throw new Error("Cannot save grades from a display-only slide"); },
+    }),
+    [parentContext, parentGrade, slideGrade],
+  );
+  return (
+    <Box data-testid="call-response-slide" sx={{ py: 1 }}>
+      <UnitContext.Provider value={context}>
+        <React.Suspense fallback={<SlideFallback />}>
+          <NarrativeReader contentJson={JSON.stringify(slide.state)} ariaLabel={ariaLabel} />
+        </React.Suspense>
+      </UnitContext.Provider>
     </Box>
   );
 }

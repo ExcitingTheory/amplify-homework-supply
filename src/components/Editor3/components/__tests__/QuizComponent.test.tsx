@@ -33,11 +33,13 @@ function renderQuiz({
   nodeKey = 'quiz-1',
   gradeData = {},
   saveGrade = vi.fn(),
+  readOnly = false,
 }: {
   data?: Array<{ answer: string; correct: boolean }>;
   nodeKey?: string;
   gradeData?: Record<string, any>;
   saveGrade?: ReturnType<typeof vi.fn>;
+  readOnly?: boolean;
 } = {}) {
   const grade = {
     id: 'grade-1',
@@ -45,7 +47,7 @@ function renderQuiz({
   };
 
   return render(
-    <UnitContext.Provider value={{ grade, saveGrade } as any}>
+    <UnitContext.Provider value={{ grade, saveGrade, readOnly } as any}>
       <QuestionBlockRo nodeKey={nodeKey} data={data} />
     </UnitContext.Provider>
   );
@@ -98,6 +100,15 @@ describe('QuestionBlockRo (QuizComponent)', () => {
   });
 
   describe('Grading logic', () => {
+    it('displays an unfinished quiz without accepting answers in review mode', () => {
+      renderQuiz({ data: sampleQuiz, saveGrade, readOnly: true });
+
+      const checkboxes = screen.getAllByRole('checkbox');
+      expect(checkboxes.every((checkbox) => (checkbox as HTMLInputElement).disabled)).toBe(true);
+      fireEvent.click(checkboxes[0]);
+      expect(saveGrade).not.toHaveBeenCalled();
+    });
+
     it('calls saveGrade when an answer is selected', async () => {
       renderQuiz({ data: sampleQuiz, saveGrade });
 

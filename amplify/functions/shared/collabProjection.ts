@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import * as Y from "yjs";
+import { Y } from "../../../src/yjs/yjs";
 import type { CollabDocLocation } from "./collabStorage";
 import {
   mergeParsedContentChunks,

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
   createSession: vi.fn(),
+  getSession: vi.fn(),
   updateSession: vi.fn(),
   runGradeAction: vi.fn(),
 }));
@@ -11,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../utils/amplifyClient", () => ({
   getAmplifyClient: () => ({
     models: {
-      PracticeSession: { create: mocks.createSession, update: mocks.updateSession },
+      PracticeSession: { create: mocks.createSession, get: mocks.getSession, update: mocks.updateSession },
     },
   }),
 }));
@@ -141,5 +142,32 @@ describe("practice drill answers", () => {
     act(() => result.current.saveAnswers({}, { blocksCompleted: 0, accuracy: 0, complete: false }));
     expect(result.current.error).toBe("Cannot save drill answers without a session");
     expect(mocks.updateSession).not.toHaveBeenCalled();
+  });
+
+  it("reports a saved session without blocks instead of resuming it", async () => {
+    mocks.getSession.mockResolvedValue({ data: { id: "session-1", generatedContent: null } });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { result } = renderHook(() => usePracticeDrill());
+    await act(async () => result.current.resumeSession("session-1"));
+    expect(result.current.error).toBe("This drill session has no saved blocks");
+    expect(result.current.session.id).toBeNull();
+    expect(result.current.generating).toBe(false);
+    log.mockRestore();
+  });
+
+  it("resumes a saved session with generated blocks", async () => {
+    mocks.getSession.mockResolvedValue({
+      data: {
+        id: "session-1",
+        unitID: "unit-1",
+        generatedContent: JSON.stringify([{ type: "quiz" }]),
+        data: "{}",
+      },
+    });
+    const { result } = renderHook(() => usePracticeDrill());
+    await act(async () => result.current.resumeSession("session-1"));
+    expect(result.current.error).toBeNull();
+    expect(result.current.session.id).toBe("session-1");
+    expect(result.current.session.blocks).toEqual([{ type: "quiz" }]);
   });
 });

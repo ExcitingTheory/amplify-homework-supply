@@ -52,6 +52,7 @@
     "yourAnswer": "Votre réponse"
   },
   "toolBarRoPlugin": {
+    "actions": "Actions du cahier",
     "fallbackText": "Format",
     "noDescription": "Aucune description",
     "untitledUnit": "Unité sans titre"

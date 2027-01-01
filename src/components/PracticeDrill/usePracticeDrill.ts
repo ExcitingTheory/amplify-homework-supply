@@ -247,9 +247,10 @@ export function usePracticeDrill(
     setError(null);
     try {
       const client = getAmplifyClient();
-      const { data: record } = await client.models.PracticeSession.get({
+      const { data: record, errors } = await client.models.PracticeSession.get({
         id: sessionId,
       });
+      if (errors?.length) throw new Error(errors[0].message);
       if (!record) throw new Error("Session not found");
 
       const blocks: PracticeDrillBlock[] = record.generatedContent
@@ -257,6 +258,9 @@ export function usePracticeDrill(
           ? JSON.parse(record.generatedContent)
           : record.generatedContent
         : [];
+      if (!Array.isArray(blocks) || blocks.length === 0) {
+        throw new Error("This drill session has no saved blocks");
+      }
       const answers: Record<string, BlockAnswer> = record.data
         ? typeof record.data === "string"
           ? JSON.parse(record.data)

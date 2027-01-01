@@ -68,6 +68,7 @@ import {
   ALL_TRANSFORMERS,
   onError,
 } from "../Editor3/editorConfig";
+import { InitialLexicalContent } from "./InitialLexicalContent";
 
 const SQUAD_POST_TOOLBAR_CONFIG: FloatingToolbarConfig = {
   textFormats: ["bold", "italic", "underline", "strikethrough", "code"],
@@ -107,34 +108,6 @@ export interface SquadPostEditorProps {
 }
 
 // ============================================================================
-// Internal plugin to load initial content
-// ============================================================================
-
-function InitialContentPlugin({ contentJson }: { contentJson?: string }) {
-  const [editor] = useLexicalComposerContext();
-  const hasLoaded = useRef(false);
-
-  React.useEffect(() => {
-    if (hasLoaded.current || !contentJson) return;
-    try {
-      const parsed =
-        typeof contentJson === "string" ? JSON.parse(contentJson) : contentJson;
-      if (parsed) {
-        const editorState = editor.parseEditorState(parsed);
-        queueMicrotask(() => {
-          editor.setEditorState(editorState);
-        });
-        hasLoaded.current = true;
-      }
-    } catch (err) {
-      console.error("[SquadPostEditor] Failed to load initial content:", err);
-    }
-  }, [contentJson, editor]);
-
-  return null;
-}
-
-// ============================================================================
 // Internal plugin to expose editor ref
 // ============================================================================
 
@@ -171,7 +144,6 @@ export function SquadPostEditor({
       theme: LanguageEditorTheme,
       onError,
       editable: !disabled,
-      editorState: null,
       nodes: [...EditorNodes],
     }),
     [disabled],
@@ -299,7 +271,7 @@ export function SquadPostEditor({
                   <ArmorEditorPlugin />
 
                   {/* Internal plugins */}
-                  <InitialContentPlugin contentJson={initialData} />
+                  <InitialLexicalContent value={initialData} />
                   <EditorRefPlugin editorRef={editorRef} />
                 </LexicalComposer>
               </AudioPlayerProvider>

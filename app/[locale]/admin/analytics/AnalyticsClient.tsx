@@ -217,7 +217,8 @@ function AnalyticsDashboard() {
   >([]);
   const [loading, setLoading] = React.useState(true);
   const [dateRange, setDateRange] = React.useState(7);
-  const [selectedSection, setSelectedSection] = React.useState<string>(ALL_SECTIONS_ID);
+  const [selectedSection, setSelectedSection] =
+    React.useState<string>(ALL_SECTIONS_ID);
   const comparedTo = `the previous ${dateRange} days`;
 
   React.useEffect(() => {
@@ -229,7 +230,11 @@ function AnalyticsDashboard() {
         const dates = utcDateRange(dateRange * 2);
         const records =
           selectedSection === ALL_SECTIONS_ID
-            ? await fetchScopeRange("platform", dates[0], dates[dates.length - 1])
+            ? await fetchScopeRange(
+                "platform",
+                dates[0],
+                dates[dates.length - 1],
+              )
             : await fetchScopeRange(
                 "section",
                 dates[0],
@@ -356,9 +361,7 @@ function AnalyticsDashboard() {
 
   // Per-day trend series for the chart cards
   const trendSeries = React.useMemo(() => {
-    const toPoints = (
-      extract: (s: DailyAnalytics) => number,
-    ): TrendPoint[] =>
+    const toPoints = (extract: (s: DailyAnalytics) => number): TrendPoint[] =>
       summaries.map((s) => ({ date: s.date, value: extract(s) }));
     return {
       dailyActiveUsers: toPoints((s) => s.dailyActiveUsers || 0),
@@ -423,7 +426,10 @@ function AnalyticsDashboard() {
   );
 
   return (
-    <Box data-tour="analytics-page" sx={{ p: 3, maxWidth: 1200, mx: "auto" }}>
+    <Box
+      data-tour="analytics-page"
+      sx={{ p: { xs: 1.5, sm: 3 }, maxWidth: 1200, mx: "auto", minWidth: 0 }}
+    >
       <Box
         sx={{
           display: "flex",
@@ -440,10 +446,19 @@ function AnalyticsDashboard() {
             Arrows compare each figure with {comparedTo}.
           </Typography>
         </Box>
-        <Box sx={{ display: "flex", gap: 2 }}>
+        <Box
+          sx={{
+            display: "flex",
+            gap: 2,
+            width: { xs: "100%", sm: "auto" },
+            flexWrap: "wrap",
+            minWidth: 0,
+          }}
+        >
           <AdminSectionSelect
             value={selectedSection}
             onChange={setSelectedSection}
+            minWidth={0}
           />
           <AdminSelect
             label="Date Range"

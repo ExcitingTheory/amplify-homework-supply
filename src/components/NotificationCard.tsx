@@ -110,7 +110,8 @@ export default function NotificationCard({
   onToggleSelect,
 }: NotificationCardProps) {
   const t = useTranslations("components");
-  const categoryKey = (notification.category || "SYSTEM") as NotificationCategoryKey;
+  const categoryKey = (notification.category ||
+    "SYSTEM") as NotificationCategoryKey;
   const Icon = CATEGORY_ICONS[categoryKey] || InfoIcon;
   const chipColor = CATEGORY_COLORS[categoryKey] || "default";
   const isRecycleBinVariant = Boolean(onRestore || onDeleteForever);
@@ -141,15 +142,14 @@ export default function NotificationCard({
         alignItems: "flex-start",
         gap: 1.5,
         p: 1.5,
-        borderLeft: isUnseen
-          ? "4px solid"
-          : "4px solid transparent",
+        borderLeft: isUnseen ? "4px solid" : "4px solid transparent",
         borderLeftColor: isUnseen ? "primary.main" : "transparent",
-        backgroundColor: isUnseen
-          ? "action.hover"
-          : "transparent",
+        backgroundColor: isUnseen ? "action.hover" : "transparent",
         opacity: isInteracted && !isRecycleBinVariant ? 0.7 : 1,
-        cursor: selectable || (notification.linkPath && !isRecycleBinVariant) ? "pointer" : "default",
+        cursor:
+          selectable || (notification.linkPath && !isRecycleBinVariant)
+            ? "pointer"
+            : "default",
         transition: "all 0.2s ease",
         "&:hover": {
           backgroundColor: "action.hover",
@@ -222,20 +222,26 @@ export default function NotificationCard({
         )}
 
         <Box
-          sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 0.5, mt: 0.5 }}
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 0.5,
+            mt: 0.5,
+          }}
         >
           <Chip
             label={notification.category}
             size="small"
             color={chipColor}
             variant="outlined"
-            sx={{ fontSize: "0.65rem", height: 20 }}
+            sx={{ fontSize: "0.65rem", minHeight: 24 }}
           />
           {notification.linkPath && notification.linkLabel && (
             <Button
               size="small"
               variant="text"
-              sx={{ fontSize: "0.7rem", minWidth: 0, p: "2px 6px" }}
+              sx={{ fontSize: "0.7rem", minWidth: 44, minHeight: 44, px: 1 }}
               onClick={(e) => {
                 e.stopPropagation();
                 handleClick();
@@ -264,7 +270,7 @@ export default function NotificationCard({
                   e.stopPropagation();
                   onRestore(notification.id);
                 }}
-                sx={{ mt: 0.25 }}
+                sx={{ mt: 0.25, width: 44, height: 44 }}
               >
                 <RestoreIcon fontSize="small" />
               </IconButton>
@@ -279,7 +285,7 @@ export default function NotificationCard({
                   e.stopPropagation();
                   onDeleteForever(notification.id);
                 }}
-                sx={{ mt: 0.25 }}
+                sx={{ mt: 0.25, width: 44, height: 44 }}
               >
                 <DeleteForeverIcon fontSize="small" />
               </IconButton>
@@ -295,7 +301,7 @@ export default function NotificationCard({
                 e.stopPropagation();
                 onDelete(notification.id);
               }}
-              sx={{ mt: 0.25 }}
+              sx={{ mt: 0.25, width: 44, height: 44 }}
             >
               <CloseIcon fontSize="small" />
             </IconButton>

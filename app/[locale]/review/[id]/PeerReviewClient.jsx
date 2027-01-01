@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect, useContext, useMemo } from "react";
+import React, { useState, useEffect, useContext } from "react";
 import { useTranslations } from "next-intl";
 
 import UnitContext, { UnitProvider } from "@/context/unitContext";
@@ -7,16 +7,19 @@ import { FilesProvider } from "@/context/fileContext";
 import { DictionaryProvider } from "@/context/dictionaryContext";
 
 import Box from "@mui/material/Box";
+import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import Chip from "@mui/material/Chip";
 import Skeleton from "@mui/material/Skeleton";
 import { Workbook } from "@/components/Editor3/Workbook";
+import { GradedWorkbookViewer } from "@/components/GradedWorkbookViewer/GradedWorkbookViewer";
 import { PeerReviewChat } from "@/components/PeerReview/PeerReviewChat";
 import { PeerReviewFeedbackPrompt } from "@/components/PeerReview/PeerReviewFeedbackPrompt";
 import { ErrorState } from "@/components/ErrorState";
 import { usePeerReviewRoom } from "@/yjs/peerReviewHooks";
 import { getAmplifyClient } from "@/utils/amplifyClient";
+import { bindPeerReviewStorageIdentity } from "@/utils/peerReviewStorage";
 import {
   trackPeerReviewSubmitted,
   trackChatMessageSent,
@@ -26,6 +29,7 @@ import { awardXP } from "../../../actions/gamification";
 import {
   handleAIMention as handleAIMentionAction,
   generateReviewSummary as generateReviewSummaryAction,
+  loadPeerReview,
 } from "../../../actions/peerReview";
 import { useParams } from "next/navigation";
 
@@ -36,12 +40,18 @@ import { useParams } from "next/navigation";
 function PeerReviewContent() {
   const { id: roomId } = useParams();
   const t = useTranslations("pages");
-  const { session, unit, grade } = useContext(UnitContext);
+  const tCommon = useTranslations("common");
+  const tComponents = useTranslations("components");
+  const { session } = useContext(UnitContext);
 
   const [room, setRoom] = useState(null);
+  const [ownerGrade, setOwnerGrade] = useState(null);
+  const [peerWorkbook, setPeerWorkbook] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [closing, setClosing] = useState(false);
+  const [closeError, setCloseError] = useState(false);
+  const [storageBindingError, setStorageBindingError] = useState(false);
   const [showFeedbackPrompt, setShowFeedbackPrompt] = useState(false);
 
   // Fetch HomeworkRoom record
@@ -49,19 +59,59 @@ function PeerReviewContent() {
     if (!roomId || !session?.username) return;
 
     const client = getAmplifyClient();
-    client.models.HomeworkRoom.get({ id: roomId })
-      .then(({ data }) => {
-        if (!data) {
-          setError("Review room not found");
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    setRoom(null);
+    setOwnerGrade(null);
+    setPeerWorkbook(null);
+    setStorageBindingError(false);
+    async function loadRoom() {
+      try {
+        const { data, errors } = await client.models.HomeworkRoom.get({ id: roomId });
+        if (data?.ownerId === session.username && !errors?.length) {
+          if (!data.gradeId) throw new Error("Review room has no grade");
+          const result = await client.models.Grade.get(
+            { id: data.gradeId },
+            { selectionSet: ["id", "unitID"] },
+          );
+          if (result.errors?.length) {
+            throw new Error(result.errors.map((item) => item.message).join("; "));
+          }
+          if (result.data?.id !== data.gradeId || !result.data?.unitID) {
+            throw new Error("Review grade or its unit is unavailable");
+          }
+          try {
+            await bindPeerReviewStorageIdentity(data.gradeId);
+          } catch (bindingError) {
+            console.error("[PeerReview] Storage identity verification failed:", bindingError);
+            if (!cancelled) setStorageBindingError(true);
+          }
+          if (!cancelled) {
+            setOwnerGrade(result.data);
+            setRoom(data);
+          }
         } else {
-          setRoom(data);
+          const result = await loadPeerReview(roomId);
+          if (!result.success) throw new Error(result.error);
+          if (!cancelled) {
+            setPeerWorkbook({
+              content: result.content,
+              grade: result.grade,
+              answers: { roomId, responses: result.responses },
+            });
+            setRoom(result.room);
+          }
         }
-      })
-      .catch((err) => {
+      } catch (err) {
         console.error("Failed to load review room:", err);
-        setError("Failed to load review room");
-      })
-      .finally(() => setLoading(false));
+        if (!cancelled) setError("Failed to load review room");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    loadRoom();
+    return () => { cancelled = true; };
   }, [roomId, session?.username]);
 
   // Connect to the peer review Yjs room
@@ -99,6 +149,7 @@ function PeerReviewContent() {
   const handleCloseReview = async () => {
     if (!roomId || closing) return;
     setClosing(true);
+    setCloseError(false);
     try {
       // Build chat log from messages
       const chatLog = peerReview.messages
@@ -106,7 +157,8 @@ function PeerReviewContent() {
         .join("\n");
 
       // Generate AI summary and close the room
-      await generateReviewSummaryAction(roomId, chatLog);
+      const summary = await generateReviewSummaryAction(roomId, chatLog);
+      if (!summary?.success) throw new Error(summary?.error || "Failed to close review");
 
       // Close via Yjs provider
       peerReview.closeRoom();
@@ -136,6 +188,7 @@ function PeerReviewContent() {
       });
     } catch (err) {
       console.error("[PeerReview] Error closing review:", err);
+      setCloseError(true);
     } finally {
       setClosing(false);
     }
@@ -164,10 +217,14 @@ function PeerReviewContent() {
 
   return (
     <>
+      {storageBindingError && (
+        <Alert severity="warning">{tComponents("studentResponses.fileUnavailable")}</Alert>
+      )}
       <Box
         sx={{
           display: "flex",
           alignItems: "center",
+          flexWrap: "wrap",
           gap: 1,
           px: 2,
           py: 1,
@@ -204,44 +261,60 @@ function PeerReviewContent() {
           </Button>
         )}
       </Box>
+      {closeError && <Alert severity="error">{tCommon("status.error")}</Alert>}
 
       {/* Split pane: workbook (left) + chat (right) */}
       <Box
         sx={{
           display: "flex",
-          height: "calc(100vh - 96px)",
+          flexDirection: { xs: "column", md: "row" },
+          height: { xs: "auto", md: "calc(100vh - 96px)" },
+          minWidth: 0,
         }}
       >
         {/* Workbook — read-only for peers, editable for owner */}
         <Box
           sx={{
-            flex: "1 1 60%",
+            flex: { xs: "0 0 auto", md: "1 1 60%" },
+            height: { xs: "min(60vh, 500px)", md: "auto" },
+            minWidth: 0,
+            minHeight: 0,
             overflow: "auto",
-            borderRight: 1,
+            borderRight: { xs: 0, md: 1 },
+            borderBottom: { xs: 1, md: 0 },
             borderColor: "divider",
             p: 2,
           }}
         >
-          {unit && grade ? (
-            <Workbook readOnly={!isOwner} />
+          {isOwner && ownerGrade ? (
+            <UnitProvider
+              key={ownerGrade.id}
+              id={ownerGrade.unitID}
+              selectedGradeId={ownerGrade.id}
+            >
+              <OwnerReviewWorkbook unitId={ownerGrade.unitID} gradeId={ownerGrade.id} />
+            </UnitProvider>
+          ) : peerWorkbook ? (
+            <GradedWorkbookViewer
+              contentJson={peerWorkbook.content}
+              studentName={room.ownerId}
+              grades={[peerWorkbook.grade]}
+              viewerRole="peer"
+              peerAnswers={peerWorkbook.answers}
+            />
           ) : (
-            <Box sx={{ textAlign: "center", mt: 4 }}>
-              <Skeleton
-                variant="rectangular"
-                height={200}
-                sx={{ borderRadius: 1, mb: 2 }}
-              />
-              <Skeleton variant="text" width="60%" sx={{ mx: "auto" }} />
-            </Box>
+            <ErrorState title="Failed to load review room" />
           )}
         </Box>
 
         {/* Chat panel */}
         <Box
           sx={{
-            flex: "0 0 40%",
-            maxWidth: 480,
-            minWidth: 320,
+            flex: { xs: "0 0 auto", md: "0 0 40%" },
+            height: { xs: 320, md: "auto" },
+            maxWidth: { xs: "none", md: 480 },
+            minWidth: { xs: 0, md: 320 },
+            minHeight: 0,
             display: "flex",
             flexDirection: "column",
           }}
@@ -258,7 +331,7 @@ function PeerReviewContent() {
               );
               peerReview.sendMessage(content);
             }}
-            onTyping={peerReview.setTyping}
+            onTypingChange={peerReview.setTyping}
             currentUsername={session?.username || ""}
             onAIMention={handleAIMention}
           />
@@ -272,6 +345,22 @@ function PeerReviewContent() {
       />
     </>
   );
+}
+
+function OwnerReviewWorkbook({ unitId, gradeId }) {
+  const t = useTranslations("components");
+  const tCommon = useTranslations("common");
+  const { unit, grade, unitLoadError } = useContext(UnitContext);
+  if (unitLoadError) {
+    return <ErrorState title={tCommon("status.error")} />;
+  }
+  if (grade === undefined || grade === null) {
+    return <ErrorState title={t("studentResponses.loadError")} />;
+  }
+  if (unit?.id !== unitId || grade?.id !== gradeId) {
+    return <Skeleton variant="rectangular" height={200} />;
+  }
+  return <Workbook />;
 }
 
 /**

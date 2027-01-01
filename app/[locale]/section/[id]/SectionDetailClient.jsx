@@ -388,7 +388,7 @@ function SectionDetail({
     DEFAULT_GRADE_AGGREGATION_METHOD,
   );
   const [gradeAggOverrides, setGradeAggOverrides] = React.useState({}); // { [unitID]: { method } }
-  const gradeAggLoadedRef = React.useRef(false); // true after first server load
+  const gradeAggServerRef = React.useRef(null);
   // Draft state for the unified "Apply grade method" control (method + target columns)
   const [gradeAggMethodDraft, setGradeAggMethodDraft] =
     React.useState("use-default");
@@ -410,8 +410,8 @@ function SectionDetail({
   const [gradeOverrides, setGradeOverrides] = React.useState({}); // { [studentId]: { [unitID]: { score, updatedAt } } }
   const gradebookHistoryRef = React.useRef(createEmptyHistoryState());
   const gradeCellRegistryRef = React.useRef(createGradeCellRegistry());
-  const curveSettingsLoadedRef = React.useRef(false); // true after first server load
-  const gradeOverridesLoadedRef = React.useRef(false); // true after first server load
+  const curveSettingsServerRef = React.useRef(null);
+  const gradeOverridesServerRef = React.useRef(null);
   // Grade review drawer state
   const [gradeDrawerOpen, setGradeDrawerOpen] = React.useState(false);
   const [gradeDrawerData, setGradeDrawerData] = React.useState({
@@ -868,9 +868,7 @@ function SectionDetail({
     const schoolName = sectionDetailsDraft.schoolName.trim();
     const schoolAddress = sectionDetailsDraft.schoolAddress.trim();
     if (Boolean(schoolName) !== Boolean(schoolAddress)) {
-      setSectionDetailsError(
-        t("sectionDetail.schoolNameAndAddressRequired"),
-      );
+      setSectionDetailsError(t("sectionDetail.schoolNameAndAddressRequired"));
       return;
     }
 
@@ -940,7 +938,9 @@ function SectionDetail({
         timezone: timezone || null,
       });
       if (errors?.length || !data) {
-        throw new Error(errors?.[0]?.message || "Section details were not saved.");
+        throw new Error(
+          errors?.[0]?.message || "Section details were not saved.",
+        );
       }
 
       setSection((current) =>
@@ -1124,53 +1124,58 @@ function SectionDetail({
                 if (item?.unitID)
                   map[item.unitID] = { method: item.method || "scale-to-top" };
               });
+              curveSettingsServerRef.current = JSON.stringify(map);
               setCurveSettings((prev) => {
                 if (JSON.stringify(prev) === JSON.stringify(map)) return prev;
                 return map;
               });
             } else if (typeof raw === "object" && raw !== null) {
+              curveSettingsServerRef.current = JSON.stringify(raw);
               setCurveSettings((prev) => {
                 if (JSON.stringify(prev) === JSON.stringify(raw)) return prev;
                 return raw;
               });
             }
+          } else {
+            curveSettingsServerRef.current = "{}";
           }
-          // Mark curve settings as server-loaded (skip first auto-save)
-          if (!curveSettingsLoadedRef.current)
-            curveSettingsLoadedRef.current = true;
           // Load grade-aggregation settings from section — section-wide default
           // plus per-assignment overrides (schema stores overrides as array [{unitID, method}])
-          setGradeAggDefault(
+          const serverGradeAggDefault =
             sectionData.gradeAggregationMethod ||
-              DEFAULT_GRADE_AGGREGATION_METHOD,
-          );
+            DEFAULT_GRADE_AGGREGATION_METHOD;
+          setGradeAggDefault(serverGradeAggDefault);
+          const gradeAggMap = {};
           if (Array.isArray(sectionData.gradeAggregationOverrides)) {
-            const map = {};
             sectionData.gradeAggregationOverrides.forEach((item) => {
               if (item?.unitID && item?.method)
-                map[item.unitID] = { method: item.method };
-            });
-            setGradeAggOverrides((prev) => {
-              if (JSON.stringify(prev) === JSON.stringify(map)) return prev;
-              return map;
+                gradeAggMap[item.unitID] = { method: item.method };
             });
           }
-          // Mark grade-aggregation settings as server-loaded (skip first auto-save)
-          if (!gradeAggLoadedRef.current) gradeAggLoadedRef.current = true;
+          gradeAggServerRef.current = JSON.stringify([
+            serverGradeAggDefault,
+            gradeAggMap,
+          ]);
+          if (Array.isArray(sectionData.gradeAggregationOverrides)) {
+            setGradeAggOverrides((prev) => {
+              if (JSON.stringify(prev) === JSON.stringify(gradeAggMap)) return prev;
+              return gradeAggMap;
+            });
+          }
           // Load grade overrides from section
           if (sectionData.gradeOverrides) {
             const parsed =
               typeof sectionData.gradeOverrides === "string"
                 ? JSON.parse(sectionData.gradeOverrides)
                 : sectionData.gradeOverrides;
+            gradeOverridesServerRef.current = JSON.stringify(parsed);
             setGradeOverrides((prev) => {
               if (JSON.stringify(prev) === JSON.stringify(parsed)) return prev;
               return parsed;
             });
+          } else {
+            gradeOverridesServerRef.current = "{}";
           }
-          // Mark grade overrides as server-loaded (skip first auto-save)
-          if (!gradeOverridesLoadedRef.current)
-            gradeOverridesLoadedRef.current = true;
           // Load per-student accommodations from section
           {
             const parsedAccommodations = parseAccommodations(
@@ -1207,148 +1212,167 @@ function SectionDetail({
     // Grade's live updates are filtered by the viewer's groups. A learner in 5
     // or more is past AppSync's limit for that filter and the subscription is
     // refused; the helper then re-lists the grades instead of showing none.
-    const subscription = observeQueryWithPolling(client.models.Grade, {
-      filter: { sectionID: { eq: id } },
-    }, {
-      next: (allItems, { isSynced }) => {
-        // Filter out null items
-        const validGrades = allItems.filter((grade) => {
-          if (!grade || !grade.id) return false;
-          return !sectionAssignments.some(
-            (assignment) =>
-              assignment.unitID === grade.unitID &&
-              assignment.lateStatus === "DROPPED" &&
-              (!assignment.studentID || assignment.studentID === grade.owner),
+    const subscription = observeQueryWithPolling(
+      client.models.Grade,
+      {
+        filter: { sectionID: { eq: id } },
+      },
+      {
+        next: (allItems, { isSynced }) => {
+          // Filter out null items
+          const validGrades = allItems.filter((grade) => {
+            if (!grade || !grade.id) return false;
+            return !sectionAssignments.some(
+              (assignment) =>
+                assignment.unitID === grade.unitID &&
+                assignment.lateStatus === "DROPPED" &&
+                (!assignment.studentID || assignment.studentID === grade.owner),
+            );
+          });
+
+          // --- My grades (learner view) ---
+          const studentIds = [
+            currentUser.username,
+            currentUser.userId,
+            userAttributes?.sub,
+          ].filter(Boolean);
+          const myCompleted = validGrades.filter(
+            (g) =>
+              g.owner?.split("::").some((part) => studentIds.includes(part)) &&
+              g.complete,
           );
-        });
+          setMyGrades(myCompleted);
+          setLockGradesReady(isSynced !== false);
 
-        // --- My grades (learner view) ---
-        const studentIds = [currentUser.username, currentUser.userId, userAttributes?.sub].filter(Boolean);
-        const myCompleted = validGrades.filter(
-          (g) => g.owner?.split("::").some((part) => studentIds.includes(part)) && g.complete,
-        );
-        setMyGrades(myCompleted);
-        setLockGradesReady(isSynced !== false);
+          const gradesByUnit = {};
+          myCompleted.forEach((grade) => {
+            if (!gradesByUnit[grade.unitID]) {
+              gradesByUnit[grade.unitID] = {
+                last: grade,
+                highest: grade,
+                lowest: grade,
+                average: 0,
+                sum: 0,
+                count: 0,
+                attempts: [],
+              };
+            }
+            if (grade.updatedAt > gradesByUnit[grade.unitID].last.updatedAt) {
+              gradesByUnit[grade.unitID].last = grade;
+            }
+            if (grade.accuracy > gradesByUnit[grade.unitID].highest.accuracy) {
+              gradesByUnit[grade.unitID].highest = grade;
+            }
+            if (grade.accuracy < gradesByUnit[grade.unitID].lowest.accuracy) {
+              gradesByUnit[grade.unitID].lowest = grade;
+            }
+            gradesByUnit[grade.unitID].attempts.push(grade);
+            gradesByUnit[grade.unitID].sum += grade.accuracy;
+            gradesByUnit[grade.unitID].count += 1;
+            if (gradesByUnit[grade.unitID].count > 0) {
+              gradesByUnit[grade.unitID].average =
+                gradesByUnit[grade.unitID].sum /
+                gradesByUnit[grade.unitID].count;
+            }
+          });
+          setMyGradeMap(gradesByUnit);
 
-        const gradesByUnit = {};
-        myCompleted.forEach((grade) => {
-          if (!gradesByUnit[grade.unitID]) {
-            gradesByUnit[grade.unitID] = {
-              last: grade,
-              highest: grade,
-              lowest: grade,
-              average: 0,
-              sum: 0,
-              count: 0,
-              attempts: [],
-            };
-          }
-          if (grade.updatedAt > gradesByUnit[grade.unitID].last.updatedAt) {
-            gradesByUnit[grade.unitID].last = grade;
-          }
-          if (grade.accuracy > gradesByUnit[grade.unitID].highest.accuracy) {
-            gradesByUnit[grade.unitID].highest = grade;
-          }
-          if (grade.accuracy < gradesByUnit[grade.unitID].lowest.accuracy) {
-            gradesByUnit[grade.unitID].lowest = grade;
-          }
-          gradesByUnit[grade.unitID].attempts.push(grade);
-          gradesByUnit[grade.unitID].sum += grade.accuracy;
-          gradesByUnit[grade.unitID].count += 1;
-          if (gradesByUnit[grade.unitID].count > 0) {
-            gradesByUnit[grade.unitID].average =
-              gradesByUnit[grade.unitID].sum / gradesByUnit[grade.unitID].count;
-          }
-        });
-        setMyGradeMap(gradesByUnit);
+          // --- All grades (gradebook + completion grid) ---
+          // Gradebook uses only completed grades with accuracy
+          const completedGrades = validGrades.filter(
+            (g) => g.complete && g.accuracy != null,
+          );
 
-        // --- All grades (gradebook + completion grid) ---
-        // Gradebook uses only completed grades with accuracy
-        const completedGrades = validGrades.filter(
-          (g) => g.complete && g.accuracy != null,
-        );
+          const gradesByUserUnit = {};
+          completedGrades.forEach((grade) => {
+            if (!gradesByUserUnit[grade.owner]) {
+              gradesByUserUnit[grade.owner] = {};
+            }
+            if (!gradesByUserUnit[grade.owner][grade.unitID]) {
+              gradesByUserUnit[grade.owner][grade.unitID] = {
+                highest: grade,
+                lowest: grade,
+                average: 0,
+                sum: 0,
+                count: 0,
+                attempts: [],
+              };
+            }
+            if (grade.updatedAt > units[grade.unitID]?.dueDate) {
+              return;
+            }
+            if (
+              grade.accuracy >
+              gradesByUserUnit[grade.owner][grade.unitID].highest.accuracy
+            ) {
+              gradesByUserUnit[grade.owner][grade.unitID].highest = grade;
+            }
+            if (
+              grade.accuracy <
+              gradesByUserUnit[grade.owner][grade.unitID].lowest.accuracy
+            ) {
+              gradesByUserUnit[grade.owner][grade.unitID].lowest = grade;
+            }
+            gradesByUserUnit[grade.owner][grade.unitID].attempts.push(grade);
+            gradesByUserUnit[grade.owner][grade.unitID].sum += grade.accuracy;
+            gradesByUserUnit[grade.owner][grade.unitID].count += 1;
+            if (gradesByUserUnit[grade.owner][grade.unitID].count > 0) {
+              gradesByUserUnit[grade.owner][grade.unitID].average =
+                gradesByUserUnit[grade.owner][grade.unitID].sum /
+                gradesByUserUnit[grade.owner][grade.unitID].count;
+            }
+          });
 
-        const gradesByUserUnit = {};
-        completedGrades.forEach((grade) => {
-          if (!gradesByUserUnit[grade.owner]) {
-            gradesByUserUnit[grade.owner] = {};
-          }
-          if (!gradesByUserUnit[grade.owner][grade.unitID]) {
-            gradesByUserUnit[grade.owner][grade.unitID] = {
-              highest: grade,
-              lowest: grade,
-              average: 0,
-              sum: 0,
-              count: 0,
-              attempts: [],
-            };
-          }
-          if (grade.updatedAt > units[grade.unitID]?.dueDate) {
+          setGrades(completedGrades);
+          setGradeMap(gradesByUserUnit);
+
+          // --- All grades map (includes incomplete — for completion grid) ---
+          const allGradesByUserUnit = {};
+          validGrades.forEach((grade) => {
+            if (!allGradesByUserUnit[grade.owner]) {
+              allGradesByUserUnit[grade.owner] = {};
+            }
+            if (!allGradesByUserUnit[grade.owner][grade.unitID]) {
+              allGradesByUserUnit[grade.owner][grade.unitID] = {
+                hasComplete: false,
+                hasAny: true,
+              };
+            }
+            if (grade.complete) {
+              allGradesByUserUnit[grade.owner][grade.unitID].hasComplete = true;
+            }
+          });
+          setAllGradeMap(allGradesByUserUnit);
+        },
+        error: (err) => {
+          const msg =
+            err?.message || err?.errors?.[0]?.message || JSON.stringify(err);
+          if (
+            msg === "{}" ||
+            msg === "undefined" ||
+            msg.includes("DuplicatedOperationError") ||
+            msg.includes("Not Authorized")
+          ) {
+            console.warn(
+              "Grades subscription: transient error (safe to ignore)",
+            );
             return;
           }
-          if (
-            grade.accuracy >
-            gradesByUserUnit[grade.owner][grade.unitID].highest.accuracy
-          ) {
-            gradesByUserUnit[grade.owner][grade.unitID].highest = grade;
-          }
-          if (
-            grade.accuracy <
-            gradesByUserUnit[grade.owner][grade.unitID].lowest.accuracy
-          ) {
-            gradesByUserUnit[grade.owner][grade.unitID].lowest = grade;
-          }
-          gradesByUserUnit[grade.owner][grade.unitID].attempts.push(grade);
-          gradesByUserUnit[grade.owner][grade.unitID].sum += grade.accuracy;
-          gradesByUserUnit[grade.owner][grade.unitID].count += 1;
-          if (gradesByUserUnit[grade.owner][grade.unitID].count > 0) {
-            gradesByUserUnit[grade.owner][grade.unitID].average =
-              gradesByUserUnit[grade.owner][grade.unitID].sum /
-              gradesByUserUnit[grade.owner][grade.unitID].count;
-          }
-        });
-
-        setGrades(completedGrades);
-        setGradeMap(gradesByUserUnit);
-
-        // --- All grades map (includes incomplete — for completion grid) ---
-        const allGradesByUserUnit = {};
-        validGrades.forEach((grade) => {
-          if (!allGradesByUserUnit[grade.owner]) {
-            allGradesByUserUnit[grade.owner] = {};
-          }
-          if (!allGradesByUserUnit[grade.owner][grade.unitID]) {
-            allGradesByUserUnit[grade.owner][grade.unitID] = {
-              hasComplete: false,
-              hasAny: true,
-            };
-          }
-          if (grade.complete) {
-            allGradesByUserUnit[grade.owner][grade.unitID].hasComplete = true;
-          }
-        });
-        setAllGradeMap(allGradesByUserUnit);
+          console.error("Grades subscription error:", err);
+        },
       },
-      error: (err) => {
-        const msg =
-          err?.message || err?.errors?.[0]?.message || JSON.stringify(err);
-        if (
-          msg === "{}" ||
-          msg === "undefined" ||
-          msg.includes("DuplicatedOperationError") ||
-          msg.includes("Not Authorized")
-        ) {
-          console.warn("Grades subscription: transient error (safe to ignore)");
-          return;
-        }
-        console.error("Grades subscription error:", err);
-      },
-    });
+    );
 
     return function cleanup() {
       subscription.unsubscribe();
     };
-  }, [currentUser?.username, currentUser?.userId, userAttributes?.sub, units, sectionAssignments]);
+  }, [
+    currentUser?.username,
+    currentUser?.userId,
+    userAttributes?.sub,
+    units,
+    sectionAssignments,
+  ]);
 
   useEffect(() => {
     if (!id) return;
@@ -1457,7 +1481,10 @@ function SectionDetail({
         },
         error: (error) => {
           if (error?.message?.includes("DuplicatedOperationError")) return;
-          console.error("[SectionDetail] Leaderboard subscription error:", error);
+          console.error(
+            "[SectionDetail] Leaderboard subscription error:",
+            error,
+          );
         },
       },
     );
@@ -1753,8 +1780,10 @@ function SectionDetail({
   // Save curve settings to section when they change
   useEffect(() => {
     if (!section?.id || !isOwner) return;
-    // Skip saving until server data has been loaded at least once
-    if (!curveSettingsLoadedRef.current) return;
+    if (
+      curveSettingsServerRef.current === null ||
+      curveSettingsServerRef.current === JSON.stringify(curveSettings)
+    ) return;
 
     const saveCurveSettings = async () => {
       try {
@@ -1788,8 +1817,10 @@ function SectionDetail({
   // curveSettings save effect above).
   useEffect(() => {
     if (!section?.id || !isOwner) return;
-    // Skip saving until server data has been loaded at least once
-    if (!gradeAggLoadedRef.current) return;
+    if (
+      gradeAggServerRef.current === null ||
+      gradeAggServerRef.current === JSON.stringify([gradeAggDefault, gradeAggOverrides])
+    ) return;
 
     const saveGradeAggSettings = async () => {
       try {
@@ -1834,8 +1865,10 @@ function SectionDetail({
   useEffect(() => {
     if (!section?.id || !isOwner || Object.keys(gradeOverrides).length === 0)
       return;
-    // Skip saving until server data has been loaded at least once
-    if (!gradeOverridesLoadedRef.current) return;
+    if (
+      gradeOverridesServerRef.current === null ||
+      gradeOverridesServerRef.current === JSON.stringify(gradeOverrides)
+    ) return;
 
     const saveOverrides = async () => {
       try {
@@ -2420,7 +2453,12 @@ function SectionDetail({
 
           <Box
             data-tour="section-summary"
-            sx={{ px: { xs: 2, sm: 2.5 }, py: 2, borderTop: "1px solid", borderColor: "divider" }}
+            sx={{
+              px: { xs: 2, sm: 2.5 },
+              py: 2,
+              borderTop: "1px solid",
+              borderColor: "divider",
+            }}
           >
             <Typography variant="h5" component="h2" sx={{ fontWeight: 600 }}>
               {section?.name || t("sectionDetail.untitledSection")}
@@ -3159,10 +3197,11 @@ function SectionDetail({
       {section && (
         <Box
           sx={{
-            width: "90%",
+            width: { xs: "calc(100% - 1.5rem)", sm: "90%" },
             maxWidth: "80rem",
             mx: "auto",
             mt: 2,
+            minWidth: 0,
             borderBottom: 1,
             borderColor: "divider",
           }}
@@ -3225,7 +3264,7 @@ function SectionDetail({
             id="nav-section-students"
             variant="outlined"
             sx={{
-              width: "90%",
+              width: { xs: "calc(100% - 1.5rem)", sm: "90%" },
               maxWidth: "80rem",
               mx: "auto",
               mt: 2,
@@ -4075,8 +4114,14 @@ function SectionDetail({
                       const isDraft = assignment.status === "DRAFT";
                       const canHaveGrades = !isDraft;
 
-                      const locked = isLocked(assignment.unitID, sectionLockProgress);
-                      const lockStatus = getLockStatus(assignment.unitID, sectionLockProgress);
+                      const locked = isLocked(
+                        assignment.unitID,
+                        sectionLockProgress,
+                      );
+                      const lockStatus = getLockStatus(
+                        assignment.unitID,
+                        sectionLockProgress,
+                      );
 
                       const studentId = currentUser?.username;
                       const rawHighest = canHaveGrades
@@ -4695,7 +4740,9 @@ function SectionDetail({
                                   />
                                   {gradeRecord?.id && gradeRecord?.complete && (
                                     <Tooltip
-                                      title={tComponents("instructorDashboard.openGradeReview")}
+                                      title={tComponents(
+                                        "instructorDashboard.openGradeReview",
+                                      )}
                                       arrow
                                     >
                                       <IconButton
@@ -4785,56 +4832,60 @@ function SectionDetail({
 
       {/* Leaderboard — XP-based ranking per section (shows when enabled).
           Compact sidebar card; paired with Squads as the main column for instructors. */}
-      {activeTab === "leaderboard" && leaderboardEnabledLocal && canSeeLeaderboard && (
-        <Box
-          id="nav-section-leaderboard"
-          sx={{
-            display: "grid",
-            gridTemplateColumns: {
-              xs: "1fr",
-              md: isOwner && sectionSquads.length > 0 ? "1fr 320px" : "320px",
-            },
-            justifyContent: "flex-start",
-            gap: 3,
-            p: 2,
-            mx: "auto",
-            maxWidth: "80rem",
-            mt: 2,
-          }}
-        >
-          {isOwner && sectionSquads.length > 0 && (
-            <Box>
-              <Typography variant="h6" sx={{ mb: 1 }}>
-                {t("sectionDetail.squads", "Squads")}
-              </Typography>
-              <SquadLeaderboard squads={sectionSquads} />
-            </Box>
-          )}
-          <Box>
-            {leaderboardEntries.length > 0 ? (
-              <LeaderboardTable
-                entries={leaderboardEntries}
-                currentStudentId={currentUser?.username || ""}
-                variant="compact"
-              />
-            ) : (
-              <Typography variant="body2" color="text.secondary">
-                {t(
-                  "sectionDetail.noLeaderboardEntries",
-                  "No leaderboard data yet. Students will appear here as they earn XP.",
-                )}
-              </Typography>
+      {activeTab === "leaderboard" &&
+        leaderboardEnabledLocal &&
+        canSeeLeaderboard && (
+          <Box
+            id="nav-section-leaderboard"
+            sx={{
+              display: "grid",
+              gridTemplateColumns: {
+                xs: "1fr",
+                md: isOwner && sectionSquads.length > 0 ? "1fr 320px" : "320px",
+              },
+              justifyContent: "flex-start",
+              gap: 3,
+              p: 2,
+              mx: "auto",
+              maxWidth: "80rem",
+              mt: 2,
+            }}
+          >
+            {isOwner && sectionSquads.length > 0 && (
+              <Box>
+                <Typography variant="h6" sx={{ mb: 1 }}>
+                  {t("sectionDetail.squads", "Squads")}
+                </Typography>
+                <SquadLeaderboard squads={sectionSquads} />
+              </Box>
             )}
+            <Box>
+              {leaderboardEntries.length > 0 ? (
+                <LeaderboardTable
+                  entries={leaderboardEntries}
+                  currentStudentId={currentUser?.username || ""}
+                  variant="compact"
+                />
+              ) : (
+                <Typography variant="body2" color="text.secondary">
+                  {t(
+                    "sectionDetail.noLeaderboardEntries",
+                    "No leaderboard data yet. Students will appear here as they earn XP.",
+                  )}
+                </Typography>
+              )}
+            </Box>
           </Box>
-        </Box>
-      )}
+        )}
 
       {/* Practice drills done in this section — instructors only */}
       {section &&
         (isOwner || isTeacher) &&
         !viewAsStudent &&
         activeTab === "drills" && (
-          <Box sx={{ width: "90%", maxWidth: "80rem", mx: "auto", mt: 2, mb: 6 }}>
+          <Box
+            sx={{ width: "90%", maxWidth: "80rem", mx: "auto", mt: 2, mb: 6 }}
+          >
             <SectionDrillsPanel
               sectionId={section.id}
               sectionStudents={sectionStudents || {}}
@@ -5023,7 +5074,7 @@ function SectionDetail({
 
               const workbookUrl = `/workbook/${assignment.unitID}`;
               const locked =
-                (!isOwner && !isTeacher || viewAsStudent) &&
+                ((!isOwner && !isTeacher) || viewAsStudent) &&
                 isLocked(assignment.unitID, sectionLockProgress);
 
               // Find which campaign chapter links to this unit
@@ -5046,7 +5097,11 @@ function SectionDetail({
                   featuredImage={featuredImage}
                   identityId={identityId}
                   workbookUrl={workbookUrl}
-                  viewWorkbookLabel={locked ? tComponents("assignmentCard.locked") : t("sectionDetail.viewWorkbook")}
+                  viewWorkbookLabel={
+                    locked
+                      ? tComponents("assignmentCard.locked")
+                      : t("sectionDetail.viewWorkbook")
+                  }
                   disabled={work || locked}
                   linkedChapter={linkedChapter}
                   onOpenChapter={(event) => {

@@ -289,6 +289,39 @@ export const Idle: Story = {
   args: { blockId: "planets-block", script },
 };
 
+export const DisplayOnlyReview: Story = {
+  args: {
+    blockId: "planets-block",
+    script: withSlide({ type: "lexical", state: gradedQuizState, graded: true }, true),
+  },
+  render: (args) => (
+    <UnitContext.Provider value={{
+      ...unitContext,
+      readOnly: true,
+      grade: {
+        id: "review-grade",
+        data: {
+          [blockRefs.callResponse(script.id)]: {
+            cues: { "planets-count-response": { transcript: "My saved response" } },
+          },
+        },
+      },
+    }}>
+      <CallResponsePlayer {...args} />
+    </UnitContext.Provider>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText("Planets. How many orbit the Sun?")).toBeInTheDocument();
+    await expect(canvas.getByText("My saved response")).toBeInTheDocument();
+    await expect(
+      await canvas.findByLabelText("Mercury", {}, { timeout: 10_000 }),
+    ).toBeDisabled();
+    await expect(canvas.queryByText("Count: eight.")).not.toBeInTheDocument();
+    expect(canvasElement.querySelector("input:not(:disabled), textarea, button, [contenteditable=true]")).toBeNull();
+  },
+};
+
 export const ThreeCuePracticeStory: Story = {
   args: { blockId: "planets-block", script },
   render: () => <ThreeCuePractice />,

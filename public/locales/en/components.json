@@ -3578,6 +3578,7 @@
     "legacy": "Saved before full answers were kept",
     "block": "Exercise {n}",
     "noAnswers": "No answers saved for this attempt.",
+    "noMatchingAttemptsAvailable": "No matching attempts available.",
     "loading": "Loading answers…",
     "loadError": "Couldn't load the answers.",
     "strokeOrderAlt": "Drawing with {count, plural, one {# stroke} other {# strokes}}, numbered in drawing order",

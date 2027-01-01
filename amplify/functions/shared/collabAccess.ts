@@ -37,9 +37,12 @@ export interface CollabPracticeSessionRecord extends AccessRecord {
 
 export interface CollabGradeRecord extends AccessRecord {
   instructorGroup?: unknown;
+  reviewRoomId?: unknown;
+  reviewerIds?: unknown;
 }
 
 export interface CollabHomeworkRoomRecord extends AccessRecord {
+  gradeId?: unknown;
   ownerId?: unknown;
   invitedUserIds?: unknown;
   status?: unknown;
@@ -369,15 +372,20 @@ export async function evaluateCollabAccess(
       if (!room || isDeleted(room)) {
         return null;
       }
-      const canAccess =
+      const isRoomOwner =
         (typeof room.ownerId === "string" &&
           identifiers.has(room.ownerId)) ||
-        isOwner(room, identifiers, identity.sub) ||
-        stringArray(room.invitedUserIds, "HomeworkRoom.invitedUserIds").includes(
-          identity.sub,
-        );
-      if (!canAccess) {
-        return null;
+        isOwner(room, identifiers, identity.sub);
+      if (!isRoomOwner) {
+        if (
+          !stringArray(room.invitedUserIds, "HomeworkRoom.invitedUserIds").includes(identity.sub) ||
+          typeof room.gradeId !== "string"
+        ) return null;
+        const grade = await repository.getGrade(room.gradeId);
+        if (
+          !grade || isDeleted(grade) || grade.reviewRoomId !== document.docId ||
+          !stringArray(grade.reviewerIds, "Grade.reviewerIds").includes(identity.sub)
+        ) return null;
       }
       if (room.status === "OPEN" || room.status === "IN_REVIEW") {
         return "rw";

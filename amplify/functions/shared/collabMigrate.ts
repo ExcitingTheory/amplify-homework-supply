@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import * as Y from "yjs";
+import { Y } from "../../../src/yjs/yjs";
 import {
   collabKeys,
   decodeCollabManifest,

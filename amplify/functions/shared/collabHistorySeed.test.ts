@@ -1,6 +1,6 @@
 import * as Y from "yjs";
-import { execFileSync } from "node:child_process";
-import { describe, expect, it } from "vitest";
+import { execFileSync, spawnSync } from "node:child_process";
+import { describe, expect, it, vi } from "vitest";
 import {
   CollabWriteConflictError,
   type CollabObjectStore,
@@ -11,6 +11,8 @@ import {
   decodeCollabManifest,
 } from "./collabStorage";
 import { seedCollabUnitHistory } from "../../seed/collabHistorySeed";
+import { japaneseNumbersContent } from "../../seed/japaneseNumbersUnit";
+import { japaneseVerbsContent } from "../../seed/japaneseVerbsUnit";
 
 class MemoryStore implements CollabObjectStore {
   readonly objects = new Map<string, CollabStoredObject>();
@@ -79,6 +81,68 @@ const unitContent = JSON.stringify({
 });
 
 describe("seedCollabUnitHistory", () => {
+  it("does not read detached Yjs types while creating collaboration history", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    try {
+      await seedCollabUnitHistory(
+        "sandbox",
+        [{ id: "unit-1", content: unitContent }],
+        new MemoryStore(),
+      );
+
+      expect(
+        warn.mock.calls.flat().some((value) =>
+          String(value).includes(
+            "Invalid access: Add Yjs type to a document before reading data.",
+          ),
+        ),
+      ).toBe(false);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it.each([
+    ["Japanese verbs", japaneseVerbsContent],
+    ["Japanese numbers", japaneseNumbersContent],
+  ])("seeds the actual %s lesson without detached Yjs reads", async (_, content) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const store = new MemoryStore();
+      const results = await seedCollabUnitHistory(
+        "sandbox",
+        [{ id: "unit-1", content: JSON.stringify(content) }],
+        store,
+      );
+      expect(results).toEqual([{ id: "unit-1", status: "migrated" }]);
+      const manifest = await store.get(collabKeys.manifest({
+        env: "sandbox",
+        docType: "unit",
+        docId: "unit-1",
+      }));
+      expect(manifest).not.toBeNull();
+      const checkpointKey = decodeCollabManifest(manifest!.body).checkpoint?.key;
+      expect(checkpointKey).toBeTruthy();
+      const checkpoint = await store.get(checkpointKey!);
+      expect(checkpoint).not.toBeNull();
+      const doc = new Y.Doc();
+      try {
+        Y.applyUpdate(doc, checkpoint!.body);
+        expect(doc.get("root", Y.XmlText).length).toBeGreaterThan(0);
+      } finally {
+        doc.destroy();
+      }
+      expect(
+        warn.mock.calls.flat().some((value) =>
+          String(value).includes("Invalid access: Add Yjs type to a document before reading data."),
+        ),
+      ).toBe(false);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("seeds and projects Unit content through the sandbox tsx loader", () => {
     const output = execFileSync(
       process.execPath,
@@ -123,6 +187,37 @@ describe("seedCollabUnitHistory", () => {
     const projected = JSON.parse(projection);
     expect(projected.root.children[0].children[0].text).toBe(
       "Seeded collaboration content",
+    );
+  });
+
+  it("uses one Yjs module instance in the sandbox seed loader", () => {
+    const processResult = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `
+          import { readFileSync } from "node:fs";
+          import { tsImport } from "tsx/esm/api";
+          const { seedCollabUnitHistory } = await tsImport("./amplify/seed/collabHistorySeed.ts", import.meta.url);
+          const objects = new Map();
+          const store = {
+            get: async (key) => objects.get(key) ?? null,
+            put: async (key, body) => objects.set(key, { body, etag: key }),
+          };
+          const results = await seedCollabUnitHistory("sandbox", [
+            { id: "unit-1", content: readFileSync(0, "utf8") },
+          ], store);
+          process.stdout.write(JSON.stringify(results));
+        `,
+      ],
+      { input: unitContent, encoding: "utf8" },
+    );
+    expect(processResult.status, processResult.stderr).toBe(0);
+    expect(JSON.parse(processResult.stdout)).toEqual([{ id: "unit-1", status: "migrated" }]);
+    expect(processResult.stderr).not.toContain("Yjs was already imported");
+    expect(processResult.stderr).not.toContain(
+      "Invalid access: Add Yjs type to a document before reading data.",
     );
   });
 

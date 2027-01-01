@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { GradeActions } from "./GradeActions";
 import { Alert, Box } from "@mui/material";
+import { loadPublishedUnitContent } from "@/utils/publishedUnitContent";
 
 function parseJson(value: any) {
   if (!value) return null;
@@ -28,10 +29,14 @@ async function getCachedUnitContent(unitId: string, unitVersion: string) {
   });
   if (errors?.length) throw new Error(errors[0].message);
   if (!unitData) throw new Error("Unit not found");
+  const content = unitData.publishedContentVersion
+    ? await loadPublishedUnitContent(unitId)
+    : unitData.data;
+  if (!content) throw new Error("Workbook content is unavailable");
   return {
     id: unitData.id,
     name: unitData.name || "",
-    data: unitData.data || "",
+    data: content,
   };
 }
 
@@ -85,16 +90,33 @@ export default async function InstructorGradePage({
     const unitVersion = String(unitMeta?._version || 0);
     const unit = await getCachedUnitContent(targetUnitId, unitVersion);
 
-    // Fetch ALL grades for this student + unit (all attempts)
-    const { data: allGrades, errors: allGradesErrors } = await (
-      client as any
-    ).models.Grade.list({
-      filter: {
-        unitID: { eq: targetUnitId },
-        owner: { eq: grade.owner },
-      },
-    });
-    if (allGradesErrors?.length) throw new Error(allGradesErrors[0].message);
+    if (!grade.owner) throw new Error("No owner found on grade");
+
+    // AppSync returns the username portion of owner, but filters the stored
+    // value, which can be "sub::username". Verify exact owners after the query.
+    const allGrades: (typeof grade)[] = [];
+    let nextToken: string | null | undefined;
+    do {
+      const page = await (client as any).models.Grade.list({
+        filter: {
+          unitID: { eq: targetUnitId },
+          owner: { contains: grade.owner },
+        },
+        nextToken,
+      });
+      if (page.errors?.length) throw new Error(page.errors[0].message);
+      allGrades.push(
+        ...page.data.filter(
+          (attempt: typeof grade) => attempt?.owner === grade.owner,
+        ),
+      );
+      nextToken = page.nextToken;
+    } while (nextToken);
+    if (!allGrades.some((attempt) => attempt.id === grade.id)) {
+      throw new Error(
+        "The requested grade was not found in the student's attempts",
+      );
+    }
 
     // Sort by createdAt descending (newest first)
     const sortedGrades = (allGrades || [])

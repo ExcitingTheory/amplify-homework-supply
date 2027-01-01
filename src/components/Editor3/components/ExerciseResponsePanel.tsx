@@ -160,13 +160,22 @@ const ExerciseResponsePanel = forwardRef<
           <Box sx={{ justifySelf: "end" }}>
             {showSubmit && (
               <Button
+                aria-label={submitLabel ?? t("exerciseResponsePanel.submit")}
                 disabled={submitDisabled}
                 endIcon={submitIcon}
                 onClick={onSubmit}
                 size="small"
                 variant="contained"
+                sx={{
+                  minWidth: { xs: 44, sm: 64 },
+                  minHeight: 44,
+                  px: { xs: 1, sm: 2 },
+                  "& .MuiButton-endIcon": { m: { xs: 0, sm: undefined } },
+                }}
               >
-                {submitLabel ?? t("exerciseResponsePanel.submit")}
+                <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+                  {submitLabel ?? t("exerciseResponsePanel.submit")}
+                </Box>
               </Button>
             )}
           </Box>

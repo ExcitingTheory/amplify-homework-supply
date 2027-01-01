@@ -3376,6 +3376,7 @@
     "legacy": "Enregistrée avant la conservation des réponses complètes",
     "block": "Exercice {n}",
     "noAnswers": "Aucune réponse enregistrée pour cette tentative.",
+    "noMatchingAttemptsAvailable": "Aucune tentative d'association disponible.",
     "loading": "Chargement des réponses…",
     "loadError": "Impossible de charger les réponses.",
     "strokeOrderAlt": "Dessin de {count, plural, one {# trait} other {# traits}}, numérotés dans l'ordre du tracé",

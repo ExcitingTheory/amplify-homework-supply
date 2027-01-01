@@ -28,6 +28,10 @@ import {
   IconButton,
   Tabs,
   Tab,
+  Button,
+  Drawer,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
@@ -72,7 +76,7 @@ import {
   onError,
 } from "../Editor3/editorConfig";
 import { GradedWorkbookStatePlugin } from "./GradedWorkbookStatePlugin";
-import { StudentResponsesPanel, type ViewerRole } from "./StudentResponsesPanel";
+import { StudentResponsesPanel, type PeerReviewAnswers, type ViewerRole } from "./StudentResponsesPanel";
 import { listBlockResponses } from "../../utils/studentResponses";
 import { GutterAnnotations } from "./GutterAnnotations";
 import { ModerationPanel } from "./ModerationPanel";
@@ -183,6 +187,7 @@ export interface GradedWorkbookViewerProps {
    * moderation panel, and recordings load from the student's own storage.
    */
   viewerRole?: ViewerRole;
+  peerAnswers?: PeerReviewAnswers;
 }
 
 // ============================================================================
@@ -197,8 +202,13 @@ export function GradedWorkbookViewer({
   onModerationAction,
   maxHeight,
   viewerRole = "instructor",
+  peerAnswers,
 }: GradedWorkbookViewerProps) {
   const t = useTranslations("components");
+  const tCommon = useTranslations("common");
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const [panelOpen, setPanelOpen] = React.useState(false);
   const inheritedUnitContext = React.useContext(UnitContext);
   const dictionaryContext = React.useContext(DictionaryContext);
   const [selectedAttempt, setSelectedAttempt] = React.useState(0);
@@ -388,7 +398,7 @@ export function GradedWorkbookViewer({
                   })}
             </Typography>
           </Box>
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: "wrap", gap: 1 }}>
             <Chip
               icon={
                 overallAccuracy >= 80 ? (
@@ -426,7 +436,7 @@ export function GradedWorkbookViewer({
         {/* Attempt selector */}
         {grades.length > 1 && (
           <Box sx={{ mt: 2 }}>
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: { xs: "wrap", sm: "nowrap" }, gap: 1 }}>
               <HistoryIcon fontSize="small" color="action" />
               <Typography variant="caption" color="text.secondary">
                 {t("gradedWorkbookViewer.attemptsLabel")}
@@ -471,6 +481,24 @@ export function GradedWorkbookViewer({
         />
       )}
 
+      {isMobile && (
+        <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
+          {[t("studentResponses.tabAnswers"), t("studentResponses.tabHistory")].map((label, index) => (
+            <Button
+              key={label}
+              variant="outlined"
+              sx={{ minHeight: 44 }}
+              onClick={() => {
+                setGutterTab(index);
+                setPanelOpen(true);
+              }}
+            >
+              {label}
+            </Button>
+          ))}
+        </Stack>
+      )}
+
       {/* Main content area: Lexical workbook + gutter */}
       <Box sx={{ display: "flex", flex: 1, minHeight: 0, gap: 2 }}>
         {/* Workbook content */}
@@ -479,6 +507,7 @@ export function GradedWorkbookViewer({
           variant="outlined"
           sx={{
             flex: 1,
+            minWidth: 0,
             overflow: "auto",
             maxHeight: maxHeight || "70vh",
             position: "relative",
@@ -534,60 +563,70 @@ export function GradedWorkbookViewer({
         </Paper>
 
         {/* Resize handle */}
-        <Box
-          onMouseDown={handleMouseDown}
-          sx={{
-            width: 8,
-            flexShrink: 0,
-            cursor: "col-resize",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            borderRadius: 1,
-            transition: "background-color 0.15s",
-            "&:hover": { backgroundColor: "action.hover" },
-            "&:active": { backgroundColor: "action.selected" },
-          }}
-        >
-          <Box
-            sx={{
-              width: 4,
-              height: 32,
-              borderRadius: 2,
-              backgroundColor: "divider",
-            }}
-          />
-        </Box>
+        {!isMobile && (
+          <>
+            <Box
+              onMouseDown={handleMouseDown}
+              sx={{
+                width: 8,
+                flexShrink: 0,
+                cursor: "col-resize",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: 1,
+                transition: "background-color 0.15s",
+                "&:hover": { backgroundColor: "action.hover" },
+                "&:active": { backgroundColor: "action.selected" },
+              }}
+            >
+              <Box sx={{ width: 4, height: 32, borderRadius: 2, backgroundColor: "divider" }} />
+            </Box>
 
-        {/* Gutter annotations sidebar */}
-        <Box
-          sx={{
-            width: gutterWidth,
-            flexShrink: 0,
-            overflow: "auto",
-            maxHeight: maxHeight || "70vh",
-          }}
-        >
-          <Tabs
-            value={gutterTab}
-            onChange={(_, value) => setGutterTab(value)}
-            variant="fullWidth"
-            sx={{ minHeight: 36, "& .MuiTab-root": { minHeight: 36 } }}
-          >
-            <Tab label={t("studentResponses.tabAnswers")} />
-            <Tab label={t("studentResponses.tabHistory")} />
-          </Tabs>
+            <Box sx={{ width: gutterWidth, flexShrink: 0, overflow: "auto", maxHeight: maxHeight || "70vh" }}>
+              <Tabs
+                value={gutterTab}
+                onChange={(_, value) => setGutterTab(value)}
+                variant="fullWidth"
+                sx={{ minHeight: 36, "& .MuiTab-root": { minHeight: 36 } }}
+              >
+                <Tab label={t("studentResponses.tabAnswers")} />
+                <Tab label={t("studentResponses.tabHistory")} />
+              </Tabs>
+              {gutterTab === 0 ? (
+                <StudentResponsesPanel grade={currentGrade} viewerRole={viewerRole} peerAnswers={peerAnswers} />
+              ) : (
+                <GutterAnnotations wrongAnswersByBlock={wrongAnswersByBlock} currentAttempt={selectedAttempt} grades={grades} />
+              )}
+            </Box>
+          </>
+        )}
+      </Box>
+
+      <Drawer
+        anchor="right"
+        open={isMobile && panelOpen}
+        onClose={() => setPanelOpen(false)}
+        slotProps={{ paper: { sx: { width: "min(360px, 100vw)", maxWidth: "100vw" } } }}
+      >
+        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ px: 2, py: 1 }}>
+          <Typography variant="h6">{t(gutterTab === 0 ? "studentResponses.tabAnswers" : "studentResponses.tabHistory")}</Typography>
+          <IconButton aria-label={tCommon("actions.close")} onClick={() => setPanelOpen(false)} sx={{ width: 44, height: 44 }}>
+            <CloseIcon />
+          </IconButton>
+        </Stack>
+        <Tabs value={gutterTab} onChange={(_, value) => setGutterTab(value)} variant="fullWidth">
+          <Tab label={t("studentResponses.tabAnswers")} />
+          <Tab label={t("studentResponses.tabHistory")} />
+        </Tabs>
+        <Box sx={{ overflow: "auto", minHeight: 0 }}>
           {gutterTab === 0 ? (
-            <StudentResponsesPanel grade={currentGrade} viewerRole={viewerRole} />
+            <StudentResponsesPanel grade={currentGrade} viewerRole={viewerRole} peerAnswers={peerAnswers} />
           ) : (
-            <GutterAnnotations
-              wrongAnswersByBlock={wrongAnswersByBlock}
-              currentAttempt={selectedAttempt}
-              grades={grades}
-            />
+            <GutterAnnotations wrongAnswersByBlock={wrongAnswersByBlock} currentAttempt={selectedAttempt} grades={grades} />
           )}
         </Box>
-      </Box>
+      </Drawer>
 
       {/* Feedback section */}
       {currentGrade?.feedback && (

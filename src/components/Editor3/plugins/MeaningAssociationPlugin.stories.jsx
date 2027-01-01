@@ -4,7 +4,7 @@
  */
 
 import React from "react";
-import { within, waitFor } from "storybook/test";
+import { fn, within, waitFor } from "storybook/test";
 import { expect } from "storybook/test";
 import { userEvent } from "storybook/test";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
@@ -30,6 +30,8 @@ import {
   clearMockData,
 } from "../../../../.storybook/__mocks__/aws-amplify-data";
 import DictionaryContext from "../../../context/dictionaryContext";
+import UnitContext from "../../../context/unitContext";
+import MeaningAssociationExercise from "../../MeaningAssociationExercise";
 import { DndWrapper } from "../../MeaningAssociationExercise/DndWrapper";
 import {
   MOCK_AUDIO_URL_1,
@@ -378,5 +380,38 @@ export const ReadOnlyWithExercise = {
       },
       { timeout: 5000 },
     );
+  },
+};
+
+export const ReviewerMeaningAssociation = {
+  name: "Review: Matching Attempts",
+  args: { saveGrade: fn() },
+  render: function ReviewerMeaningAssociationStory({ saveGrade }) {
+    const unitContext = React.useContext(UnitContext);
+    return (
+      <DictionaryContext.Provider value={mockDictionaryContext}>
+        <UnitContext.Provider value={{
+          ...unitContext,
+          readOnly: true,
+          saveGrade,
+          grade: { id: "review-grade", data: {
+            "review-match": {
+              learn: { attemptedAnswers: { "word-1": ["word-2"] } },
+              easy: { attemptedAnswers: { "word-2": ["word-3"] } },
+            },
+          } },
+        }}>
+          <MeaningAssociationExercise nodeKey="review-match" wordIDs={["word-1", "word-2", "word-3"]} />
+        </UnitContext.Provider>
+      </DictionaryContext.Provider>
+    );
+  },
+  play: async ({ canvas, canvasElement, userEvent, args }) => {
+    await expect(await canvas.findByText("a greeting or expression of goodwill: goodbye")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("tab", { name: /Easy/i }));
+    await expect(canvas.getByText("a parting phrase: thank you")).toBeInTheDocument();
+    await expect(canvas.queryByText("a greeting or expression of goodwill: goodbye")).not.toBeInTheDocument();
+    await expect(canvasElement.querySelector("input, textarea, [contenteditable=true], [draggable=true]")).toBeNull();
+    await expect(args.saveGrade).not.toHaveBeenCalled();
   },
 };

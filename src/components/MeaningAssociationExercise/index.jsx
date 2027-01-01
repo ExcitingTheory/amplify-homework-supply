@@ -36,6 +36,7 @@ import { Hard } from "./Hard";
 import { Learn } from "./Learn";
 import { DndWrapper } from "./DndWrapper";
 import UnitContext from "../../context/unitContext";
+import DictionaryContext from "../../context/dictionaryContext";
 import {
   blockRefs,
   meaningAssociationQuestionKey,
@@ -627,12 +628,15 @@ const MeaningAssociationTabs = ({
   showPronunciation = true,
 }) => {
   const t = useTranslations("common");
+  const tReview = useTranslations("components");
+  const { wordMapId } = React.useContext(DictionaryContext);
   const {
     grade,
     saveGrade,
     unit,
     createGrade,
     retryEnabled: retrySetting,
+    readOnly: displayOnly,
   } = React.useContext(UnitContext);
   // Grade data and answers are saved under the block's ref from the unit
   // content, which the server can match to this block.
@@ -649,6 +653,7 @@ const MeaningAssociationTabs = ({
   // only the server's verdict is stored.
   const recordAttempt = React.useCallback(
     async (mode, draggedWordId, targetWordId) => {
+      if (displayOnly) return;
       const questionKey = meaningAssociationQuestionKey(mode, targetWordId);
       const graded = await gradeAnswer({
         unitId: unit?.id,
@@ -667,7 +672,7 @@ const MeaningAssociationTabs = ({
         { token: graded.token, pending: graded.pending },
       );
     },
-    [unit?.id, gradeKey, recordResponse],
+    [unit?.id, gradeKey, recordResponse, displayOnly],
   );
   const retryEnabled = retrySetting ?? (unit?.retryEnabled !== false);
   const [liveModeProgress, setLiveModeProgress] = React.useState({});
@@ -806,11 +811,11 @@ const MeaningAssociationTabs = ({
   const allEnabledModesComplete = availableModes.every(
     (mode) => modeComplete[mode],
   );
-  const readOnly = allEnabledModesComplete || replayLocked;
+  const readOnly = displayOnly || allEnabledModesComplete || replayLocked;
   const canOfferReplay = allEnabledModesComplete || replayLocked;
 
   const handleReplay = async () => {
-    if (!retryEnabled || isResetting) return;
+    if (displayOnly || !retryEnabled || isResetting) return;
     setReplayLocked(true);
     setIsResetting(true);
     setReplayError(false);
@@ -857,7 +862,7 @@ const MeaningAssociationTabs = ({
           "meaningAssociationExercise.accuracyDescription",
         )}
       />
-      {canOfferReplay && retryEnabled && (
+      {canOfferReplay && retryEnabled && !displayOnly && (
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
           <Button
             variant="outlined"
@@ -927,35 +932,66 @@ const MeaningAssociationTabs = ({
           ))}
         </Tabs>
       </Box>
-      <DndWrapper>
-        {availableModes.map((mode) => {
-          const ModeComponent = getModeComponent(mode);
-          const nextMode = nextModeAfter(mode);
-          return (
-            <TabPanel key={mode} value={activeMode} index={mode}>
-              <ModeComponent
-                key={`${mode}-${gradeGeneration}-${resetVersion}`}
-                nodeKey={nodeKey}
-                gradeKey={gradeKey}
-                recordAttempt={recordAttempt}
-                setTabIndex={chooseMode}
-                tabIndex={activeMode}
-                wordIDs={wordIDs}
-                enabledModes={availableModes}
-                nextMode={nextMode}
-                nextModeLabel={t(
-                  `meaningAssociationExercise.modes.${nextMode || mode}`,
-                )}
-                onProgressChange={handleModeProgressChange}
-                promptFor={promptFor}
-                showAudio={showAudio}
-                showPronunciation={showPronunciation}
-                readOnly={readOnly}
-              />
-            </TabPanel>
-          );
-        })}
-      </DndWrapper>
+      {displayOnly ? (
+        <Box component="ul" sx={{ pl: 2, m: 0 }}>
+          {Object.entries(inProgress?.[activeMode]?.attemptedAnswers || {}).length === 0 ? (
+            <Typography component="li" variant="body2">
+              {tReview("studentResponses.noMatchingAttemptsAvailable")}
+            </Typography>
+          ) : (
+            Object.entries(inProgress[activeMode].attemptedAnswers).map(
+              ([targetId, answers]) => (
+                <Typography component="li" variant="body2" key={targetId}>
+                  {wordMapId?.[targetId]?.[
+                    promptFor === "word" ? "phrase" : "definition"
+                  ] || targetId}
+                  {": "}
+                  {Array.isArray(answers)
+                    ? answers
+                        .map(
+                          (id) =>
+                            wordMapId?.[id]?.[
+                              promptFor === "word" ? "definition" : "phrase"
+                            ] || id,
+                        )
+                        .join(", ")
+                    : String(answers)}
+                </Typography>
+              ),
+            )
+          )}
+        </Box>
+      ) : (
+        <DndWrapper>
+          {availableModes.map((mode) => {
+            const ModeComponent = getModeComponent(mode);
+            const nextMode = nextModeAfter(mode);
+            return (
+              <TabPanel key={mode} value={activeMode} index={mode}>
+                <ModeComponent
+                  key={`${mode}-${gradeGeneration}-${resetVersion}`}
+                  nodeKey={nodeKey}
+                  gradeKey={gradeKey}
+                  recordAttempt={recordAttempt}
+                  setTabIndex={chooseMode}
+                  tabIndex={activeMode}
+                  wordIDs={wordIDs}
+                  enabledModes={availableModes}
+                  nextMode={nextMode}
+                  nextModeLabel={t(
+                    `meaningAssociationExercise.modes.${nextMode || mode}`,
+                  )}
+                  onProgressChange={handleModeProgressChange}
+                  promptFor={promptFor}
+                  showAudio={showAudio}
+                  showPronunciation={showPronunciation}
+                  readOnly={readOnly}
+                />
+              </TabPanel>
+            );
+          })}
+        </DndWrapper>
+      )}
     </ExerciseBlockCard>
   );
 };

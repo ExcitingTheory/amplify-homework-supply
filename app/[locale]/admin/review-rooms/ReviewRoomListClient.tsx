@@ -23,7 +23,11 @@ import RefreshIcon from "@mui/icons-material/Refresh";
 import SearchIcon from "@mui/icons-material/Search";
 import AdminRouteGuard from "../_components/AdminRouteGuard";
 import AdminSelect from "../_components/AdminSelect";
-import { AdminDate, AdminStatCard, type AdminStatColor } from "../_components/AdminListParts";
+import {
+  AdminDate,
+  AdminStatCard,
+  type AdminStatColor,
+} from "../_components/AdminListParts";
 import {
   type AdminLookups,
   loadAdminLookups,
@@ -79,7 +83,10 @@ export default function ReviewRoomListClient({
     setError(null);
     try {
       const client = getAmplifyClient() as any;
-      const [items, names] = await Promise.all([loadReviewRooms(client), loadAdminLookups(client)]);
+      const [items, names] = await Promise.all([
+        loadReviewRooms(client),
+        loadAdminLookups(client),
+      ]);
       setRooms(items);
       setLookups(names);
     } catch (err) {
@@ -100,7 +107,9 @@ export default function ReviewRoomListClient({
   }, [rooms]);
 
   const sectionOptions = React.useMemo(() => {
-    const ids = Array.from(new Set(rooms.map((r) => r.sectionID).filter(Boolean))) as string[];
+    const ids = Array.from(
+      new Set(rooms.map((r) => r.sectionID).filter(Boolean)),
+    ) as string[];
     return [
       { value: ALL_SECTIONS, label: "All sections" },
       ...ids
@@ -113,7 +122,8 @@ export default function ReviewRoomListClient({
     const needle = query.trim().toLowerCase();
     return rooms.filter((r) => {
       if (status === "noMessages" && r.messageCount > 0) return false;
-      if (status !== "all" && status !== "noMessages" && r.status !== status) return false;
+      if (status !== "all" && status !== "noMessages" && r.status !== status)
+        return false;
       if (section !== ALL_SECTIONS && r.sectionID !== section) return false;
       if (!needle) return true;
       return [
@@ -128,19 +138,39 @@ export default function ReviewRoomListClient({
 
   React.useEffect(() => setPage(0), [status, section, query]);
 
-  const pageRows = filtered.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
+  const pageRows = filtered.slice(
+    page * rowsPerPage,
+    page * rowsPerPage + rowsPerPage,
+  );
 
-  const tiles: { key: StatusFilter; label: string; value: number; color?: AdminStatColor }[] = [
+  const tiles: {
+    key: StatusFilter;
+    label: string;
+    value: number;
+    color?: AdminStatColor;
+  }[] = [
     { key: "all", label: "Total rooms", value: rooms.length },
     { key: "OPEN", label: "Open", value: counts.OPEN, color: "info" },
-    { key: "IN_REVIEW", label: "In review", value: counts.IN_REVIEW, color: "warning" },
-    { key: "REVIEW_COMPLETE", label: "Review complete", value: counts.REVIEW_COMPLETE, color: "success" },
+    {
+      key: "IN_REVIEW",
+      label: "In review",
+      value: counts.IN_REVIEW,
+      color: "warning",
+    },
+    {
+      key: "REVIEW_COMPLETE",
+      label: "Review complete",
+      value: counts.REVIEW_COMPLETE,
+      color: "success",
+    },
     { key: "noMessages", label: "No messages yet", value: counts.noMessages },
   ];
 
   return (
     <AdminRouteGuard>
-      <Box sx={{ p: 3, maxWidth: 1400, mx: "auto" }}>
+      <Box
+        sx={{ p: { xs: 1.5, sm: 3 }, maxWidth: 1400, mx: "auto", minWidth: 0 }}
+      >
         <Typography variant="h4" component="h1" gutterBottom>
           Review Rooms
         </Typography>
@@ -163,26 +193,58 @@ export default function ReviewRoomListClient({
           ))}
         </Grid>
 
-        <Box sx={{ display: "flex", gap: 2, mb: 2, alignItems: "center", flexWrap: "wrap" }}>
+        <Box
+          sx={{
+            display: "flex",
+            gap: 2,
+            mb: 2,
+            alignItems: "center",
+            flexWrap: "wrap",
+          }}
+        >
           <TextField
             size="small"
             placeholder="Search student, reviewer, unit, code…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             slotProps={{
-              input: { startAdornment: <SearchIcon sx={{ mr: 1, color: "text.secondary" }} /> },
+              input: {
+                startAdornment: (
+                  <SearchIcon sx={{ mr: 1, color: "text.secondary" }} />
+                ),
+              },
             }}
-            sx={{ minWidth: 300 }}
+            sx={{
+              flex: "1 1 240px",
+              width: { xs: "100%", sm: "auto" },
+              maxWidth: "100%",
+            }}
           />
-          <AdminSelect label="Section" value={section} options={sectionOptions} onChange={setSection} minWidth={240} />
-          <AdminSelect label="Status" value={status} options={STATUS_OPTIONS} onChange={setStatus} />
+          <AdminSelect
+            label="Section"
+            value={section}
+            options={sectionOptions}
+            onChange={setSection}
+            minWidth={0}
+          />
+          <AdminSelect
+            label="Status"
+            value={status}
+            options={STATUS_OPTIONS}
+            onChange={setStatus}
+          />
           <Typography variant="body2" color="text.secondary">
             {filtered.length} room{filtered.length !== 1 ? "s" : ""}
           </Typography>
           <Box sx={{ flex: 1 }} />
           <Tooltip title="Refresh">
             <span>
-              <IconButton onClick={refresh} disabled={loading} aria-label="Refresh">
+              <IconButton
+                onClick={refresh}
+                disabled={loading}
+                aria-label="Refresh"
+                sx={{ width: 44, height: 44 }}
+              >
                 <RefreshIcon />
               </IconButton>
             </span>
@@ -199,7 +261,9 @@ export default function ReviewRoomListClient({
         {filtered.length === 0 ? (
           <Paper variant="outlined" sx={{ p: 3, textAlign: "center" }}>
             <Typography color="text.secondary">
-              {rooms.length === 0 ? "No review rooms yet." : "No rooms match these filters."}
+              {rooms.length === 0
+                ? "No review rooms yet."
+                : "No rooms match these filters."}
             </Typography>
           </Paper>
         ) : (
@@ -221,29 +285,50 @@ export default function ReviewRoomListClient({
                 </TableHead>
                 <TableBody>
                   {pageRows.map((room) => {
-                    const reviewers = (room.invitedUserIds || []).filter(Boolean) as string[];
+                    const reviewers = (room.invitedUserIds || []).filter(
+                      Boolean,
+                    ) as string[];
                     return (
                       <TableRow key={room.id} hover>
-                        <TableCell>{studentLabel(lookups, room.ownerId) || "–"}</TableCell>
+                        <TableCell>
+                          {studentLabel(lookups, room.ownerId) || "–"}
+                        </TableCell>
                         <TableCell sx={{ maxWidth: 260 }}>
                           {reviewers.length === 0 ? (
                             <Typography variant="body2" color="text.secondary">
                               None invited
                             </Typography>
                           ) : (
-                            <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
+                            <Box
+                              sx={{
+                                display: "flex",
+                                gap: 0.5,
+                                flexWrap: "wrap",
+                              }}
+                            >
                               {reviewers.slice(0, 3).map((id) => (
-                                <Chip key={id} size="small" label={studentLabel(lookups, id)} />
+                                <Chip
+                                  key={id}
+                                  size="small"
+                                  label={studentLabel(lookups, id)}
+                                />
                               ))}
                               {reviewers.length > 3 && (
-                                <Chip size="small" variant="outlined" label={`+${reviewers.length - 3}`} />
+                                <Chip
+                                  size="small"
+                                  variant="outlined"
+                                  label={`+${reviewers.length - 3}`}
+                                />
                               )}
                             </Box>
                           )}
                         </TableCell>
                         <TableCell>
                           {room.unitID ? (
-                            <Link href={`/unit/${room.unitID}`} underline="hover">
+                            <Link
+                              href={`/unit/${room.unitID}`}
+                              underline="hover"
+                            >
                               {lookups.units[room.unitID] || room.unitID}
                             </Link>
                           ) : (
@@ -252,7 +337,10 @@ export default function ReviewRoomListClient({
                         </TableCell>
                         <TableCell>
                           {room.sectionID ? (
-                            <Link href={`/section/${room.sectionID}`} underline="hover">
+                            <Link
+                              href={`/section/${room.sectionID}`}
+                              underline="hover"
+                            >
                               {sectionLabel(lookups, room.sectionID)}
                             </Link>
                           ) : (
@@ -273,7 +361,11 @@ export default function ReviewRoomListClient({
                         <TableCell align="right">{room.messageCount}</TableCell>
                         <TableCell>{room.hasAiSummary ? "Yes" : "–"}</TableCell>
                         <TableCell sx={{ whiteSpace: "nowrap" }}>
-                          <AdminDate value={room.closedAt || room.updatedAt || room.createdAt} />
+                          <AdminDate
+                            value={
+                              room.closedAt || room.updatedAt || room.createdAt
+                            }
+                          />
                         </TableCell>
                         <TableCell>
                           <Link href={`/review/${room.id}`} underline="hover">

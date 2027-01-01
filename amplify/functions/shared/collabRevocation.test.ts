@@ -124,6 +124,24 @@ describe("revokeCollabAccess", () => {
     expect(calls).toEqual([]);
   });
 
+  it("disconnects a reviewer whose grade authorization was removed", async () => {
+    const { calls, dependencies } = setup({
+      records: [connection("learner.tab", "review:room-1", "rw")],
+      groups: [],
+    });
+    dependencies.repository.getHomeworkRoom = async () => ({
+      gradeId: "grade-1", ownerId: "owner", invitedUserIds: ["learner"], status: "OPEN",
+    });
+    dependencies.repository.getGrade = async () => ({
+      reviewRoomId: "room-1", reviewerIds: [],
+    });
+    await revokeCollabAccess({ docKeys: ["review:room-1"] }, dependencies);
+    expect(calls).toEqual([
+      "publish hs/env/c/learner.tab/i review:room-1",
+      "delete learner.tab",
+    ]);
+  });
+
   it("disconnects a learner reading a unit's live document", async () => {
     const { calls, dependencies } = setup({
       records: [connection("learner.tab", "unit:u1", "r")],
@@ -213,5 +231,19 @@ describe("docKeysForCollabStreamChange", () => {
         linked,
       ),
     ).resolves.toEqual(["chat:squad.s1"]);
+  });
+
+  it("rechecks review sessions when grade reviewer access or the linked room changes", async () => {
+    await expect(docKeysForCollabStreamChange({
+      kind: "grade",
+      eventName: "MODIFY",
+      oldImage: { id: "g1", reviewRoomId: "old", reviewerIds: ["peer"] },
+      newImage: { id: "g1", reviewRoomId: "new", reviewerIds: [] },
+    }, linked)).resolves.toEqual(["workbook:g1", "review:old", "review:new"]);
+    await expect(docKeysForCollabStreamChange({
+      kind: "grade",
+      eventName: "REMOVE",
+      oldImage: { id: "g1", reviewRoomId: "old", reviewerIds: ["peer"] },
+    }, linked)).resolves.toEqual(["workbook:g1", "review:old"]);
   });
 });

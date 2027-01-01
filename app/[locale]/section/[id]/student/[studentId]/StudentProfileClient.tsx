@@ -56,7 +56,12 @@ export function StudentProfileClient({
     generatedAt: string;
     summary: string;
     note: string;
-    aggregate: { completionRate: number; xp: number; level: number; streak: number };
+    aggregate: {
+      completionRate: number;
+      xp: number;
+      level: number;
+      streak: number;
+    };
   } | null>(null);
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState("planned");
@@ -74,7 +79,9 @@ export function StudentProfileClient({
         const [profileRes, memoryRes, actionRes, sectionProfilesRes] =
           await Promise.all([
             // This section's numbers (see page.tsx).
-            (client as any).models.SectionProgress.listSectionProgressByStudentId(
+            (
+              client as any
+            ).models.SectionProgress.listSectionProgressByStudentId(
               { studentId },
               { filter: { sectionId: { eq: sectionId } }, limit: 100 },
             ),
@@ -90,7 +97,9 @@ export function StudentProfileClient({
               },
               limit: 50,
             }),
-            (client as any).models.SectionProgress.listSectionProgressBySectionId(
+            (
+              client as any
+            ).models.SectionProgress.listSectionProgressBySectionId(
               { sectionId },
               { limit: 200 },
             ),
@@ -123,7 +132,15 @@ export function StudentProfileClient({
     };
 
     void load();
-  }, [sectionId, sectionName, studentId, studentLabel, initialActions, initialMemory, initialProfile]);
+  }, [
+    sectionId,
+    sectionName,
+    studentId,
+    studentLabel,
+    initialActions,
+    initialMemory,
+    initialProfile,
+  ]);
 
   const reportCard = useMemo(() => {
     if (!profile?.reportCard) return null;
@@ -138,11 +155,16 @@ export function StudentProfileClient({
   }, [profile]);
 
   const completionRate = useMemo(() => {
-    if (profile?.completedAssignments == null || profile?.totalSubmissions == null)
+    if (
+      profile?.completedAssignments == null ||
+      profile?.totalSubmissions == null
+    )
       return null;
     if (profile.totalSubmissions === 0) return 0;
     return Math.round(
-      (Number(profile.completedAssignments) / Number(profile.totalSubmissions)) * 100,
+      (Number(profile.completedAssignments) /
+        Number(profile.totalSubmissions)) *
+        100,
     );
   }, [profile]);
 
@@ -182,7 +204,8 @@ export function StudentProfileClient({
     const metric = (selector: (item: (typeof values)[number]) => number) => {
       const numbers = values.map(selector);
       return {
-        average: numbers.reduce((sum, value) => sum + value, 0) / numbers.length,
+        average:
+          numbers.reduce((sum, value) => sum + value, 0) / numbers.length,
         minimum: Math.min(...numbers),
         maximum: Math.max(...numbers),
         median: median(numbers),
@@ -222,7 +245,7 @@ export function StudentProfileClient({
 
     if (
       sectionBenchmark &&
-      ((profile?.totalXP ?? 0) < Math.round(sectionBenchmark.xp.average))
+      (profile?.totalXP ?? 0) < Math.round(sectionBenchmark.xp.average)
     ) {
       rules.push({
         id: "xp",
@@ -301,7 +324,10 @@ export function StudentProfileClient({
   }, [profile, studentLabel]);
 
   return (
-    <Container maxWidth="lg" sx={{ py: 4 }}>
+    <Container
+      maxWidth="lg"
+      sx={{ py: { xs: 2, sm: 4 }, px: { xs: 1.5, sm: 3 }, minWidth: 0 }}
+    >
       <Stack spacing={3}>
         <Box
           sx={{
@@ -318,33 +344,55 @@ export function StudentProfileClient({
             </Typography>
             <Typography variant="h4">{studentLabel}</Typography>
           </Box>
-          <Button component={Link} href={`/section/${sectionId}/students`} variant="outlined">
+          <Button
+            component={Link}
+            href={`/section/${sectionId}/students`}
+            variant="outlined"
+          >
             Back to section roster
           </Button>
         </Box>
 
-        <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
+        <Box
+          sx={{
+            display: "grid",
+            gap: 2,
+            minWidth: 0,
+            gridTemplateColumns:
+              "repeat(auto-fit, minmax(min(100%, 140px), 1fr))",
+          }}
+        >
           <Card>
             <CardContent>
-              <Typography variant="overline" color="text.secondary">Level</Typography>
+              <Typography variant="overline" color="text.secondary">
+                Level
+              </Typography>
               <Typography variant="h5">{profile?.level || 1}</Typography>
             </CardContent>
           </Card>
           <Card>
             <CardContent>
-              <Typography variant="overline" color="text.secondary">XP</Typography>
+              <Typography variant="overline" color="text.secondary">
+                XP
+              </Typography>
               <Typography variant="h5">{profile?.totalXP || 0}</Typography>
             </CardContent>
           </Card>
           <Card>
             <CardContent>
-              <Typography variant="overline" color="text.secondary">Streak</Typography>
-              <Typography variant="h5">{profile?.currentStreak || 0} days</Typography>
+              <Typography variant="overline" color="text.secondary">
+                Streak
+              </Typography>
+              <Typography variant="h5">
+                {profile?.currentStreak || 0} days
+              </Typography>
             </CardContent>
           </Card>
           <Card>
             <CardContent>
-              <Typography variant="overline" color="text.secondary">Completion</Typography>
+              <Typography variant="overline" color="text.secondary">
+                Completion
+              </Typography>
               <Typography variant="h5">
                 {completionRate == null ? "-" : `${completionRate}%`}
               </Typography>
@@ -377,7 +425,8 @@ export function StudentProfileClient({
               <Stack spacing={1.5}>
                 <Typography variant="body1">{summary.summary}</Typography>
                 <Typography variant="caption" color="text.secondary">
-                  Rollup version: {summary.rollupVersion} • Generated: {new Date(summary.generatedAt).toLocaleString()}
+                  Rollup version: {summary.rollupVersion} • Generated:{" "}
+                  {new Date(summary.generatedAt).toLocaleString()}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
                   {summary.note}
@@ -414,7 +463,15 @@ export function StudentProfileClient({
                   { label: "Streak", value: sectionBenchmark.streak },
                   { label: "Completion", value: sectionBenchmark.completion },
                 ].map((metric) => (
-                  <Box key={metric.label} sx={{ p: 2, border: 1, borderColor: "divider", borderRadius: 2 }}>
+                  <Box
+                    key={metric.label}
+                    sx={{
+                      p: 2,
+                      border: 1,
+                      borderColor: "divider",
+                      borderRadius: 2,
+                    }}
+                  >
                     <Typography variant="overline" color="text.secondary">
                       {metric.label}
                     </Typography>
@@ -450,7 +507,12 @@ export function StudentProfileClient({
               {recommendations.map((item) => (
                 <Box
                   key={item.id}
-                  sx={{ p: 2, border: 1, borderColor: "divider", borderRadius: 2 }}
+                  sx={{
+                    p: 2,
+                    border: 1,
+                    borderColor: "divider",
+                    borderRadius: 2,
+                  }}
                 >
                   <Typography variant="subtitle2">{item.title}</Typography>
                   <Typography variant="body2" color="text.secondary">
@@ -467,7 +529,10 @@ export function StudentProfileClient({
             <Typography variant="h6" gutterBottom>
               Student memory
             </Typography>
-            <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
+            <Typography
+              variant="body2"
+              sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+            >
               {memory?.memoryMarkdown ||
                 "No section-scoped memory is currently available for this student."}
             </Typography>
@@ -491,7 +556,9 @@ export function StudentProfileClient({
 
               <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
                 <FormControl fullWidth>
-                  <InputLabel id="student-action-status-label">Status</InputLabel>
+                  <InputLabel id="student-action-status-label">
+                    Status
+                  </InputLabel>
                   <Select
                     labelId="student-action-status-label"
                     value={status}
@@ -511,7 +578,9 @@ export function StudentProfileClient({
                     labelId="student-action-type-label"
                     value={actionType}
                     label="Type"
-                    onChange={(event) => setActionType(String(event.target.value))}
+                    onChange={(event) =>
+                      setActionType(String(event.target.value))
+                    }
                   >
                     <MenuItem value="follow-up">Follow-up</MenuItem>
                     <MenuItem value="check-in">Check-in</MenuItem>
@@ -563,28 +632,60 @@ export function StudentProfileClient({
                 </Typography>
               ) : (
                 actions.map((action) => (
-                  <Box key={action.id || `${action.createdAt}-${action.description}`} sx={{ p: 2, border: 1, borderColor: "divider", borderRadius: 2 }}>
-                    <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" spacing={1}>
+                  <Box
+                    key={
+                      action.id || `${action.createdAt}-${action.description}`
+                    }
+                    sx={{
+                      p: 2,
+                      border: 1,
+                      borderColor: "divider",
+                      borderRadius: 2,
+                    }}
+                  >
+                    <Stack
+                      direction={{ xs: "column", sm: "row" }}
+                      justifyContent="space-between"
+                      spacing={1}
+                    >
                       <Typography variant="subtitle2">
-                        {action.actionType || "follow-up"} • {action.status || "planned"}
+                        {action.actionType || "follow-up"} •{" "}
+                        {action.status || "planned"}
                       </Typography>
                       <Typography variant="caption" color="text.secondary">
-                        {action.createdBy || "teacher"} • {action.createdAt ? new Date(action.createdAt).toLocaleDateString() : "unknown date"}
+                        {action.createdBy || "teacher"} •{" "}
+                        {action.createdAt
+                          ? new Date(action.createdAt).toLocaleDateString()
+                          : "unknown date"}
                       </Typography>
                     </Stack>
                     <Typography variant="caption" color="text.secondary">
-                      {action.previousActionId ? "Revision of prior action" : "Original action"} • v{action.version ?? 1}
+                      {action.previousActionId
+                        ? "Revision of prior action"
+                        : "Original action"}{" "}
+                      • v{action.version ?? 1}
                     </Typography>
-                    <Typography variant="body2" sx={{ mt: 1, whiteSpace: "pre-wrap" }}>
+                    <Typography
+                      variant="body2"
+                      sx={{ mt: 1, whiteSpace: "pre-wrap" }}
+                    >
                       {action.description}
                     </Typography>
                     {action.outcome ? (
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                      <Typography
+                        variant="body2"
+                        color="text.secondary"
+                        sx={{ mt: 1 }}
+                      >
                         Outcome: {action.outcome}
                       </Typography>
                     ) : null}
                     {action.followUp ? (
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                      <Typography
+                        variant="body2"
+                        color="text.secondary"
+                        sx={{ mt: 1 }}
+                      >
                         Follow-up: {action.followUp}
                       </Typography>
                     ) : null}

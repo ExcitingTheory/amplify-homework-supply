@@ -35,6 +35,7 @@ import DictionaryContext from "../../../../context/dictionaryContext";
 import { WorkbookBlockEnhancements } from "../../components/WorkbookBlockEnhancements";
 import { ExerciseBlockCard } from "../../components/ExerciseBlockCard";
 import { ExerciseProgressMeters } from "../../components/ExerciseProgressMeters";
+import { StaticQuestionReview } from "../../components/StaticQuestionReview";
 import { AUDIO_WAVEFORM_PLAYER_DEFAULTS } from "../../../../utils/waveformDefaults";
 import {
   gradeAnswer,
@@ -52,6 +53,7 @@ import { uploadStudentSubmission } from "../../../../utils/userSubmissionStorage
 import type { CustomAIInputMode } from "../../plugins/CustomAIPlugin";
 
 const SketchPad = lazy(() => import("../../components/SketchPad"));
+const CUSTOM_AI_BLOCK_TYPE = "custom-ai";
 
 interface GradingResponse {
   correct: boolean;
@@ -74,6 +76,18 @@ interface ServerGrading {
   result: GradingResponse;
   token?: string;
   pending?: SubmitAnswerRequest;
+}
+
+export default function CustomAIComponent(props: CustomAIComponentProps) {
+  const { readOnly } = useContext(UnitContext);
+  return readOnly ? (
+    <StaticQuestionReview
+      className={props.className?.base}
+      blockType={CUSTOM_AI_BLOCK_TYPE}
+      blockKey={props.responseBlockId || props.nodeKey}
+      ids={props.ids}
+    />
+  ) : <InteractiveCustomAI {...props} />;
 }
 
 /**
@@ -106,7 +120,7 @@ async function gradeOnServer(
   };
 }
 
-export default function CustomAIComponent({
+function InteractiveCustomAI({
   className,
   nodeKey,
   responseBlockId,

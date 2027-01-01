@@ -322,6 +322,8 @@ export default defineConfig({
             "lodash",
             "zod",
             "@ai-sdk/openai",
+            // Bundle Prism core and language modules together for Lexical 0.44.
+            "@lexical/code-prism",
             // Imports Vite would otherwise discover partway through a run: each
             // discovery re-optimizes and reloads the browser, failing whatever
             // story was loading ("Vite unexpectedly reloaded a test").

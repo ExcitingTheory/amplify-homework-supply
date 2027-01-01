@@ -511,6 +511,83 @@ describe("UnitProvider attempt lifecycle", () => {
     expect(mocks.gradeCreate).not.toHaveBeenCalled();
   });
 
+  it("uses only the explicitly selected review attempt", async () => {
+    function reviewWrapper({ children }: { children: React.ReactNode }) {
+      return (
+        <AuthContext.Provider value={auth}>
+          <UnitProvider id="unit-1" selectedGradeId="selected">{children}</UnitProvider>
+        </AuthContext.Provider>
+      );
+    }
+
+    const { result } = renderHook(() => React.useContext(UnitContext), {
+      wrapper: reviewWrapper,
+    });
+    await waitFor(() => expect(mocks.gradeSubscribe).toHaveBeenCalled());
+    const selected = {
+      ...grade, id: "selected", complete: true, data: JSON.stringify(completedData),
+    };
+    const other = { ...grade, id: "other", complete: false };
+    emitGrades([other], false);
+    expect(result.current.grade?.id).not.toBe("other");
+    expect(result.current.grade).toBeDefined();
+    emitGrades([other, selected]);
+    expect(result.current.grade.id).toBe("selected");
+    expect(result.current.grade.data).toEqual(completedData);
+    expect(result.current.showUnitComplete).toBe(false);
+
+    emitGrades([other]);
+    expect(result.current.grade).toBeUndefined();
+  });
+
+  it("reports selected-attempt subscription errors instead of showing another grade", async () => {
+    function reviewWrapper({ children }: { children: React.ReactNode }) {
+      return (
+        <AuthContext.Provider value={auth}>
+          <UnitProvider id="unit-1" selectedGradeId="selected">{children}</UnitProvider>
+        </AuthContext.Provider>
+      );
+    }
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { result } = renderHook(() => React.useContext(UnitContext), {
+        wrapper: reviewWrapper,
+      });
+
+      await waitFor(() => expect(mocks.gradeSubscribe).toHaveBeenCalled());
+      act(() => mocks.gradeSubscribe.mock.calls.at(-1)?.[0].error(new Error("Unauthorized")));
+      expect(result.current.grade).toBeNull();
+      expect(error).toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("exposes unit loading failures to the review pane", async () => {
+    mocks.unitGet.mockRejectedValueOnce(new Error("Unit unavailable"));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { result } = renderHook(() => React.useContext(UnitContext), { wrapper });
+      await waitFor(() => expect(result.current.unitLoadError?.message).toBe("Unit unavailable"));
+      expect(error).toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("reports an unavailable selected-attempt unit", async () => {
+    mocks.unitGet.mockResolvedValueOnce({ data: { id: "another-unit" } });
+    const { result } = renderHook(() => React.useContext(UnitContext), {
+      wrapper: ({ children }) => (
+        <AuthContext.Provider value={auth}>
+          <UnitProvider id="unit-1" selectedGradeId="selected">{children}</UnitProvider>
+        </AuthContext.Provider>
+      ),
+    });
+    await waitFor(() => expect(result.current.unitLoadError?.message).toBe("Unit is unavailable"));
+    expect(result.current.unit.id).not.toBe("another-unit");
+  });
+
   it("starts a fresh attempt only on an explicit retry and immediately exposes its ID", async () => {
     const { result } = await setup();
     emitGrades([

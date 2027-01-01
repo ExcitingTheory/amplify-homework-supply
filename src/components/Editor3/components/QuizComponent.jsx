@@ -27,7 +27,7 @@ const QUIZ_BLOCK_TYPE = "quiz";
 export default function QuestionBlockRo(props) {
   const t = useTranslations("workbook");
   const { nodeKey, data } = props;
-  const { grade, saveGrade, createGrade, unit } = React.useContext(UnitContext);
+  const { grade, saveGrade, createGrade, unit, readOnly } = React.useContext(UnitContext);
   // Saved under the block's ref from the unit content, which the server can
   // match; older grades used the runtime node key, still read below.
   const blockRef = React.useMemo(() => blockRefs.quiz(data), [data]);
@@ -80,7 +80,7 @@ export default function QuestionBlockRo(props) {
   // Calculate if quiz should be locked
   const correctArrLen = Object.entries(correct).length || 0;
   const attemptedCount = Object.keys(attemptedAnswers).length;
-  const isLocked = complete || attemptedCount >= correctArrLen;
+  const isLocked = readOnly || complete || attemptedCount >= correctArrLen;
 
   const gradeAnswer = async (e, thisKey, thisAnswer) => {
     // e.preventDefault();

@@ -1,6 +1,6 @@
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
-import * as Y from "yjs";
+import { Y } from "../../../src/yjs/yjs";
 import { parseCollabDocKey, type CollabDocumentRef } from "./collabTicket";
 
 export {

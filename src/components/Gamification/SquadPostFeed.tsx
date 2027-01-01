@@ -7,54 +7,54 @@
  * @module SquadPostFeed
  */
 
-import * as React from 'react'
-import { useState, useCallback } from 'react'
-import { useTranslations } from 'next-intl'
-import Box from '@mui/material/Box'
-import Card from '@mui/material/Card'
-import CardContent from '@mui/material/CardContent'
-import Divider from '@mui/material/Divider'
-import IconButton from '@mui/material/IconButton'
-import Stack from '@mui/material/Stack'
-import Typography from '@mui/material/Typography'
-import DeleteIcon from '@mui/icons-material/Delete'
-import Collapse from '@mui/material/Collapse'
-import Button from '@mui/material/Button'
-import AddIcon from '@mui/icons-material/Add'
+import * as React from "react";
+import { useState, useCallback } from "react";
+import { useTranslations } from "next-intl";
+import Box from "@mui/material/Box";
+import Card from "@mui/material/Card";
+import CardContent from "@mui/material/CardContent";
+import Divider from "@mui/material/Divider";
+import IconButton from "@mui/material/IconButton";
+import Stack from "@mui/material/Stack";
+import Typography from "@mui/material/Typography";
+import DeleteIcon from "@mui/icons-material/Delete";
+import Collapse from "@mui/material/Collapse";
+import Button from "@mui/material/Button";
+import AddIcon from "@mui/icons-material/Add";
 
-import { NarrativeReader } from '../Editor3/NarrativeReader'
-import { SquadPostEditor } from './SquadPostEditor'
-import { AvatarDisplay } from './AvatarDisplay'
-import { EmptyState } from '../EmptyState'
+import { NarrativeReader } from "../Editor3/NarrativeReader";
+import { SquadPostEditor } from "./SquadPostEditor";
+import { AvatarDisplay } from "./AvatarDisplay";
+import { EmptyState } from "../EmptyState";
 
 // ============================================================================
 // Types
 // ============================================================================
 
 export interface SquadPostEntry {
-  id: string
-  title: string
-  data?: string | null
-  authorId: string
-  createdAt?: string
-  _version?: number
+  id: string;
+  title: string;
+  data?: string | null;
+  authorId: string;
+  createdAt?: string;
+  _version?: number;
 }
 
 export interface SquadPostFeedProps {
   /** Posts to display (sorted newest first) */
-  posts: SquadPostEntry[]
+  posts: SquadPostEntry[];
   /** Current user ID — used for delete permission */
-  currentUserId: string
+  currentUserId: string;
   /** Whether the user is a squad member (can post) */
-  isMember: boolean
+  isMember: boolean;
   /** Called when a new post is published */
-  onPublish: (post: { title: string; data: string }) => void
+  onPublish: (post: { title: string; data: string }) => void;
   /** Called when a post is deleted */
-  onDelete?: (postId: string, version?: number) => void
+  onDelete?: (postId: string, version?: number) => void;
   /** Loading state for optimistic UI */
-  isPublishing?: boolean
+  isPublishing?: boolean;
   /** Map of authorId → display name for resolving UUIDs */
-  authorDisplayNames?: Record<string, string>
+  authorDisplayNames?: Record<string, string>;
 }
 
 // ============================================================================
@@ -70,16 +70,16 @@ export function SquadPostFeed({
   isPublishing = false,
   authorDisplayNames = {},
 }: SquadPostFeedProps) {
-  const t = useTranslations('components')
-  const [composerOpen, setComposerOpen] = useState(false)
+  const t = useTranslations("components");
+  const [composerOpen, setComposerOpen] = useState(false);
 
   const handlePublish = useCallback(
     (post: { title: string; data: string }) => {
-      onPublish(post)
-      setComposerOpen(false)
+      onPublish(post);
+      setComposerOpen(false);
     },
     [onPublish],
-  )
+  );
 
   return (
     <Box>
@@ -92,7 +92,7 @@ export function SquadPostFeed({
               startIcon={<AddIcon />}
               onClick={() => setComposerOpen(true)}
             >
-              {t('squadPostFeed.newPost')}
+              {t("squadPostFeed.newPost")}
             </Button>
           ) : (
             <Collapse in={composerOpen}>
@@ -105,7 +105,7 @@ export function SquadPostFeed({
                 onClick={() => setComposerOpen(false)}
                 sx={{ mb: 2 }}
               >
-                {t('squadPostFeed.cancel')}
+                {t("squadPostFeed.cancel")}
               </Button>
             </Collapse>
           )}
@@ -117,10 +117,10 @@ export function SquadPostFeed({
         {posts.length === 0 && (
           <EmptyState
             dense
-            title={t('squadPostFeed.empty')}
+            title={t("squadPostFeed.empty")}
             {...(isMember &&
               !composerOpen && {
-                ctaLabel: t('squadPostFeed.writeFirstPost'),
+                ctaLabel: t("squadPostFeed.writeFirstPost"),
                 onCtaClick: () => setComposerOpen(true),
               })}
           />
@@ -128,9 +128,17 @@ export function SquadPostFeed({
 
         {posts.map((post) => (
           <Card key={post.id} variant="outlined">
-            <CardContent sx={{ pb: '16px !important' }}>
-              <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-                <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5 }}>
+            <CardContent sx={{ pb: "16px !important" }}>
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "flex-start",
+                  justifyContent: "space-between",
+                }}
+              >
+                <Box
+                  sx={{ display: "flex", alignItems: "flex-start", gap: 1.5 }}
+                >
                   <AvatarDisplay
                     profileUsername={post.authorId}
                     label={authorDisplayNames[post.authorId]}
@@ -142,13 +150,21 @@ export function SquadPostFeed({
                       {post.title}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      {authorDisplayNames[post.authorId] || post.authorId.slice(0, 8)}
+                      {authorDisplayNames[post.authorId] ||
+                        post.authorId.slice(0, 8)}
                       {post.createdAt && (
-                        <> &middot; {new Date(post.createdAt).toLocaleDateString(undefined, {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric',
-                        })}</>
+                        <>
+                          {" "}
+                          &middot;{" "}
+                          {new Date(post.createdAt).toLocaleDateString(
+                            undefined,
+                            {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            },
+                          )}
+                        </>
                       )}
                     </Typography>
                   </Box>
@@ -157,8 +173,9 @@ export function SquadPostFeed({
                 {onDelete && post.authorId === currentUserId && (
                   <IconButton
                     size="small"
-                    aria-label={t('squadPostFeed.deletePost')}
+                    aria-label={t("squadPostFeed.deletePost")}
                     onClick={() => onDelete(post.id, post._version)}
+                    sx={{ width: 44, height: 44 }}
                   >
                     <DeleteIcon fontSize="small" />
                   </IconButton>
@@ -170,7 +187,9 @@ export function SquadPostFeed({
                   <Divider sx={{ my: 1.5 }} />
                   <NarrativeReader
                     contentJson={post.data}
-                    ariaLabel={t('squadPostFeed.postAriaLabel', { title: post.title })}
+                    ariaLabel={t("squadPostFeed.postAriaLabel", {
+                      title: post.title,
+                    })}
                     padding="0.5rem 0"
                   />
                 </>
@@ -180,7 +199,7 @@ export function SquadPostFeed({
         ))}
       </Stack>
     </Box>
-  )
+  );
 }
 
-export default SquadPostFeed
+export default SquadPostFeed;

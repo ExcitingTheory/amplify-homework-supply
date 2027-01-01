@@ -243,7 +243,14 @@ export default function NotificationList({
         </Box>
 
         {selectMode ? (
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+          <Box
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              gap: 1,
+              flexWrap: "wrap",
+            }}
+          >
             <Typography variant="body2" color="text.secondary">
               {t("notification.selectedCount", { count: selectedCount })}
             </Typography>
@@ -304,7 +311,12 @@ export default function NotificationList({
               </Button>
             )}
             <Tooltip title={t("notification.select")}>
-              <IconButton size="small" onClick={() => setSelectMode(true)}>
+              <IconButton
+                size="small"
+                aria-label={t("notification.select")}
+                onClick={() => setSelectMode(true)}
+                sx={{ width: 44, height: 44 }}
+              >
                 <ChecklistIcon fontSize="small" />
               </IconButton>
             </Tooltip>
@@ -340,7 +352,12 @@ export default function NotificationList({
           onChange={(_, v) => setSelectedCategory(v)}
           variant="scrollable"
           scrollButtons="auto"
-          sx={{ px: 2, borderBottom: 1, borderColor: "divider" }}
+          sx={{
+            px: 2,
+            borderBottom: 1,
+            borderColor: "divider",
+            "& .MuiTab-root": { minHeight: 48 },
+          }}
         >
           {CATEGORIES.map((cat) => {
             const count =
@@ -471,7 +488,11 @@ export default function NotificationList({
                 }}
               >
                 <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                  {viewedExpanded ? <ExpandLessIcon fontSize="small" /> : <ExpandMoreIcon fontSize="small" />}
+                  {viewedExpanded ? (
+                    <ExpandLessIcon fontSize="small" />
+                  ) : (
+                    <ExpandMoreIcon fontSize="small" />
+                  )}
                   <Typography variant="subtitle2" color="text.secondary">
                     {t("notification.viewed")} ({viewedList.length})
                   </Typography>
@@ -506,7 +527,10 @@ export default function NotificationList({
         </Box>
       ) : null}
 
-      <Dialog open={Boolean(confirmDialog)} onClose={() => setConfirmDialog(null)}>
+      <Dialog
+        open={Boolean(confirmDialog)}
+        onClose={() => setConfirmDialog(null)}
+      >
         <DialogTitle>{confirmDialog?.title}</DialogTitle>
         <DialogContent>
           <DialogContentText>{confirmDialog?.body}</DialogContentText>

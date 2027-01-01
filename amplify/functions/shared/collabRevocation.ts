@@ -170,9 +170,9 @@ const ACCESS_FIELDS: Record<CollabStreamTableKind, string[]> = {
   unitWord: ["unitID", "wordID"],
   questionUnit: ["unitID", "questionID"],
   unitFile: ["unitID", "fileID"],
-  grade: ["owner", "instructorGroup"],
+  grade: ["owner", "instructorGroup", "reviewRoomId", "reviewerIds"],
   practiceSession: ["owner", "participantIds", "unitID"],
-  homeworkRoom: ["owner", "ownerId", "invitedUserIds", "status"],
+  homeworkRoom: ["owner", "ownerId", "gradeId", "invitedUserIds", "status"],
   squad: ["owner", "members"],
 };
 
@@ -232,8 +232,16 @@ export async function docKeysForCollabStreamChange(
       const fileId = stringField(oldImage, "fileID");
       return fileId ? [`file:${fileId}`] : [];
     }
-    case "grade":
-      return id ? [`workbook:${id}`] : [];
+    case "grade": {
+      const roomIds = new Set([
+        stringField(oldImage, "reviewRoomId"),
+        stringField(newImage, "reviewRoomId"),
+      ]);
+      return [
+        ...(id ? [`workbook:${id}`] : []),
+        ...[...roomIds].filter((roomId): roomId is string => !!roomId).map((roomId) => `review:${roomId}`),
+      ];
+    }
     case "practiceSession":
       return id ? [`practice:${id}`] : [];
     case "homeworkRoom":

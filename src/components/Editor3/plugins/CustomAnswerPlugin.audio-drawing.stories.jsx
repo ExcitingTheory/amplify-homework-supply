@@ -17,6 +17,9 @@ import { HeadingNode } from "@lexical/rich-text";
 import CustomAnswerPlugin, { CustomAnswerNode } from "./CustomAnswerPlugin";
 import { AudioPlayerProvider } from "../context/AudioPlayerContext";
 import { SyntaxHighlight } from "../../SyntaxHighlight";
+import UnitContext from "../../../context/unitContext";
+import DictionaryContext from "../../../context/dictionaryContext";
+import CustomAnswerComponent from "../nodes/CustomAnswerNode/CustomAnswerComponent";
 import {
   seedMockUnit,
   seedMockQuestions,
@@ -297,6 +300,54 @@ const languageQuestionState = {
     direction: "ltr",
     type: "root",
     version: 1,
+  },
+};
+
+export const DisplayOnlyReview = {
+  name: "Review: Display Only",
+  render: function DisplayOnlyReviewStory() {
+    const unitContext = React.useContext(UnitContext);
+    const dictionaryContext = React.useContext(DictionaryContext);
+    return (
+      <UnitContext.Provider value={{
+        ...unitContext,
+        readOnly: true,
+        grade: { id: "review-grade", data: {
+          "review-block": { userResponse: "A learner response" },
+        } },
+      }}>
+        <DictionaryContext.Provider value={{
+          ...dictionaryContext,
+          questionBank: {
+            "question-1": { prompt: "Explain your answer." },
+            "audio-question": {
+              prompt: "Hidden transcript",
+              audio: ["data:audio/wav;base64,UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQgAAACAgICAgICAgA=="],
+            },
+          },
+        }}>
+          <CustomAnswerComponent
+            className={{ base: "custom-answer", focus: "focus" }}
+            nodeKey="review-node"
+            responseBlockId="review-block"
+            ids={["question-1"]}
+            promptMethod={["text"]}
+          />
+          <CustomAnswerComponent
+            className={{ base: "custom-answer", focus: "focus" }}
+            nodeKey="audio-node"
+            ids={["audio-question"]}
+            promptMethod={["audio"]}
+          />
+        </DictionaryContext.Provider>
+      </UnitContext.Provider>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    expect(canvasElement.textContent).toContain("A learner response");
+    expect(canvasElement.querySelector("input, textarea, button, [contenteditable=true]")).toBeNull();
+    expect(canvasElement.textContent).not.toContain("Hidden transcript");
+    await waitFor(() => expect(canvasElement.querySelector("audio[controls]")).not.toBeNull());
   },
 };
 

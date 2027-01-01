@@ -230,6 +230,7 @@ export function installDemoCursor(): void {
 
 export interface ScrollOptions {
   block: "center" | "start";
+  onlyIfNeeded?: boolean;
   marginTop: number;
   marginBottom: number;
   pace: number;
@@ -285,8 +286,9 @@ export async function easeIntoView(element: Element, options: ScrollOptions): Pr
     const bounds = isPage ? { top: 0, bottom: innerHeight } : node.getBoundingClientRect();
     const top = Math.max(bounds.top, options.marginTop);
     const bottom = Math.min(bounds.bottom, innerHeight - options.marginBottom);
-    if (rect.top >= top && rect.bottom <= bottom) continue;
+    if (options.onlyIfNeeded && rect.top >= top && rect.bottom <= bottom) continue;
     const height = bottom - top;
+    if (height <= 0) continue;
     const delta =
       options.block === "start" || rect.height > height * 0.9
         ? rect.top - top - 24

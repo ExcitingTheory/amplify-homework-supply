@@ -40,9 +40,20 @@ import {
 } from "../../utils/gradeResponses";
 import { getSubmissionUrlsInBatches } from "../../utils/submissionUrlBatches";
 import { getStudentSubmissionUrls } from "../../../app/actions/storage";
+import { getPeerReviewSubmissionUrls } from "../../../app/actions/peerReview";
 import { StrokeOrderView } from "./StrokeOrderView";
 
-export type ViewerRole = "instructor" | "student";
+export type ViewerRole = "instructor" | "student" | "peer";
+
+export interface PeerResponse extends Record<string, unknown> {
+  blockKey: string;
+  questionKey: string;
+}
+
+export interface PeerReviewAnswers {
+  roomId: string;
+  responses: PeerResponse[];
+}
 
 interface PanelGrade {
   id: string;
@@ -59,6 +70,7 @@ interface AnswerRow {
 interface StudentResponsesPanelProps {
   grade: PanelGrade | null | undefined;
   viewerRole?: ViewerRole;
+  peerAnswers?: PeerReviewAnswers;
 }
 
 const VERDICT_COLOR: Record<string, "success" | "warning" | "error" | "default"> = {
@@ -83,10 +95,15 @@ function parseData(data: PanelGrade["data"]): Record<string, unknown> {
   return data;
 }
 
-async function loadAnswers(gradeId: string, data: PanelGrade["data"]) {
+async function loadAnswers(
+  gradeId: string,
+  data: PanelGrade["data"],
+  peerAnswers?: PeerReviewAnswers,
+) {
   // Structural type: keeps gradeResponses.ts free of generated schema types.
-  const client = getAmplifyClient() as unknown as GradeResponseClient;
-  const items = await listGradeResponses(client, gradeId);
+  const items = peerAnswers
+    ? peerAnswers.responses
+    : await listGradeResponses(getAmplifyClient() as unknown as GradeResponseClient, gradeId);
   const rows: AnswerRow[] = items.map((item: any) => ({
     blockKey: item.blockKey,
     questionKey: item.questionKey,
@@ -111,7 +128,12 @@ async function loadAnswers(gradeId: string, data: PanelGrade["data"]) {
   return rows;
 }
 
-async function signFiles(gradeId: string, rows: AnswerRow[], role: ViewerRole) {
+async function signFiles(
+  gradeId: string,
+  rows: AnswerRow[],
+  role: ViewerRole,
+  roomId?: string,
+) {
   const keys = submissionKeysFor(rows.map((r) => r.record));
   if (!keys.length) return {};
   if (role === "student") {
@@ -119,6 +141,12 @@ async function signFiles(gradeId: string, rows: AnswerRow[], role: ViewerRole) {
       keys.map(async (key) => [key, await getCachedUrl(key).catch(() => null)] as const),
     );
     return Object.fromEntries(pairs) as Record<string, string | null>;
+  }
+  if (role === "peer") {
+    if (!roomId) throw new Error("Peer review room is required");
+    return getSubmissionUrlsInBatches(keys, (batch) =>
+      getPeerReviewSubmissionUrls(roomId, batch),
+    );
   }
   return getSubmissionUrlsInBatches(keys, async (batch) => {
     const result = await getStudentSubmissionUrls(gradeId, batch);
@@ -129,6 +157,7 @@ async function signFiles(gradeId: string, rows: AnswerRow[], role: ViewerRole) {
 export function StudentResponsesPanel({
   grade,
   viewerRole = "instructor",
+  peerAnswers,
 }: StudentResponsesPanelProps) {
   const t = useTranslations("components");
   const [rows, setRows] = React.useState<AnswerRow[]>([]);
@@ -142,16 +171,20 @@ export function StudentResponsesPanel({
     if (!gradeId) return;
     let cancelled = false;
     setStatus("loading");
+    setUrls({});
     (async () => {
       try {
-        const loaded = await loadAnswers(gradeId, gradeData);
+        if (viewerRole === "peer" && !peerAnswers) {
+          throw new Error("Peer review answers are required");
+        }
+        const loaded = await loadAnswers(gradeId, gradeData, viewerRole === "peer" ? peerAnswers : undefined);
         if (cancelled) return;
         setRows(loaded);
         setStatus("ready");
         // Answers show even if files can't be signed (for example a grade
         // created before identityId was saved); those show "not available".
         try {
-          const signed = await signFiles(gradeId, loaded, viewerRole);
+          const signed = await signFiles(gradeId, loaded, viewerRole, peerAnswers?.roomId);
           if (!cancelled) setUrls(signed);
         } catch (error) {
           console.warn("[StudentResponsesPanel] Signing files failed:", error);
@@ -164,7 +197,7 @@ export function StudentResponsesPanel({
     return () => {
       cancelled = true;
     };
-  }, [gradeId, gradeData, viewerRole]);
+  }, [gradeId, gradeData, viewerRole, peerAnswers]);
 
   const blocks = React.useMemo(() => {
     const order: string[] = [];

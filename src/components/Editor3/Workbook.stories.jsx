@@ -14,9 +14,11 @@ import {
   MOCK_IMAGE_URL_1,
   MOCK_AUDIO_BASE64,
 } from "../../../.storybook/__mocks__/media";
-import { within, waitFor, userEvent } from "storybook/test";
+import { expect, within, waitFor, userEvent } from "storybook/test";
 
 import { Workbook } from "./Workbook";
+import AppShell from "../AppShell";
+import UnitContext from "../../context/unitContext";
 
 export default {
   title: "✏️ Lesson Editor/Workbook",
@@ -676,6 +678,42 @@ export const EmptyWorkbook = {
   parameters: {
     unitId: "empty-workbook-id",
     initializeMockData: false,
+  },
+};
+
+function WorkbookWithReviewRail() {
+  const context = React.useContext(UnitContext);
+  return (
+    <UnitContext.Provider value={{
+      ...context,
+      unit: { ...context.unit, id: "empty-workbook-id" },
+      recentGrades: [{
+        id: "previous-grade",
+        accuracy: 80,
+        percentComplete: 100,
+        complete: true,
+        createdAt: "2026-01-01T12:00:00Z",
+      }],
+    }}>
+      <AppShell><Workbook /></AppShell>
+    </UnitContext.Provider>
+  );
+}
+
+export const ReviewRail = {
+  ...EmptyWorkbook,
+  render: () => <WorkbookWithReviewRail />,
+  parameters: {
+    ...EmptyWorkbook.parameters,
+    nextjs: { navigation: { pathname: "/workbook/empty-workbook-id" } },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const review = await canvas.findByRole("link", { name: "Review my answers" });
+    await expect(review).toHaveAttribute("href", "/workbook/empty-workbook-id/review");
+    const history = canvas.getByRole("tab", { name: "Previous Attempts" });
+    await userEvent.click(history);
+    await expect(history).toHaveAttribute("aria-selected", "true");
   },
 };
 

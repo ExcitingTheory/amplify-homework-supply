@@ -166,12 +166,14 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
         if (!word) throw new Error(`No recorded vocabulary word for ${wordId}`);
         const answer = studentDefinitionFor(word);
         const panel = input.locator("xpath=ancestor::li[1]");
+        await demo.reveal(panel);
         await demo.type(input, answer);
         await demo.click(panel.getByRole("button", { name: /^Submit/i }));
         await demo.offCamera(
           () => expect(input).toHaveAttribute("contenteditable", "false", { timeout: 90_000 }),
           { keepMs: 2000 },
         );
+        await demo.reveal(panel);
         await demo.beat(1500);
       }
 
@@ -182,12 +184,14 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
       const customInput = page.getByTestId("custom-answer-input").first();
       const customPanel = customInput.locator("xpath=ancestor::li[1]");
       await expect(customPanel).toContainText(lesson.customQuestionPrompt);
+      await demo.reveal(customPanel);
       await demo.type(customInput, lesson.customQuestionAnswer);
       await demo.click(customPanel.getByRole("button", { name: /^Submit/i }));
       await demo.offCamera(
         () => expect(customInput).toHaveAttribute("contenteditable", "false", { timeout: 90_000 }),
         { keepMs: 2000 },
       );
+      await demo.reveal(customPanel);
       await demo.beat(2000);
 
       // Keep the quiz until last: completing every block closes the workbook.
@@ -235,7 +239,7 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
         aiExercise.getByText(/error occurred while grading/i),
         "AI grading backend failed; check OPENAI_API_KEY and server logs",
       ).toHaveCount(0);
-      await demo.reveal(spokenScore);
+      await demo.reveal(audioPanel);
       await demo.beat(3500);
 
 
@@ -261,6 +265,7 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
       }
       expect(drawingIndex, "no question is offering the drawing prompt").toBeGreaterThanOrEqual(0);
       const drawingPanel = questionPanels.nth(drawingIndex);
+      await demo.reveal(drawingPanel);
       const drawingHint = drawingPanel.getByText(hintText, { exact: true });
       // Excalidraw stacks a static and an interactive canvas; only the
       // interactive one takes pointer input, and it appears once mounted.
@@ -307,6 +312,7 @@ test("Demo 2: Learner completes an AI-graded exercise", async ({ browser }) => {
         () => expect(drawingPanel.getByRole("img", { name: /sketch/i })).toBeVisible({ timeout: 90_000 }),
         { keepMs: 2000 },
       );
+      await demo.reveal(drawingPanel);
       await demo.beat(5000);
 
       // 4. Answer anything still open by typing, and let the AI grade it.

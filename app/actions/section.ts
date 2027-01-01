@@ -216,9 +216,12 @@ export async function joinPeerReview(
     }
 
     const result = typeof data === "string" ? JSON.parse(data) : data;
+    if (!result?.success || typeof result.roomId !== "string" || !result.roomId) {
+      return { success: false, error: "Peer review join returned no room" };
+    }
     return {
       success: true,
-      roomId: result?.roomId || result?.id,
+      roomId: result.roomId,
     };
   } catch (err: any) {
     console.error("[section action] joinPeerReview error:", err);

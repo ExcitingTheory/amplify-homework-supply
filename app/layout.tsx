@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import InitColorSchemeScript from "@mui/material/InitColorSchemeScript";
 import { SerwistProvider } from "@serwist/next/react";
 import { SkipToMain } from "./SkipToMain";
@@ -22,16 +22,16 @@ export const viewport: Viewport = {
 };
 
 /**
- * Async component that handles dynamic per-request data (CSP nonce).
  * Wrapped in Suspense so the static HTML shell can be pre-rendered with PPR.
  */
-async function DynamicShell({ children }: { children: React.ReactNode }) {
+async function DynamicShell({
+  children,
+  nonce,
+}: {
+  children: React.ReactNode;
+  nonce: string;
+}) {
   await connection();
-
-  // Generate a per-request nonce for CSP.
-  // Read from x-nonce header (set by proxy) or generate fresh.
-  const headerStore = await headers();
-  const nonce = headerStore.get("x-nonce") || crypto.randomUUID();
 
   return (
     <>
@@ -42,7 +42,6 @@ async function DynamicShell({ children }: { children: React.ReactNode }) {
       >{`*, *::before, *::after { box-sizing: border-box; } body { margin: 0; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }`}</style>
       <meta name="csp-nonce" content={nonce} />
       <SkipToMain />
-      <InitColorSchemeScript attribute="data-mui-color-scheme" nonce={nonce} />
       <SerwistProvider
         swUrl="/sw.js"
         cacheOnNavigation
@@ -64,20 +63,28 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const headerStore = await headers();
+  const [headerStore, cookieStore] = await Promise.all([headers(), cookies()]);
   const lang = headerStore.get("x-locale") ?? "en";
+  const nonce = headerStore.get("x-nonce") || crypto.randomUUID();
+  const savedScheme = cookieStore.get("mui-color-scheme")?.value;
+  const scheme = savedScheme === "dark" || savedScheme === "light"
+    ? savedScheme
+    : undefined;
 
   return (
     <html
       lang={lang}
-      data-mui-color-scheme="light"
+      data-mui-color-scheme={scheme}
       data-scroll-behavior="smooth"
       suppressHydrationWarning
     >
-      <head />
+      <head>
+        <style nonce={nonce}>{`html,body{background:#fff} html[data-mui-color-scheme="dark"],html[data-mui-color-scheme="dark"] body{background:#121212} @media (prefers-color-scheme:dark){html:not([data-mui-color-scheme]),html:not([data-mui-color-scheme]) body{background:#121212}}`}</style>
+      </head>
       <body>
+        <InitColorSchemeScript attribute="data-mui-color-scheme" nonce={nonce} />
         <Suspense>
-          <DynamicShell>{children}</DynamicShell>
+          <DynamicShell nonce={nonce}>{children}</DynamicShell>
         </Suspense>
       </body>
     </html>

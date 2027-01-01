@@ -2,24 +2,9 @@ import { useColorScheme } from '@mui/material/styles';
 import React from 'react';
 import SettingsContext from '../context/settingsContext';
 
-/**
- * Resolve the effective color scheme ('light' or 'dark') from MUI mode.
- * Used to persist the resolved value in a cookie for SSR.
- */
-function resolveScheme(muiMode) {
-  if (muiMode === 'dark') return 'dark';
-  if (muiMode === 'light') return 'light';
-  // 'system' — check media query (client only)
-  if (typeof window !== 'undefined') {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  }
-  return 'light';
-}
-
 function setColorSchemeCookie(muiMode) {
   if (typeof document === 'undefined') return;
-  const resolved = resolveScheme(muiMode);
-  document.cookie = `mui-color-scheme=${resolved};path=/;max-age=31536000;SameSite=Lax`;
+  document.cookie = `mui-color-scheme=${muiMode};path=/;max-age=31536000;SameSite=Lax`;
 }
 
 export function useColorMode() {

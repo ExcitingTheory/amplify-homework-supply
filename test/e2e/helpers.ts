@@ -40,16 +40,52 @@ export async function login(
   page: Page,
   user: TestUser,
   targetPath = "/",
+  options: { requireFreshLogin?: boolean } = {},
 ): Promise<void> {
-  await page.goto(targetPath, { timeout: 30_000 });
+  await page.goto(targetPath, {
+    timeout: 30_000,
+    waitUntil: "domcontentloaded",
+  });
 
-  await page.waitForSelector('input[name="username"]', { timeout: 20_000 });
-  await page.locator('input[name="username"]').fill(user.username);
-  await page.locator('input[name="password"]').fill(user.password);
-  await page.locator('button[type="submit"]').first().click();
+  await page.waitForFunction(
+    () =>
+      Boolean(
+        document.querySelector('input[name="username"]') ||
+          document.querySelector("#user-button") ||
+          Array.from(document.querySelectorAll("button")).some(
+            (button) => button.textContent?.trim() === "Menu",
+          ),
+      ),
+    undefined,
+    { timeout: 20_000 },
+  );
 
-  // #user-button in MainToolbar confirms login
-  await page.waitForSelector("#user-button", { timeout: 30_000 });
+  const usernameInput = page.locator('input[name="username"]');
+  const signInVisible = await usernameInput.isVisible();
+  if (options.requireFreshLogin && !signInVisible) {
+    throw new Error("Expected a fresh sign-in form, but an authenticated shell is already present");
+  }
+  if (signInVisible) {
+    await usernameInput.fill(user.username);
+    await page.locator('input[name="password"]').fill(user.password);
+    await page.locator('button[type="submit"]').first().click();
+  }
+
+  // Desktop exposes #user-button; mobile replaces it with the navigation menu.
+  // Wait for either authenticated shell control and ensure the auth form is gone.
+  await page.waitForFunction(
+    () => {
+      if (document.querySelector('input[name="username"]')) return false;
+      return Boolean(
+        document.querySelector("#user-button") ||
+          Array.from(document.querySelectorAll("button")).some(
+            (button) => button.textContent?.trim() === "Menu",
+          ),
+      );
+    },
+    undefined,
+    { timeout: 30_000 },
+  );
 }
 
 /**

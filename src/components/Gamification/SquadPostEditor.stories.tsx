@@ -37,6 +37,7 @@ export const Default: Story = {
 };
 
 export const WithInitialContent: Story = {
+  decorators: [(Story) => <React.StrictMode><Story /></React.StrictMode>],
   args: {
     onPublish: fn(),
     initialTitle: "Editing an existing post",
@@ -79,6 +80,9 @@ export const WithInitialContent: Story = {
     expect((titleInput as HTMLInputElement).value).toBe(
       "Editing an existing post",
     );
+    await expect(
+      await canvas.findByText("This is pre-filled content for editing."),
+    ).toBeInTheDocument();
 
     // Edit title and publish
     await userEvent.tripleClick(titleInput);
@@ -86,6 +90,11 @@ export const WithInitialContent: Story = {
     const publishBtn = canvas.getByRole("button", { name: /Publish/i });
     await userEvent.click(publishBtn);
     expect(args.onPublish).toHaveBeenCalled();
+    expect(args.onPublish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.stringContaining("This is pre-filled content for editing."),
+      }),
+    );
   },
 };
 

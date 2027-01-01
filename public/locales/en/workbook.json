@@ -93,6 +93,7 @@
     "gradeDisplay": "Grade: {score}%"
   },
   "toolBarRoPlugin": {
+    "actions": "Workbook actions",
     "fallbackText": "Format",
     "noDescription": "No Description",
     "scrollLeft": "Scroll Left",

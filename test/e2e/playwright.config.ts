@@ -40,5 +40,35 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
     },
+    {
+      name: "mobile-320",
+      testMatch: "**/mobile-readiness.spec.ts",
+      use: {
+        browserName: "chromium",
+        viewport: { width: 320, height: 800 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+    {
+      name: "mobile-375",
+      testMatch: "**/mobile-readiness.spec.ts",
+      use: {
+        browserName: "chromium",
+        viewport: { width: 375, height: 800 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+    {
+      name: "mobile-430",
+      testMatch: "**/mobile-readiness.spec.ts",
+      use: {
+        browserName: "chromium",
+        viewport: { width: 430, height: 800 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
   ],
 });

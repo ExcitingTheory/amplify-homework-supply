@@ -838,8 +838,9 @@ export function GamificationProvider({
   // published units to derive content locks. This is the source of truth
   // for XP/badge/completion gates — NOT StudentProfile.contentLocks.
   useEffect(() => {
-    if (!client?.models?.Unit) {
-      dispatch({ type: actionTypes.SET_LOCKS_LOADING, payload: false });
+    if (!client?.models?.Unit || !studentId) {
+      unitLockVersionMapRef.current = {};
+      dispatch({ type: actionTypes.SET_RAW_LOCKS, payload: [] });
       return;
     }
 
@@ -899,7 +900,7 @@ export function GamificationProvider({
     });
 
     return () => subscription.unsubscribe();
-  }, [client]);
+  }, [client, studentId]);
 
   // ── PlatformSettings subscription (global singleton) ────────
   // One record for the whole platform: XP multipliers, level thresholds,

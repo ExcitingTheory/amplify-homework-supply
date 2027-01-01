@@ -2,6 +2,8 @@ import * as React from "react";
 import { useTranslations } from "next-intl";
 import Tabs from "@mui/material/Tabs";
 import Tab from "@mui/material/Tab";
+import IconButton from "@mui/material/IconButton";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import Box from "@mui/material/Box";
 import ChatSidebar from "../../ChatSidebar";
@@ -9,6 +11,9 @@ import ChatIcon from "@mui/icons-material/Chat";
 import ConfigIcon from "@mui/icons-material/Settings";
 import HistoryIcon from "@mui/icons-material/History";
 import TocIcon from "@mui/icons-material/Toc";
+import FactCheckIcon from "@mui/icons-material/FactCheck";
+import { Link } from "@/i18n/navigation";
+import UnitContext from "../../../context/unitContext";
 
 import GradeHistory from "./GradeHistory";
 import WorkbookSettings from "./WorkbookSettings";
@@ -55,6 +60,9 @@ export default function VerticalTabsRo({
   setDrawerWidth,
 }) {
   const t = useTranslations("workbook");
+  const tPages = useTranslations("pages");
+  const { unit, recentGrades = [] } = React.useContext(UnitContext);
+  const reviewLabel = tPages("workbook.reviewAnswers");
   const [isResizing, setIsResizing] = React.useState(false);
   const startXRef = React.useRef(0);
   const startWidthRef = React.useRef(0);
@@ -161,53 +169,54 @@ export default function VerticalTabsRo({
           !isResizing && (e.currentTarget.style.backgroundColor = "transparent")
         }
       />
-      <Tabs
-        orientation="vertical"
-        variant="standard"
-        value={value}
-        aria-label={t("verticalTabsRo.settings")}
-        sx={{
-          overflow: "hidden",
-          minWidth: "2.5rem",
-          maxWidth: "2.5rem",
-          "& .MuiTab-root": {
+      <Box sx={{ width: "2.5rem", flexShrink: 0 }}>
+        <Tabs
+          orientation="vertical"
+          variant="standard"
+          value={value}
+          aria-label={t("verticalTabsRo.settings")}
+          sx={{
+            overflow: "hidden",
             minWidth: "2.5rem",
             maxWidth: "2.5rem",
-            padding: "8px 4px",
-            margin: 0,
-          },
-          "& .MuiTabs-scroller": {
-            borderRight: 1,
-            borderColor: "divider",
-            margin: 0,
-            overflow: "hidden !important",
-          },
-          "& .MuiTabs-flexContainer": {
-            overflow: "hidden",
-          },
-        }}
-      >
-        <Tab
-          onClick={() => handleTabClick(0)}
-          label={<TocIcon />}
-          {...a11yProps(t("verticalTabsRo.tableOfContents"))}
-        />
-        <Tab
-          onClick={() => handleTabClick(1)}
-          label={<HistoryIcon />}
-          {...a11yProps(t("verticalTabsRo.previousAttempts"))}
-        />
-        <Tab
-          onClick={() => handleTabClick(2)}
-          label={<ChatIcon />}
-          {...a11yProps(t("verticalTabsRo.aiAssistant"))}
-        />
-        <Tab
-          onClick={() => handleTabClick(3)}
-          label={<ConfigIcon />}
-          {...a11yProps(t("verticalTabsRo.settings"))}
-        />
-        {/* <Tab
+            "& .MuiTab-root": {
+              minWidth: "2.5rem",
+              maxWidth: "2.5rem",
+              padding: "8px 4px",
+              margin: 0,
+            },
+            "& .MuiTabs-scroller": {
+              borderRight: 1,
+              borderColor: "divider",
+              margin: 0,
+              overflow: "hidden !important",
+            },
+            "& .MuiTabs-flexContainer": {
+              overflow: "hidden",
+            },
+          }}
+        >
+          <Tab
+            onClick={() => handleTabClick(0)}
+            label={<TocIcon />}
+            {...a11yProps(t("verticalTabsRo.tableOfContents"))}
+          />
+          <Tab
+            onClick={() => handleTabClick(1)}
+            label={<HistoryIcon />}
+            {...a11yProps(t("verticalTabsRo.previousAttempts"))}
+          />
+          <Tab
+            onClick={() => handleTabClick(2)}
+            label={<ChatIcon />}
+            {...a11yProps(t("verticalTabsRo.aiAssistant"))}
+          />
+          <Tab
+            onClick={() => handleTabClick(3)}
+            label={<ConfigIcon />}
+            {...a11yProps(t("verticalTabsRo.settings"))}
+          />
+          {/* <Tab
           onClick={() => {
             setOpen(true);
           }}
@@ -217,10 +226,23 @@ export default function VerticalTabsRo({
             setOpen(true);
           }}
           label={<ConfigIcon />} {...a11yProps('Configuration')} /> */}
-        {/* <Tab label="Item Five" {...a11yProps(4)} />
+          {/* <Tab label="Item Five" {...a11yProps(4)} />
         <Tab label="Item Six" {...a11yProps(5)} />
         <Tab label="Item Seven" {...a11yProps(6)} /> */}
-      </Tabs>
+        </Tabs>
+        {unit?.id && recentGrades.length > 0 && (
+          <Tooltip title={reviewLabel} placement="right">
+            <IconButton
+              component={Link}
+              href={`/workbook/${unit.id}/review`}
+              aria-label={reviewLabel}
+              sx={{ width: "2.5rem", height: 48, borderRadius: 0 }}
+            >
+              <FactCheckIcon />
+            </IconButton>
+          </Tooltip>
+        )}
+      </Box>
       <TabPanel value={value} index={0} overflowY={OVERFLOW_AUTO}>
         <TableOfContents />
       </TabPanel>

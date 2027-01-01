@@ -3376,6 +3376,7 @@
     "legacy": "回答の全記録を保存する前のデータ",
     "block": "練習 {n}",
     "noAnswers": "この回の回答は保存されていません。",
+    "noMatchingAttemptsAvailable": "対応付けの回答はありません。",
     "loading": "回答を読み込み中…",
     "loadError": "回答を読み込めませんでした。",
     "strokeOrderAlt": "{count, plural, other {#画}}の手書き（書き順に番号付き）",

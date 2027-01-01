@@ -87,12 +87,9 @@ export default function ModerationClient({
     const q = searchQuery.trim().toLowerCase();
     if (!q) return byType;
     return mergeSearchResults(byType, semanticHits, (item) =>
-      [
-        item.id,
-        item.owner,
-        item.modelName,
-        ...getFlaggedCategories(item),
-      ].some((field) => (field || "").toLowerCase().includes(q)),
+      [item.id, item.owner, item.modelName, ...getFlaggedCategories(item)].some(
+        (field) => (field || "").toLowerCase().includes(q),
+      ),
     );
   }, [items, modelFilter, searchQuery, semanticHits]);
 
@@ -111,7 +108,9 @@ export default function ModerationClient({
 
   return (
     <AdminRouteGuard>
-      <Box sx={{ p: 3, maxWidth: 1200, mx: "auto" }}>
+      <Box
+        sx={{ p: { xs: 1.5, sm: 3 }, maxWidth: 1200, mx: "auto", minWidth: 0 }}
+      >
         <Box
           sx={{
             display: "flex",
@@ -126,13 +125,22 @@ export default function ModerationClient({
           </Typography>
         </Box>
 
-        <Box sx={{ display: "flex", gap: 2, mb: 3, alignItems: "center" }}>
+        <Box
+          sx={{
+            display: "flex",
+            gap: 2,
+            mb: 3,
+            alignItems: "center",
+            flexWrap: "wrap",
+            minWidth: 0,
+          }}
+        >
           <AdminSelect
             label="Content Type"
             value={modelFilter}
             options={MODEL_FILTER_OPTIONS}
             onChange={setModelFilter}
-            minWidth={160}
+            minWidth={0}
           />
 
           <TextField
@@ -150,7 +158,11 @@ export default function ModerationClient({
                 ) : undefined,
               },
             }}
-            sx={{ minWidth: 240 }}
+            sx={{
+              flex: "1 1 240px",
+              width: { xs: "100%", sm: "auto" },
+              maxWidth: "100%",
+            }}
           />
 
           <Typography variant="body2" color="text.secondary">
@@ -174,8 +186,11 @@ export default function ModerationClient({
             </CardContent>
           </Card>
         ) : (
-          <TableContainer component={Paper}>
-            <Table size="small">
+          <TableContainer
+            component={Paper}
+            sx={{ maxWidth: "100%", overflowX: "auto" }}
+          >
+            <Table size="small" sx={{ minWidth: 640 }}>
               <TableHead>
                 <TableRow>
                   <TableCell>Type</TableCell>

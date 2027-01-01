@@ -11,6 +11,8 @@ import React from 'react';
 import AnswerComponent from '../AnswerComponent';
 import UnitContext from '../../../../context/unitContext';
 
+const mocks = vi.hoisted(() => ({ verify: vi.fn(), recorder: vi.fn(() => vi.fn()) }));
+
 // Mock external dependencies
 vi.mock('next-intl', () => ({
   useTranslations: () => (key: string, params?: any) => {
@@ -41,10 +43,11 @@ vi.mock('../../../../utils/getCachedUrl', () => ({
 }));
 
 vi.mock('../../../../hooks/useVerifyContext', () => ({
-  useVerifyContext: () => ({
-    studentMemory: '',
-    contentContext: '',
-  }),
+  useVerifyContext: mocks.verify,
+}));
+
+vi.mock('../../../../hooks/useResponseRecorder', () => ({
+  useResponseRecorder: mocks.recorder,
 }));
 
 vi.mock('next/dynamic', () => ({
@@ -97,14 +100,18 @@ function renderAnswerComponent({
   requestDefinition = true,
   allowedInput = ['text'],
   promptMethod = ['text'],
+  readOnly = false,
+  dictionary = mockDictionary,
 }: Partial<{
   wordIDs: string[];
   nodeKey: string;
-  gradeData: Record<string, any>;
+  gradeData: Record<string, any> | string;
   saveGrade: ReturnType<typeof vi.fn>;
   requestDefinition: boolean;
   allowedInput: string[];
   promptMethod: string[];
+  readOnly: boolean;
+  dictionary: typeof mockDictionary;
 }> = {}) {
   const grade = {
     id: 'grade-1',
@@ -112,10 +119,11 @@ function renderAnswerComponent({
   };
 
   const contextValue = {
-    dictionary: mockDictionary,
+    dictionary,
     grade,
     saveGrade,
     workbook: null,
+    readOnly,
   };
 
   return render(
@@ -139,6 +147,66 @@ describe('AnswerComponent', () => {
 
   beforeEach(() => {
     saveGrade = vi.fn();
+    mocks.verify.mockClear();
+    mocks.recorder.mockClear();
+  });
+
+  describe('Display-only review', () => {
+    it('shows prompts and saved feedback without mounting the interactive view', () => {
+      renderAnswerComponent({
+        saveGrade,
+        readOnly: true,
+        requestDefinition: true,
+        gradeData: {
+          'answer-1': { feedback: { 0: { answer: true, reason: 'Correct greeting' } } },
+        },
+      });
+      expect(screen.getByText('こんにちは')).toBeDefined();
+      expect(screen.getByText('Correct greeting')).toBeDefined();
+      expect(screen.queryByText('Hello')).toBeNull();
+      expect(screen.queryByRole('textbox')).toBeNull();
+      expect(screen.queryByRole('button')).toBeNull();
+      expect(mocks.verify).not.toHaveBeenCalled();
+      expect(mocks.recorder).not.toHaveBeenCalled();
+      expect(saveGrade).not.toHaveBeenCalled();
+    });
+
+    it('shows the definition, not the expected word, in translation mode', () => {
+      renderAnswerComponent({ saveGrade, readOnly: true, requestDefinition: false });
+      expect(screen.getByText('Hello')).toBeDefined();
+      expect(screen.queryByText('こんにちは')).toBeNull();
+    });
+
+    it('loads the appropriate audio prompt without displaying its transcript', async () => {
+      renderAnswerComponent({
+        saveGrade,
+        readOnly: true,
+        wordIDs: ['word-1'],
+        requestDefinition: false,
+        promptMethod: ['audio'],
+        dictionary: { 'word-1': {
+          ...mockDictionary['word-1'],
+          audio: ['word.mp3'],
+          definitionAudio: ['definition.mp3'],
+        } },
+      });
+      expect((await screen.findByLabelText('customAnswerComponent.audioQuestion')).getAttribute('src'))
+        .toBe('https://example.com/audio.mp3');
+      expect(screen.queryByText('こんにちは')).toBeNull();
+      expect(screen.queryByText('Hello')).toBeNull();
+      expect(mocks.verify).not.toHaveBeenCalled();
+      expect(saveGrade).not.toHaveBeenCalled();
+    });
+
+    it('reads serialized feedback from the selected grade', () => {
+      renderAnswerComponent({
+        saveGrade,
+        readOnly: true,
+        gradeData: JSON.stringify({ 'answer-1': { feedback: { 0: { reason: 'Saved feedback' } } } }),
+      });
+      expect(screen.getByText('Saved feedback')).toBeDefined();
+      expect(saveGrade).not.toHaveBeenCalled();
+    });
   });
 
   describe('Rendering', () => {

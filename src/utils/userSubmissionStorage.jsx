@@ -18,6 +18,7 @@
 
 import { uploadData, remove } from 'aws-amplify/storage';
 import { fetchAuthSession, getCurrentUser } from 'aws-amplify/auth';
+import { bindPeerReviewStorageIdentity } from './peerReviewStorage';
 
 /**
  * Upload a student submission file to private storage
@@ -57,6 +58,11 @@ export async function uploadStudentSubmission({ file, gradeId, nodeKey, fileType
     }).result;
     
     console.log(`[UserSubmission] Upload successful: ${result.path}`);
+    try {
+      await bindPeerReviewStorageIdentity(gradeId);
+    } catch (error) {
+      console.warn('[UserSubmission] Peer attachment identity verification failed:', error);
+    }
     
     return {
       path: result.path,

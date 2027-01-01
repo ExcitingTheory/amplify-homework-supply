@@ -142,13 +142,25 @@ function RecycleBinContent() {
   }
 
   return (
-    <Box sx={{ p: 3, maxWidth: 900, mx: "auto" }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 2, mb: 3 }}>
+    <Box sx={{ p: { xs: 1.5, sm: 3 }, maxWidth: 900, mx: "auto", minWidth: 0 }}>
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: 2,
+          mb: 3,
+          flexWrap: "wrap",
+          minWidth: 0,
+        }}
+      >
         <DeleteOutlineIcon sx={{ fontSize: 32 }} />
         <Typography variant="h5" sx={{ flexGrow: 1 }}>
           Recycle Bin
         </Typography>
-        <FormControl size="small" sx={{ minWidth: 160 }}>
+        <FormControl
+          size="small"
+          sx={{ flex: { xs: "1 1 100%", sm: "0 1 160px" }, maxWidth: "100%" }}
+        >
           <InputLabel>Filter</InputLabel>
           <Select
             value={modelFilter}
@@ -191,6 +203,7 @@ function RecycleBinContent() {
               sx={{
                 mb: 1,
                 gap: 1,
+                flexWrap: { xs: "wrap", sm: "nowrap" },
                 bgcolor: "background.paper",
                 borderRadius: 1,
                 border: 1,
@@ -229,6 +242,7 @@ function RecycleBinContent() {
                   title="Restore"
                   disabled={actionLoading === item.id}
                   onClick={() => handleRestore(item)}
+                  sx={{ width: 44, height: 44 }}
                 >
                   <RestoreIcon />
                 </IconButton>
@@ -238,6 +252,7 @@ function RecycleBinContent() {
                   title="Permanently delete"
                   disabled={actionLoading === item.id}
                   onClick={() => setConfirmDialog(item)}
+                  sx={{ width: 44, height: 44 }}
                 >
                   <DeleteForeverIcon />
                 </IconButton>

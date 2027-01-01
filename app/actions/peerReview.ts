@@ -10,6 +10,8 @@
  */
 
 import { getServerClient } from "@/utils/amplifyServerClient";
+import { loadPublishedUnitContent } from "@/utils/publishedUnitContent";
+import { collectPages } from "@/utils/parsedContentChunks";
 import { moderateContent } from "./moderate";
 import { notifyModerationFlagged } from "./moderation-notify";
 
@@ -165,6 +167,72 @@ export interface CreateRoomResult {
   error?: string;
 }
 
+export interface PeerReviewResponse extends Record<string, unknown> {
+  blockKey: string;
+  questionKey: string;
+}
+
+export async function getPeerReviewSubmissionUrls(roomId: string, submissionKeys: string[]) {
+  if (!roomId || !submissionKeys.length || submissionKeys.length > 100) {
+    throw new Error("Invalid peer review attachment request");
+  }
+  const { data, errors } = await getServerClient().mutations.gradeAction({
+    action: "peerReviewSubmissionUrls",
+    args: JSON.stringify({ roomId, submissionKeys }),
+  });
+  if (errors?.length) throw new Error(errors[0]?.message || "Peer review attachments unavailable");
+  const result = typeof data === "string" ? JSON.parse(data) : data;
+  const requested = new Set(submissionKeys);
+  if (
+    !Array.isArray(result) || result.length !== requested.size ||
+    result.some((item) =>
+      !item || typeof item.key !== "string" || !requested.delete(item.key) ||
+      typeof item.url !== "string"
+    )
+  ) {
+    throw new Error("Peer review attachment response is incomplete");
+  }
+  return Object.fromEntries(result.map((item) => [item.key, item.url])) as Record<string, string>;
+}
+
+export async function loadPeerReview(roomId: string) {
+  if (!roomId) return { success: false as const, error: "Room ID is required" };
+  try {
+    const client = getServerClient();
+    const { data, errors } = await client.mutations.gradeAction({
+      action: "readPeerReview",
+      args: JSON.stringify({ roomId }),
+    });
+    if (errors?.length) throw new Error(errors[0]?.message || "Peer review access failed");
+    const result = typeof data === "string" ? JSON.parse(data) : data;
+    if (
+      !result || typeof result !== "object" || Array.isArray(result) ||
+      !result.room || !result.grade || !Array.isArray(result.responses) ||
+      result.room.id !== roomId || result.room.gradeId !== result.grade.id ||
+      typeof result.grade.unitID !== "string" ||
+      result.responses.some((item: unknown) =>
+        !item || typeof item !== "object" ||
+        typeof (item as PeerReviewResponse).blockKey !== "string" ||
+        typeof (item as PeerReviewResponse).questionKey !== "string",
+      )
+    ) {
+      throw new Error("Peer review data is incomplete");
+    }
+    const content = await loadPublishedUnitContent(result.grade.unitID);
+    if (!content) throw new Error("Published workbook content is unavailable");
+    return {
+      success: true as const,
+      room: result.room,
+      grade: result.grade,
+      responses: result.responses as PeerReviewResponse[],
+      content,
+    };
+  } catch (error) {
+    console.error("[peerReview action] Loading review failed:", error);
+    return { success: false as const, error: "Failed to load peer review" };
+  }
+}
+
 /**
  * Create a HomeworkRoom for a specific grade and invite reviewer(s).
  * Called by the instructor to manually assign peer review.
@@ -185,20 +253,9 @@ export async function createPeerReviewRoom(
   const client = getServerClient();
 
   try {
-    // Generate a short join code
-    const code = Math.random().toString(36).substring(2, 8).toUpperCase();
-    const peerGroup = `review-room-${Date.now()}-peers`;
-
-    const { data: room, errors } = await (
-      client as any
-    ).models.HomeworkRoom.create({
+    const { data, errors } = await client.mutations.createPeerReviewRoom({
       gradeId,
-      ownerId,
-      sectionID: sectionId,
-      status: "OPEN",
-      code,
       invitedUserIds: reviewerIds,
-      peerGroup,
     });
 
     if (errors?.length) {
@@ -209,7 +266,11 @@ export async function createPeerReviewRoom(
       };
     }
 
-    return { success: true, roomId: room?.id };
+    const result = typeof data === "string" ? JSON.parse(data) : data;
+    if (!result?.success || typeof result.roomId !== "string" || !result.roomId) {
+      return { success: false, error: "Peer review room creation returned no room" };
+    }
+    return { success: true, roomId: result.roomId };
   } catch (err: any) {
     console.error("[peerReview action] createPeerReviewRoom error:", err);
     return {
@@ -251,28 +312,28 @@ export async function randomAssignPeerReview(
 
   try {
     // Fetch all completed grades for this section+unit
-    const { data: gradesData, errors: gradesErrors } = await (
-      client as any
-    ).models.Grade.list({
-      filter: {
-        sectionID: { eq: sectionId },
-        unitID: { eq: unitId },
-        complete: { eq: true },
-      },
+    const gradesData = await collectPages<unknown>(async (nextToken) => {
+      const page = await (client as any).models.Grade.list({
+        filter: {
+          sectionID: { eq: sectionId },
+          unitID: { eq: unitId },
+          complete: { eq: true },
+        },
+        nextToken,
+      });
+      if (page.errors?.length) throw new Error(page.errors[0]?.message || "Failed to load grades");
+      if (!Array.isArray(page.data)) throw new Error("Grades are unavailable");
+      return page;
     });
 
-    if (gradesErrors?.length) {
-      return {
-        success: false,
-        created: 0,
-        pairs: [],
-        error: gradesErrors[0]?.message,
-      };
-    }
-
-    const grades = (gradesData ?? []).filter(
-      (g: any) => g != null && g.id != null,
-    );
+    const grades = gradesData.map((grade) => {
+      if (!grade || typeof grade !== "object" || !("id" in grade) ||
+          typeof grade.id !== "string" || !grade.id || !("owner" in grade) ||
+          typeof grade.owner !== "string" || !grade.owner) {
+        throw new Error("A completed grade is missing its owner or ID");
+      }
+      return { id: grade.id, owner: grade.owner };
+    });
     if (grades.length < 2) {
       return {
         success: false,
@@ -283,20 +344,29 @@ export async function randomAssignPeerReview(
     }
 
     // Fetch existing open rooms for this section
-    const { data: roomsData } = await (client as any).models.HomeworkRoom.list({
-      filter: {
-        sectionID: { eq: sectionId },
-        status: { ne: "REVIEW_COMPLETE" },
-      },
+    const roomsData = await collectPages<unknown>(async (nextToken) => {
+      const page = await (client as any).models.HomeworkRoom.list({
+        filter: {
+          sectionID: { eq: sectionId },
+          status: { ne: "REVIEW_COMPLETE" },
+        },
+        nextToken,
+      });
+      if (page.errors?.length) throw new Error(page.errors[0]?.message || "Failed to load rooms");
+      if (!Array.isArray(page.data)) throw new Error("Review rooms are unavailable");
+      return page;
     });
-    const existingRooms: any[] = (roomsData ?? []).filter(
-      (r: any) => r != null,
-    );
-    const assignedGradeIds = new Set(existingRooms.map((r: any) => r.gradeId));
+    const assignedGradeIds = new Set(roomsData.map((room) => {
+      if (!room || typeof room !== "object" || !("gradeId" in room) ||
+          typeof room.gradeId !== "string" || !room.gradeId) {
+        throw new Error("A review room is missing its grade ID");
+      }
+      return room.gradeId;
+    }));
 
     // Filter to grades without rooms
     const unassignedGrades = grades.filter(
-      (g: any) => !assignedGradeIds.has(g.id),
+      (g) => !assignedGradeIds.has(g.id),
     );
     if (unassignedGrades.length < 2) {
       return {
@@ -319,47 +389,25 @@ export async function randomAssignPeerReview(
       const gradeA = shuffled[i];
       const gradeB = shuffled[i + 1];
 
-      // Create room for gradeA, invite gradeB's owner as reviewer
-      const codeA = Math.random().toString(36).substring(2, 8).toUpperCase();
-      const { data: roomA, errors: errA } = await (
-        client as any
-      ).models.HomeworkRoom.create({
-        gradeId: gradeA.id,
-        ownerId: gradeA.owner,
-        sectionID: sectionId,
-        status: "OPEN",
-        code: codeA,
-        invitedUserIds: [gradeB.owner],
-        peerGroup: `review-room-${gradeA.id}-peers`,
-      });
-
-      if (!errA?.length && roomA?.id) {
+      for (const [grade, reviewer] of [[gradeA, gradeB.owner], [gradeB, gradeA.owner]]) {
+        const room = await createPeerReviewRoom(
+          grade.id,
+          [reviewer],
+          sectionId,
+          grade.owner,
+        );
+        if (!room.success || !room.roomId) {
+          return {
+            success: false,
+            created: pairs.length,
+            pairs,
+            error: room.error || "Failed to create a peer review room",
+          };
+        }
         pairs.push({
-          gradeOwner: gradeA.owner,
-          reviewer: gradeB.owner,
-          roomId: roomA.id,
-        });
-      }
-
-      // Create room for gradeB, invite gradeA's owner as reviewer
-      const codeB = Math.random().toString(36).substring(2, 8).toUpperCase();
-      const { data: roomB, errors: errB } = await (
-        client as any
-      ).models.HomeworkRoom.create({
-        gradeId: gradeB.id,
-        ownerId: gradeB.owner,
-        sectionID: sectionId,
-        status: "OPEN",
-        code: codeB,
-        invitedUserIds: [gradeA.owner],
-        peerGroup: `review-room-${gradeB.id}-peers`,
-      });
-
-      if (!errB?.length && roomB?.id) {
-        pairs.push({
-          gradeOwner: gradeB.owner,
-          reviewer: gradeA.owner,
-          roomId: roomB.id,
+          gradeOwner: grade.owner,
+          reviewer,
+          roomId: room.roomId,
         });
       }
     }
