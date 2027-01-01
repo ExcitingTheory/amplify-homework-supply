@@ -2,9 +2,9 @@
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { recordingSettings } from "./recordingConfig.mjs";
+import { recordingSettings } from "./recordingConfig.cjs";
 
-const { theme, outputDir } = recordingSettings();
+const { theme, framing, size, outputDir } = recordingSettings();
 const root = resolve(import.meta.dirname, "../../..");
 const ordered = [
   "01-instructor.demo.ts",
@@ -18,7 +18,7 @@ const remaining = readdirSync(import.meta.dirname)
   .sort();
 const extraArgs = process.argv.slice(2);
 const stages = [...ordered.map((name) => [name]), remaining];
-console.log(`Recording ${theme} at 1920x1080 into ${outputDir}`);
+console.log(`Recording ${framing} ${theme} at ${size.width}x${size.height} into ${outputDir}`);
 for (const files of stages) {
   const result = spawnSync(process.execPath, [
     resolve(root, "node_modules/@playwright/test/cli.js"),

@@ -10,7 +10,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { recordingSettings } from "./recordingConfig.mjs";
+import { recordingSettings } from "./recordingConfig.cjs";
 
 const { outputDir: dir } = recordingSettings();
 const ffmpeg = process.env.DEMO_FFMPEG || "ffmpeg";

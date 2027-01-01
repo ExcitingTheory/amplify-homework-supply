@@ -77,6 +77,7 @@ export async function authorizePeerReviewSubmissionKeys(
   }
   const latest = await authorizePeerReview(store, roomId, userId);
   if (
+    latest.grade.id !== grade.id ||
     latest.room.ownerId !== subject ||
     latest.grade.owner !== grade.owner ||
     latest.grade.verifiedStorageIdentity !== grade.verifiedStorageIdentity ||

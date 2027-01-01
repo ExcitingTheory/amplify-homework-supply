@@ -405,7 +405,7 @@ test.describe("Mobile readiness", () => {
         } else if (
           typeof body?.query === "string" &&
           /mutation\s/.test(body.query) &&
-          !/\{\s*openCollabSession\s*\(/.test(body.query)
+          !/\{\s*(?:openCollabSession|bindPeerReviewStorageIdentity)\s*\(/.test(body.query)
         ) {
           mutations.push(body.query.match(/mutation[\s\S]*?\{\s*(\w+)/)?.[1] ?? "unknown");
           await route.abort();

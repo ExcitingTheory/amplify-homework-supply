@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { recordingSettings } from "./recordingConfig.mjs";
+import { recordingSettings } from "./recordingConfig.cjs";
 
 const lessonPath = resolve(recordingSettings().outputDir, "instructor-lesson.json");
 

@@ -79,7 +79,7 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        <style nonce={nonce}>{`html,body{background:#fff} html[data-mui-color-scheme="dark"],html[data-mui-color-scheme="dark"] body{background:#121212} @media (prefers-color-scheme:dark){html:not([data-mui-color-scheme]),html:not([data-mui-color-scheme]) body{background:#121212}}`}</style>
+        <style nonce={nonce}>{`:where(html,body){background:#fff} :where(html[data-mui-color-scheme="dark"],html[data-mui-color-scheme="dark"] body){background:#121212} @media (prefers-color-scheme:dark){:where(html:not([data-mui-color-scheme]),html:not([data-mui-color-scheme]) body){background:#121212}}`}</style>
       </head>
       <body>
         <InitColorSchemeScript attribute="data-mui-color-scheme" nonce={nonce} />

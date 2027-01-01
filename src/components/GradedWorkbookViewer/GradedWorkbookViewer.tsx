@@ -256,14 +256,16 @@ export function GradedWorkbookViewer({
     () => ({
       ...inheritedUnitContext,
       grade: currentGrade,
-      dictionary:
-        dictionaryContext.dictionary || inheritedUnitContext.dictionary || {},
+      dictionary: {
+        ...(dictionaryContext.wordMapId || {}),
+        ...(inheritedUnitContext.dictionary || {}),
+      },
       readOnly: true,
       saveGrade: () => {
         throw new Error("Cannot save grades from the read-only review view");
       },
     }),
-    [currentGrade, dictionaryContext.dictionary, inheritedUnitContext],
+    [currentGrade, dictionaryContext.wordMapId, inheritedUnitContext],
   );
 
   // Collect wrong answers across all attempts for gutter annotations

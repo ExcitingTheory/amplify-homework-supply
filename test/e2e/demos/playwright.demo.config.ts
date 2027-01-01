@@ -1,9 +1,9 @@
 import { defineConfig } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { recordingSettings } from "./recordingConfig.mjs";
+import { recordingSettings } from "./recordingConfig.cjs";
 
-const { theme, outputDir } = recordingSettings();
+const { theme, size, outputDir } = recordingSettings();
 
 // The committed fixture is the source of truth; a locally generated file under
 // test-results/ still works for anyone who has one.
@@ -42,7 +42,7 @@ export default defineConfig({
   use: {
     baseURL: process.env.BASE_URL || "https://localhost:3000",
     colorScheme: theme,
-    viewport: { width: 1920, height: 1080 },
+    viewport: size,
     ignoreHTTPSErrors: true,
     actionTimeout: 15_000,
     navigationTimeout: 30_000,

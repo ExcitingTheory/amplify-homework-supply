@@ -1,7 +1,7 @@
 # Demo recordings
 
-Scripted Playwright walkthroughs that record 1080p product videos to
-`test-results/demos/<theme>/`. They are not assertions-first tests: each `*.demo.ts`
+Scripted Playwright walkthroughs that record product videos to
+`test-results/demos/<framing>/<theme>/`. They are not assertions-first tests: each `*.demo.ts`
 drives the app the way a person would while `demoKit.ts` records it.
 
 ## Run
@@ -23,15 +23,18 @@ node test/e2e/demos/cutFeatureClips.mjs   # feature clips 2, 5, 6, 11 from demos
 color preference and the app's saved MUI mode before navigation. Other values
 fail immediately. Videos, timelines, failure captures, Playwright output and
 the instructor-to-learner handoff are isolated under the theme directory.
-`DEMO_OUTPUT_ROOT` optionally changes their parent directory.
+`DEMO_OUTPUT_ROOT` optionally changes their parent directory. `DEMO_FRAMING`
+selects `desktop` (1920x1080, default) or `mobile` (430x932); invalid values fail
+immediately. The CommonJS recording settings work with both Playwright's
+transformed TypeScript helpers and the native ESM suite runner.
 
 After the workbook fixes have been deployed, run against the shared demo:
 
 ```bash
-BASE_URL=https://demo.homework.supply DEMO_THEME=light node test/e2e/demos/recordSuite.mjs --list
-BASE_URL=https://demo.homework.supply DEMO_THEME=light node test/e2e/demos/recordSuite.mjs
+BASE_URL=https://demo.homework.supply DEMO_THEME=light node --env-file=.env.test test/e2e/demos/recordSuite.mjs --list
+BASE_URL=https://demo.homework.supply DEMO_THEME=light node --env-file=.env.test test/e2e/demos/recordSuite.mjs
 # Retire the light run's assigned lesson before creating the dark run's lesson.
-BASE_URL=https://demo.homework.supply DEMO_THEME=dark node test/e2e/demos/recordSuite.mjs
+BASE_URL=https://demo.homework.supply DEMO_THEME=dark node --env-file=.env.test test/e2e/demos/recordSuite.mjs
 ```
 
 The runner preserves the dependency order below, stops on a failed stage, and
@@ -45,7 +48,13 @@ retirement script against the live demo. Retire only the lesson identified by
 the selected theme's `instructor-lesson.json`, using the matching environment.
 The runner does not retire lessons automatically.
 
-All source browsers use 1920x1080 at device scale 1. The coauthoring recording
+For a mobile learner take, run demos 1 and 2 with `DEMO_FRAMING=mobile` and
+the same theme so they share that framing's instructor handoff. The full suite
+is desktop-only: side-by-side coauthoring explicitly rejects mobile framing.
+Mobile sign-in checks the attached user control, which the responsive header
+may hide.
+
+All source browsers use the selected viewport at device scale 1. The coauthoring recording
 uses two full-width browsers, scaled to fit side by side and letterboxed in the
 1920x1080 output, rather than switching either browser to a narrow layout.
 Timelines include the requested theme and source viewport for verification;

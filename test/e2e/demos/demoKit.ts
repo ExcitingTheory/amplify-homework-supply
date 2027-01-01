@@ -13,7 +13,7 @@ import { login, suppressKnownErrors, type TestUser } from "../journeys/helpers";
 import { QUICK_LOGIN_USERS } from "../../../src/utils/quickLoginUsers";
 import { FrameCapture } from "./demoCapture";
 import { easeElementScroll, easeIntoView, easeScrollBy, installDemoCursor } from "./demoCursor";
-import { recordingSettings, VIDEO_SIZE } from "./recordingConfig.mjs";
+import { recordingSettings, VIDEO_SIZE } from "./recordingConfig.cjs";
 
 export { VIDEO_SIZE };
 
@@ -190,7 +190,7 @@ async function signInIfNeeded(page: Page, user: TestUser, startPath: string): Pr
   const quickLogin = page.getByRole("button", { name: /^Sign in as /i }).first();
   const usernameInput = page.locator('input[name="username"]');
   const initialState = await Promise.any([
-    page.locator("#user-button").waitFor({ state: "visible", timeout: 20_000 }).then(() => "signed-in" as const),
+    page.locator("#user-button").waitFor({ state: "attached", timeout: 20_000 }).then(() => "signed-in" as const),
     quickLogin.waitFor({ state: "visible", timeout: 20_000 }).then(() => "quick-login" as const),
     usernameInput.waitFor({ state: "visible", timeout: 20_000 }).then(() => "login-form" as const),
   ]);
@@ -790,7 +790,7 @@ export async function recordDemo(
   mkdirSync(DEMO_OUTPUT_DIR, { recursive: true });
   const size = VIDEO_SIZE;
   if (options.size && (options.size.width !== size.width || options.size.height !== size.height)) {
-    throw new Error("Demo recordings require a 1920x1080 viewport");
+    throw new Error(`Demo recordings require the selected ${size.width}x${size.height} viewport`);
   }
   const videoPath = resolve(DEMO_OUTPUT_DIR, `${options.name}.mp4`);
   const contextOptions = { ...options.context, ...recordingContextOptions(size) };
@@ -884,6 +884,9 @@ export async function recordSplitDemo(
   options: SplitDemoOptions,
   script: (left: DemoSession, right: DemoSession) => Promise<void>,
 ): Promise<string> {
+  if (recordingSettings().framing !== "desktop") {
+    throw new Error("Side-by-side coauthoring requires DEMO_FRAMING=desktop");
+  }
   mkdirSync(DEMO_OUTPUT_DIR, { recursive: true });
   const contextOptions = recordingContextOptions();
   const leftState = await signedInState(browser, options.left.user, options.startPath, [], contextOptions);

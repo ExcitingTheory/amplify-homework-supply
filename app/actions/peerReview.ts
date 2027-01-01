@@ -368,7 +368,14 @@ export async function randomAssignPeerReview(
     const unassignedGrades = grades.filter(
       (g) => !assignedGradeIds.has(g.id),
     );
-    if (unassignedGrades.length < 2) {
+    const completedAttemptByOwner = new Map<string, (typeof unassignedGrades)[number]>();
+    for (const grade of unassignedGrades) {
+      if (typeof grade.owner === "string" && grade.owner && !completedAttemptByOwner.has(grade.owner)) {
+        completedAttemptByOwner.set(grade.owner, grade);
+      }
+    }
+    const eligibleGrades = [...completedAttemptByOwner.values()];
+    if (eligibleGrades.length < 2) {
       return {
         success: false,
         created: 0,
@@ -378,7 +385,7 @@ export async function randomAssignPeerReview(
     }
 
     // Shuffle and pair
-    const shuffled = [...unassignedGrades].sort(() => Math.random() - 0.5);
+    const shuffled = [...eligibleGrades].sort(() => Math.random() - 0.5);
     const pairs: Array<{
       gradeOwner: string;
       reviewer: string;

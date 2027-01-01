@@ -57,6 +57,18 @@ describe("peer review submission keys", () => {
         .rejects.toThrow("Unauthorized peer review");
     });
 
+    it("rejects a grade relinked after authorization", async () => {
+      const data = store();
+      data.getRoom
+        .mockResolvedValueOnce(room)
+        .mockResolvedValueOnce({ ...room, gradeId: "other-grade" });
+      data.getGrade
+        .mockResolvedValueOnce(grade)
+        .mockResolvedValueOnce({ ...grade, id: "other-grade" });
+      await expect(authorizePeerReviewSubmissionKeys(data, "room", "peer", [key], currentResponse))
+        .rejects.toThrow("Peer review changed while verifying attachments");
+    });
+
     it.each(["../file.mp3", "%2e%2e/file.mp3", "audio.mp3?other=1"])(
       "rejects a referenced unsafe path %s",
       async (suffix) => {

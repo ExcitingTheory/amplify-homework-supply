@@ -101,8 +101,9 @@ export function StaticQuestionReview({
             const prompt = candidate || t("customAIComponent.questionFallback", { id: questionId });
             const audio = getAudio?.(question);
             const result = recordValue(results?.[questionId]);
-            const response = index === 0 && typeof block?.userResponse === "string"
-              ? block.userResponse
+            const savedResponse = block?.userResponse ?? block?.userAnswer;
+            const response = index === 0 && typeof savedResponse === "string"
+              ? savedResponse
               : "";
             const reason = typeof result?.reason === "string"
               ? result.reason

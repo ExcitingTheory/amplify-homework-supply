@@ -837,8 +837,13 @@ export const handler: Handler = async (event: any, context: any) => {
   const args = event.arguments || {};
 
   if (operationName === "bindPeerReviewStorageIdentity") {
+    const gradeStore = createGradeStore((request) => getClient().graphql(request));
     await bindPeerReviewStorageIdentity(
-      createGradeStore((request) => getClient().graphql(request)),
+      {
+        ...gradeStore,
+        getGrade: async (id) =>
+          (await getPeerReviewAccessRecord("grade", id)) as import("./gradeWrites").StoredGrade | null,
+      },
       args.gradeId,
       event.identity ?? {},
       {

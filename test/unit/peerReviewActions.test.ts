@@ -48,6 +48,23 @@ describe("peer review actions", () => {
     expect(result.pairs.map((pair) => pair.gradeOwner).sort()).toEqual(["owner-1", "owner-2"]);
   });
 
+  it("uses at most one attempt from each learner for random assignments", async () => {
+    mocks.gradeList.mockResolvedValue({ data: [
+      { id: "grade-1", owner: "owner-1" },
+      { id: "grade-2", owner: "owner-1" },
+      { id: "grade-3", owner: "owner-2" },
+    ] });
+    mocks.roomList.mockResolvedValue({ data: [] });
+    mocks.create
+      .mockResolvedValueOnce({ data: JSON.stringify({ success: true, roomId: "room-1" }) })
+      .mockResolvedValueOnce({ data: JSON.stringify({ success: true, roomId: "room-2" }) });
+
+    const result = await randomAssignPeerReview("section-1", "unit-1");
+
+    expect(result).toMatchObject({ success: true, created: 2 });
+    expect(mocks.create).toHaveBeenCalledTimes(2);
+  });
+
   it("checks every page of grades and existing rooms before assigning", async () => {
     mocks.gradeList.mockResolvedValueOnce({
       data: [{ id: "grade-1", owner: "owner-1" }], nextToken: "grades-2",

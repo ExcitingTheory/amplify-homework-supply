@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolve } from "node:path";
-import { recordingSettings } from "../e2e/demos/recordingConfig.mjs";
+import { recordingSettings } from "../e2e/demos/recordingConfig.cjs";
 import { easeIntoView } from "../e2e/demos/demoCursor";
 
 afterEach(() => {
@@ -14,8 +14,20 @@ describe("themed demo outputs", () => {
     const root = resolve("test-results/theme-test");
     const light = recordingSettings({ DEMO_OUTPUT_ROOT: root, DEMO_THEME: "light" });
     const dark = recordingSettings({ DEMO_OUTPUT_ROOT: root, DEMO_THEME: "dark" });
-    expect(light.outputDir).toBe(resolve(root, "light"));
-    expect(dark.outputDir).toBe(resolve(root, "dark"));
+    expect(light.outputDir).toBe(resolve(root, "desktop", "light"));
+    expect(dark.outputDir).toBe(resolve(root, "desktop", "dark"));
+  });
+
+  it("isolates mobile takes and selects portrait dimensions", () => {
+    const root = resolve("test-results/theme-test");
+    const mobile = recordingSettings({ DEMO_OUTPUT_ROOT: root, DEMO_FRAMING: "mobile", DEMO_THEME: "dark" });
+    expect(mobile.outputDir).toBe(resolve(root, "mobile", "dark"));
+    expect(mobile.size).toEqual({ width: 430, height: 932 });
+    expect(recordingSettings({}).size).toEqual({ width: 1920, height: 1080 });
+  });
+
+  it("rejects invalid framing", () => {
+    expect(() => recordingSettings({ DEMO_FRAMING: "tablet" })).toThrow("DEMO_FRAMING must be desktop or mobile");
   });
 
   it.each(["system", "", "../dark"])("rejects ambiguous or invalid themes: %s", (theme) => {
