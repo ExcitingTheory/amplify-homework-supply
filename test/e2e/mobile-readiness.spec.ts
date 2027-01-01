@@ -405,7 +405,7 @@ test.describe("Mobile readiness", () => {
         } else if (
           typeof body?.query === "string" &&
           /mutation\s/.test(body.query) &&
-          !/\{\s*(?:openCollabSession|bindPeerReviewStorageIdentity)\s*\(/.test(body.query)
+          !/\{\s*openCollabSession\s*\(/.test(body.query)
         ) {
           mutations.push(body.query.match(/mutation[\s\S]*?\{\s*(\w+)/)?.[1] ?? "unknown");
           await route.abort();
@@ -696,7 +696,7 @@ test.describe("Mobile readiness", () => {
         if (
           typeof body?.query === "string" &&
           /mutation\s/.test(body.query) &&
-          !/\{\s*openCollabSession\s*\(/.test(body.query)
+          !/\{\s*(?:openCollabSession|bindPeerReviewStorageIdentity)\s*\(/.test(body.query)
         ) {
           await route.abort();
           throw new Error(
@@ -834,7 +834,11 @@ test.describe("Mobile readiness", () => {
       await expectNoDocumentOverflow(page);
     });
 
-    test.beforeEach(async ({ page }) => {
+    test.beforeEach(async ({ page }, testInfo) => {
+      test.skip(
+        testInfo.tags.includes("@mobile-only") && !testInfo.project.name.startsWith("mobile-"),
+        "Requires a mobile project",
+      );
       await loginMobile(page, STUDENT);
     });
 
@@ -858,7 +862,7 @@ test.describe("Mobile readiness", () => {
       await checkPopulatedSquads(page);
     });
 
-    test("completed workbook review fits and its panels work", async ({
+    test("completed workbook review fits and its panels work", { tag: "@mobile-only" }, async ({
       page,
     }) => {
       await page.goto("/");
@@ -952,7 +956,7 @@ test.describe("Mobile readiness", () => {
       }
     });
 
-    test("notification menu remains touchable", async ({ page }) => {
+    test("notification menu remains touchable", { tag: "@mobile-only" }, async ({ page }) => {
       await expect(page.getByText("Welcome to Homework Supply")).toBeVisible();
       await page.getByRole("button", { name: "Menu", exact: true }).click();
       const notificationButton = page.locator(
