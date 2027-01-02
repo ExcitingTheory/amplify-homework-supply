@@ -22,15 +22,52 @@ export interface PeerReviewReadStore {
   listResponses(gradeId: string): Promise<readonly unknown[]>;
 }
 
-function peerResponse(response: unknown): unknown {
-  if (!response || typeof response !== "object" || Array.isArray(response)) return response;
-  const record = response as Record<string, unknown>;
-  const isCallResponse =
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function isCallResponse(record: Record<string, unknown>): boolean {
+  return (
     record.blockType === "call-response" ||
-    (typeof record.audioPath === "string" && record.audioPath.includes("/call-response/"));
-  if (!isCallResponse) return response;
-  const { prompt: _prompt, ...safeResponse } = record;
+    (typeof record.audioPath === "string" && record.audioPath.includes("/call-response/"))
+  );
+}
+
+function peerResponse(response: unknown): unknown {
+  if (!isRecord(response) || !isCallResponse(response)) return response;
+  const { prompt: _prompt, ...safeResponse } = response;
   return safeResponse;
+}
+
+// A call-response record's prompt is the expected answer. Slide blocks are
+// separate exercises whose prompts are the questions shown, so they are kept.
+function withoutScoringPrompts(value: unknown, inCallResponse = false): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => withoutScoringPrompts(item, inCallResponse));
+  }
+  if (!isRecord(value)) return value;
+  const scoring = inCallResponse || isCallResponse(value);
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !(scoring && key === "prompt"))
+      .map(([key, child]) => [
+        key,
+        withoutScoringPrompts(
+          child,
+          key !== "slide" && (scoring || (key === "responses" && isRecord(value.cues))),
+        ),
+      ]),
+  );
+}
+
+/** Legacy answers in Grade.data, in the representation they were stored in. */
+function peerGradeData(data: unknown): unknown {
+  if (typeof data !== "string") return withoutScoringPrompts(data);
+  try {
+    return JSON.stringify(peerGradeData(JSON.parse(data)));
+  } catch {
+    return null;
+  }
 }
 
 export async function authorizePeerReview(
@@ -82,7 +119,7 @@ export async function readPeerReview(
   } = grade;
   return {
     room: roomView,
-    grade: gradeView,
+    grade: "data" in gradeView ? { ...gradeView, data: peerGradeData(gradeView.data) } : gradeView,
     responses: (await store.listResponses(grade.id)).map(peerResponse),
   };
 }

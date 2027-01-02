@@ -55,6 +55,38 @@ describe("peer review access", () => {
   });
 
   it.each([
+    ["object", (data: object) => data],
+    ["JSON string", (data: object) => JSON.stringify(data)],
+  ])("omits scoring prompts from legacy grade data stored as a %s", async (_, encode) => {
+    const audioPath = "private/owner/call-response/unit/block/cue.webm";
+    const slide = { blocks: { q: { responses: { a: { prompt: "Slide question" } } } } };
+    const other = { responses: { q: { prompt: "Visible question" } } };
+    const data = {
+      legacyhash: {
+        cues: { cue: { audioPath, slide } },
+        responses: {
+          cue: { prompt: "Expected", audioPath, history: [{ prompt: "Expected", text: "try" }] },
+        },
+      },
+      withoutCues: { responses: { cue: { prompt: "Expected", audioPath } } },
+      other,
+    };
+    const store = storeFor(room, { ...grade, data: encode(data) });
+
+    const payload = await readPeerReview(store, "room-1", "reviewer-1");
+    expect((payload.grade as PeerReviewGrade).data).toEqual(
+      encode({
+        legacyhash: {
+          cues: { cue: { audioPath, slide } },
+          responses: { cue: { audioPath, history: [{ text: "try" }] } },
+        },
+        withoutCues: { responses: { cue: { audioPath } } },
+        other,
+      }),
+    );
+  });
+
+  it.each([
     ["uninvited user", room, grade, "other"],
     ["missing room", null, grade, "reviewer-1"],
     ["deleted room", { ...room, _deleted: true }, grade, "reviewer-1"],
