@@ -331,6 +331,19 @@ export async function getPeerReviewSubmissionUrls(roomId, keys) {
     return [key, urls[key]];
   }));
 }
+export async function loadPeerReview(roomId) {
+  return {
+    success: true,
+    room: { id: roomId, gradeId: "peer-grade", ownerId: "student-bob-sub" },
+    grade: { id: "peer-grade", unitID: "peer-unit", data: "{}" },
+    responses: [],
+    content: JSON.stringify({
+      root: { type: "root", version: 1, format: "", indent: 0, direction: null, children: [
+        { type: "paragraph", version: 1, format: "", indent: 0, direction: null, children: [] },
+      ] },
+    }),
+  };
+}
 export async function handleAIMention() {
   return { success: true };
 }
