@@ -32,6 +32,33 @@ export type TestUser = { username: string; password: string };
 // Authentication
 // ---------------------------------------------------------------------------
 
+/** Identity in the ID token Amplify keeps in (possibly chunked) cookies. */
+async function signedInIdentities(page: Page): Promise<string[]> {
+  const cookies = new Map(
+    (await page.context().cookies(page.url())).map(({ name, value }) => [
+      decodeURIComponent(name),
+      decodeURIComponent(value),
+    ]),
+  );
+  const lastUserKey = [...cookies.keys()].find(
+    (name) =>
+      name.startsWith("CognitoIdentityServiceProvider.") &&
+      name.endsWith(".LastAuthUser"),
+  );
+  if (!lastUserKey) return [];
+
+  const tokenKey = `${lastUserKey.slice(0, -"LastAuthUser".length)}${cookies.get(lastUserKey)}.idToken`;
+  const chunks = Number(cookies.get(`${tokenKey}.chunks`) ?? 0);
+  const token = chunks
+    ? Array.from({ length: chunks }, (_, i) => cookies.get(`${tokenKey}.chunk.${i}`)).join("")
+    : cookies.get(tokenKey);
+  const payload = token?.split(".")[1];
+  if (!payload) return [];
+
+  const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  return [claims.email, claims["cognito:username"]].filter(Boolean);
+}
+
 /**
  * Log in via the Amplify Authenticator modal.
  * After login completes, the user sees the authenticated page.
@@ -69,6 +96,14 @@ export async function login(
     await usernameInput.fill(user.username);
     await page.locator('input[name="password"]').fill(user.password);
     await page.locator('button[type="submit"]').first().click();
+  } else {
+    const expected = user.username.toLowerCase();
+    const identities = await signedInIdentities(page);
+    if (!identities.some((identity) => identity.toLowerCase() === expected)) {
+      throw new Error(
+        `Already signed in as ${identities[0] ?? "an unidentified user"}, not ${user.username}`,
+      );
+    }
   }
 
   // Desktop exposes #user-button; mobile replaces it with the navigation menu.
