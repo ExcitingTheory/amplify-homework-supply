@@ -16,7 +16,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -52,10 +52,10 @@ jobs:
         run: npx ampx generate outputs --branch main --app-id ${{ secrets.AMPLIFY_APP_ID }}
 
       - name: TypeScript type check
-        # Bound total memory by running one compiler at a time with a larger heap.
-        run: npm run typecheck -- --max-processes 1
+        # Four compilers run in parallel; the heap cap keeps them within the runner's 16 GB.
+        run: npm run typecheck
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
+          NODE_OPTIONS: --max-old-space-size=3072
 
       - name: Generate story inventory
         run: npx tsx .github/skills/storybook-audit/scripts/generate-story-inventory.ts
