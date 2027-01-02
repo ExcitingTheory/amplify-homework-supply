@@ -463,6 +463,8 @@ function SectionDetail({
               : undefined,
         });
         if (errors?.length) throw errors;
+      }, (settings) => {
+        if (sectionRef.current?.id === id) setCurveSettings(settings);
       }),
     [id],
   );
@@ -500,6 +502,10 @@ function SectionDetail({
         } catch (error) {
           console.error("Error recomputing grade-aggregation rollups:", error);
         }
+      }, ([defaultMethod, overrides]) => {
+        if (sectionRef.current?.id !== id) return;
+        setGradeAggDefault(defaultMethod);
+        setGradeAggOverrides(overrides);
       }),
     [id],
   );

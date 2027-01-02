@@ -7,9 +7,10 @@ const setup = () => {
     (_value: string) =>
       new Promise<void>((resolve, reject) => pending.push({ resolve, reject })),
   );
-  const saver = createSettingsSaver<string>(write);
+  const adopt = vi.fn();
+  const saver = createSettingsSaver<string>(write, adopt);
   saver.receive("A");
-  return { saver, write, pending };
+  return { saver, write, pending, adopt };
 };
 
 const tick = () => vi.advanceTimersByTimeAsync(500);
@@ -82,6 +83,48 @@ describe("createSettingsSaver", () => {
     saver.edit("C");
     await tick();
     expect(write).not.toHaveBeenCalled();
+  });
+
+  it("adopts a remote change made during a write once it settles", async () => {
+    const { saver, write, pending, adopt } = setup();
+    saver.edit("B");
+    await tick();
+    saver.receive("B");
+    expect(saver.receive("C")).toBe(false);
+    expect(adopt).not.toHaveBeenCalled();
+
+    pending[0].resolve();
+    await tick();
+    expect(adopt.mock.calls).toEqual([["C"]]);
+    saver.edit("C");
+    await tick();
+    expect(written(write)).toEqual(["B"]);
+  });
+
+  it("drops a remote change that a later echo has outdated", async () => {
+    const { saver, pending, adopt } = setup();
+    saver.edit("B");
+    await tick();
+    saver.receive("C");
+    saver.receive("B");
+    pending[0].resolve();
+    await tick();
+
+    expect(adopt).not.toHaveBeenCalled();
+  });
+
+  it("keeps an edit made during a write over a remote change", async () => {
+    const { saver, write, pending, adopt } = setup();
+    saver.edit("B");
+    await tick();
+    saver.receive("B");
+    saver.receive("C");
+    saver.edit("D");
+    pending[0].resolve();
+    await tick();
+
+    expect(adopt).not.toHaveBeenCalled();
+    expect(written(write)).toEqual(["B", "D"]);
   });
 
   it("ignores edits made before the first load", async () => {

@@ -1,7 +1,11 @@
 export interface SettingsSaver<T> {
   /** Record the local value; schedules a write when it needs persisting. */
   edit(value: T): void;
-  /** Record a subscription value; returns true if local state should adopt it. */
+  /**
+   * Record a subscription value; returns true if local state should adopt it.
+   * A remote value that arrives during a write is passed to `adopt` instead,
+   * once the write settles.
+   */
   receive(value: T): boolean;
 }
 
@@ -12,6 +16,7 @@ export interface SettingsSaver<T> {
  */
 export function createSettingsSaver<T>(
   write: (value: T) => Promise<void>,
+  adopt: (value: T) => void = () => {},
   delayMs = 500,
 ): SettingsSaver<T> {
   let loaded = false;
@@ -20,6 +25,9 @@ export function createSettingsSaver<T>(
   let desired: { key: string; value: T };
   let timer: ReturnType<typeof setTimeout> | undefined;
   let writing = false;
+  let edits = 0;
+  // latest remote value seen during a write, unless an echo has since outdated it
+  let deferred: { key: string; value: T } | undefined;
   // writes the subscription has not echoed yet, and the values they replaced
   let unacknowledged: string[] = [];
   const superseded = new Set<string | null>();
@@ -29,6 +37,7 @@ export function createSettingsSaver<T>(
     if (writing || desired.key === persisted) return;
 
     const { key, value } = desired;
+    const editsAtStart = edits;
     writing = true;
     superseded.add(persisted);
     unacknowledged.push(key);
@@ -43,8 +52,19 @@ export function createSettingsSaver<T>(
     }
     writing = false;
 
+    const edited = edits !== editsAtStart;
+    const remote = deferred;
+    deferred = undefined;
+    if (remote) {
+      persisted = remote.key;
+      if (!edited && remote.key !== desired.key) {
+        desired = remote;
+        adopt(remote.value);
+      }
+    }
+
     // Edits made during the write whose debounce has already elapsed
-    if (timer === undefined && desired.key !== key) void flush();
+    if (edited && timer === undefined) void flush();
   };
 
   return {
@@ -53,6 +73,7 @@ export function createSettingsSaver<T>(
       if (!loaded || key === desired.key) return;
 
       desired = { key, value };
+      edits += 1;
       clearTimeout(timer);
       timer = undefined;
       if (writing || key !== persisted) timer = setTimeout(flush, delayMs);
@@ -64,13 +85,18 @@ export function createSettingsSaver<T>(
       const isEcho = index !== -1;
       if (isEcho) {
         unacknowledged = unacknowledged.slice(index + 1);
+        deferred = undefined;
         if (unacknowledged.length === 0) superseded.clear();
       }
 
       if (loaded) {
         const isStale = unacknowledged.length > 0 && superseded.has(key);
         if (timer !== undefined || writing) {
-          if (!isEcho && !isStale && !writing) persisted = key;
+          if (writing) {
+            if (!isEcho && !isStale) deferred = { key, value };
+          } else if (!isStale && (!isEcho || unacknowledged.length === 0)) {
+            persisted = key;
+          }
           return false;
         }
         if (isStale || (isEcho && unacknowledged.length > 0)) return false;
