@@ -62,9 +62,7 @@ function openDrawer() {
 describe("GradeReviewDrawer", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    mocks.gradeGet.mockImplementation(async ({ id }) => ({
-      data: id === "target" ? grade : { ...grade, id, createdAt: "2026-01-01" },
-    }));
+    mocks.gradeGet.mockResolvedValue({ data: grade });
     mocks.unitGet.mockResolvedValue({ data: { id: "unit", data: "" } });
     mocks.assignmentList.mockResolvedValue({ data: [] });
   });
@@ -72,29 +70,26 @@ describe("GradeReviewDrawer", () => {
   it("loads only the exact student's attempts across pages", async () => {
     mocks.gradeList
       .mockResolvedValueOnce({
-        data: [{ id: "other", owner: "other-student" }],
+        // "contains" also matches longer usernames
+        data: [{ ...grade, id: "other", owner: "student-2" }],
         nextToken: "next",
       })
       .mockResolvedValueOnce({
-        data: [
-          { id: "target", owner: "student" },
-          { id: "earlier", owner: "student" },
-        ],
+        data: [grade, { ...grade, id: "earlier", createdAt: "2026-01-01" }],
         nextToken: null,
       });
 
     openDrawer();
 
     expect(await screen.findByTestId("attempts")).toHaveTextContent(
-      "target,earlier",
+      /^target,earlier$/,
     );
-    expect(mocks.gradeList).toHaveBeenNthCalledWith(1, {
-      filter: { unitID: { eq: "unit" } },
-      selectionSet: ["id", "owner"],
-      nextToken: undefined,
+    expect(mocks.gradeList).toHaveBeenNthCalledWith(2, {
+      filter: { unitID: { eq: "unit" }, owner: { contains: "student" } },
+      limit: 1000,
+      nextToken: "next",
     });
-    expect(mocks.gradeGet).toHaveBeenCalledTimes(2);
-    expect(mocks.gradeGet).not.toHaveBeenCalledWith({ id: "other" });
+    expect(mocks.gradeGet).toHaveBeenCalledTimes(1);
   });
 
   it("reports an attempts query failure", async () => {

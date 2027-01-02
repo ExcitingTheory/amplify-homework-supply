@@ -60,6 +60,7 @@ describe("instructor grade page", () => {
     const result = await InstructorGradePage(props);
     expect(mocks.listGrades).toHaveBeenNthCalledWith(1, {
       filter: { unitID: { eq: "unit" }, owner: { contains: "student" } },
+      limit: 1000,
       nextToken: undefined,
     });
     expect(mocks.listGrades).toHaveBeenNthCalledWith(

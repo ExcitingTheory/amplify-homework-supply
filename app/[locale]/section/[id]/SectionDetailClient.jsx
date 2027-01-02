@@ -450,7 +450,7 @@ function SectionDetail({
   const curveSaver = React.useMemo(
     () =>
       createSettingsSaver(async (settings) => {
-        const { errors } = await client.models.Section.update({
+        const { data, errors } = await client.models.Section.update({
           id,
           // Internal { [unitID]: { method } } map -> schema [{ unitID, method }]
           curveSettings: Object.entries(settings).map(([unitID, setting]) => ({
@@ -463,6 +463,7 @@ function SectionDetail({
               : undefined,
         });
         if (errors?.length) throw errors;
+        return data?.updatedAt;
       }, (settings) => {
         if (sectionRef.current?.id === id) setCurveSettings(settings);
       }),
@@ -471,7 +472,7 @@ function SectionDetail({
   const gradeAggSaver = React.useMemo(
     () =>
       createSettingsSaver(async ([defaultMethod, overrides]) => {
-        const { errors } = await client.models.Section.update({
+        const { data, errors } = await client.models.Section.update({
           id,
           gradeAggregationMethod: defaultMethod,
           gradeAggregationOverrides: Object.entries(overrides).map(
@@ -502,6 +503,7 @@ function SectionDetail({
         } catch (error) {
           console.error("Error recomputing grade-aggregation rollups:", error);
         }
+        return data?.updatedAt;
       }, ([defaultMethod, overrides]) => {
         if (sectionRef.current?.id !== id) return;
         setGradeAggDefault(defaultMethod);
@@ -1188,21 +1190,21 @@ function SectionDetail({
                 if (item?.unitID)
                   map[item.unitID] = { method: item.method || "scale-to-top" };
               });
-              if (curveSaver.receive(map)) {
+              if (curveSaver.receive(map, sectionData.updatedAt)) {
                 setCurveSettings((prev) => {
                   if (JSON.stringify(prev) === JSON.stringify(map)) return prev;
                   return map;
                 });
               }
             } else if (typeof raw === "object" && raw !== null) {
-              if (curveSaver.receive(raw)) {
+              if (curveSaver.receive(raw, sectionData.updatedAt)) {
                 setCurveSettings((prev) => {
                   if (JSON.stringify(prev) === JSON.stringify(raw)) return prev;
                   return raw;
                 });
               }
             }
-          } else if (curveSaver.receive({})) {
+          } else if (curveSaver.receive({}, sectionData.updatedAt)) {
             setCurveSettings((prev) =>
               Object.keys(prev).length === 0 ? prev : {},
             );
@@ -1219,7 +1221,12 @@ function SectionDetail({
                 gradeAggMap[item.unitID] = { method: item.method };
             });
           }
-          if (gradeAggSaver.receive([serverGradeAggDefault, gradeAggMap])) {
+          if (
+            gradeAggSaver.receive(
+              [serverGradeAggDefault, gradeAggMap],
+              sectionData.updatedAt,
+            )
+          ) {
             setGradeAggDefault(serverGradeAggDefault);
             setGradeAggOverrides((prev) => {
               if (JSON.stringify(prev) === JSON.stringify(gradeAggMap)) return prev;

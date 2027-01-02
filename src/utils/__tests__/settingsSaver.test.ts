@@ -127,6 +127,40 @@ describe("createSettingsSaver", () => {
     expect(written(write)).toEqual(["B", "D"]);
   });
 
+  it("tells a newer remote reversion from a replay by revision", async () => {
+    const write = vi.fn(async () => "2026-01-02");
+    const saver = createSettingsSaver<string>(write);
+    saver.receive("A", "2026-01-01");
+    saver.edit("B");
+    await tick();
+
+    expect(saver.receive("A", "2026-01-01")).toBe(false);
+    expect(saver.receive("A", "2026-01-03")).toBe(true);
+  });
+
+  it.each([
+    ["newer", "2026-01-03", [["A"]]],
+    ["older", "2026-01-01", []],
+  ])(
+    "reconciles a %s reversion received during a write",
+    async (_, revision, adopted) => {
+      let resolve = (_revision: string) => {};
+      const adopt = vi.fn();
+      const saver = createSettingsSaver<string>(
+        () => new Promise<string>((done) => (resolve = done)),
+        adopt,
+      );
+      saver.receive("A", "2026-01-01");
+      saver.edit("B");
+      await tick();
+      saver.receive("A", revision);
+      resolve("2026-01-02");
+      await tick();
+
+      expect(adopt.mock.calls).toEqual(adopted);
+    },
+  );
+
   it("ignores edits made before the first load", async () => {
     const write = vi.fn(async () => {});
     createSettingsSaver<string>(write).edit("default");

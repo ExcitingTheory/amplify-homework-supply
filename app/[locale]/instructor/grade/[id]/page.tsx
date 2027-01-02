@@ -102,6 +102,8 @@ export default async function InstructorGradePage({
           unitID: { eq: targetUnitId },
           owner: { contains: grade.owner },
         },
+        // The limit applies before filtering, so small pages mean many requests
+        limit: 1000,
         nextToken,
       });
       if (page.errors?.length) throw new Error(page.errors[0].message);

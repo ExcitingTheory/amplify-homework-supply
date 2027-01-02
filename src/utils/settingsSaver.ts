@@ -4,9 +4,10 @@ export interface SettingsSaver<T> {
   /**
    * Record a subscription value; returns true if local state should adopt it.
    * A remote value that arrives during a write is passed to `adopt` instead,
-   * once the write settles.
+   * once the write settles. `revision` is the record's server `updatedAt`, which
+   * tells a genuine reversion apart from a replay of an older value.
    */
-  receive(value: T): boolean;
+  receive(value: T, revision?: string): boolean;
 }
 
 /**
@@ -15,7 +16,8 @@ export interface SettingsSaver<T> {
  * the last subscription value, so reverting before the echo arrives still saves.
  */
 export function createSettingsSaver<T>(
-  write: (value: T) => Promise<void>,
+  /** Resolves with the server revision of the saved record, when known. */
+  write: (value: T) => Promise<string | void>,
   adopt: (value: T) => void = () => {},
   delayMs = 500,
 ): SettingsSaver<T> {
@@ -27,7 +29,11 @@ export function createSettingsSaver<T>(
   let writing = false;
   let edits = 0;
   // latest remote value seen during a write, unless an echo has since outdated it
-  let deferred: { key: string; value: T } | undefined;
+  let deferred:
+    | { key: string; value: T; revision?: string; stale: boolean }
+    | undefined;
+  // server revision of the last successful write
+  let writtenAt: string | undefined;
   // writes the subscription has not echoed yet, and the values they replaced
   let unacknowledged: string[] = [];
   const superseded = new Set<string | null>();
@@ -41,8 +47,10 @@ export function createSettingsSaver<T>(
     writing = true;
     superseded.add(persisted);
     unacknowledged.push(key);
+    let revision: string | undefined;
     try {
-      await write(value);
+      revision = (await write(value)) || undefined;
+      writtenAt = revision ?? writtenAt;
       persisted = key;
     } catch (error) {
       persisted = null;
@@ -55,7 +63,12 @@ export function createSettingsSaver<T>(
     const edited = edits !== editsAtStart;
     const remote = deferred;
     deferred = undefined;
-    if (remote) {
+    const predatesWrite =
+      remote &&
+      (revision && remote.revision
+        ? remote.revision <= revision
+        : remote.stale);
+    if (remote && !predatesWrite) {
       persisted = remote.key;
       if (!edited && remote.key !== desired.key) {
         desired = remote;
@@ -79,7 +92,7 @@ export function createSettingsSaver<T>(
       if (writing || key !== persisted) timer = setTimeout(flush, delayMs);
     },
 
-    receive(value) {
+    receive(value, revision) {
       const key = JSON.stringify(value);
       const index = unacknowledged.indexOf(key);
       const isEcho = index !== -1;
@@ -90,10 +103,15 @@ export function createSettingsSaver<T>(
       }
 
       if (loaded) {
-        const isStale = unacknowledged.length > 0 && superseded.has(key);
+        const isNewer = !!revision && !!writtenAt && revision > writtenAt;
+        const isStale =
+          unacknowledged.length > 0 && superseded.has(key) && !isNewer;
         if (timer !== undefined || writing) {
           if (writing) {
-            if (!isEcho && !isStale) deferred = { key, value };
+            // Only the pending write's revision can settle a superseded value
+            if (!isEcho && (!isStale || revision)) {
+              deferred = { key, value, revision, stale: isStale };
+            }
           } else if (!isStale && (!isEcho || unacknowledged.length === 0)) {
             persisted = key;
           }
