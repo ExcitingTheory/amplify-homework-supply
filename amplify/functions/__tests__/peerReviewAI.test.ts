@@ -12,6 +12,11 @@ const mockGraphql = vi.fn()
 vi.mock('aws-amplify/data', () => ({
   generateClient: () => ({ graphql: mockGraphql }),
 }))
+vi.mock('../shared/notificationUtils', () => ({ createNotification: vi.fn() }))
+vi.mock('../shared/unitContent', () => ({
+  readPublishedUnitContent: vi.fn().mockResolvedValue(null),
+  summarizeUnitText: () => '',
+}))
 
 // Mock global fetch for OpenAI calls
 const mockFetch = vi.fn()
@@ -49,7 +54,7 @@ describe('peerReviewAI handler', () => {
             id: 'room1',
             gradeId: 'g1',
             ownerId: 'student-1',
-            status: 'IN_PROGRESS',
+            status: 'OPEN',
             _version: 1,
           },
         },
@@ -64,6 +69,7 @@ describe('peerReviewAI handler', () => {
             accuracy: 80,
             complete: false,
             owner: 'student-1',
+            reviewRoomId: 'room1',
             _version: 1,
           },
         },
@@ -77,14 +83,6 @@ describe('peerReviewAI handler', () => {
             description: 'Cell structure',
             data: '{}',
             _version: 1,
-          },
-        },
-      })
-      // GetStudentMemory
-      .mockResolvedValueOnce({
-        data: {
-          listStudentMemoryByStudentId: {
-            items: [{ id: 'mem1', studentId: 'student-1', memoryMarkdown: '## Notes', _version: 1 }],
           },
         },
       })
@@ -102,12 +100,17 @@ describe('peerReviewAI handler', () => {
       {
         fieldName: 'handleAIMention',
         arguments: { roomId: 'room1', message: 'What is mitosis?', chatHistory: '' },
+        identity: { sub: 'student-1' },
       },
       {} as any,
       vi.fn(),
     )
 
-    expect(result).toBeDefined()
+    expect(result).toEqual({
+      response: 'AI says: Great question about mitosis!',
+      roomId: 'room1',
+    })
+    expect(mockGraphql).toHaveBeenCalledTimes(3)
     expect(mockFetch).toHaveBeenCalledTimes(1)
     // Verify OpenAI was called with correct endpoint
     expect(mockFetch.mock.calls[0][0]).toContain('openai.com')
@@ -122,7 +125,7 @@ describe('peerReviewAI handler', () => {
             id: 'room1',
             gradeId: 'g1',
             ownerId: 'student-1',
-            status: 'IN_PROGRESS',
+            status: 'OPEN',
             _version: 1,
           },
         },
@@ -137,6 +140,7 @@ describe('peerReviewAI handler', () => {
             accuracy: 90,
             complete: true,
             owner: 'student-1',
+            reviewRoomId: 'room1',
             _version: 1,
           },
         },
@@ -166,11 +170,13 @@ describe('peerReviewAI handler', () => {
       {
         fieldName: 'generateReviewSummary',
         arguments: { roomId: 'room1', chatLog: 'Student: looks good\nPeer: agree!' },
+        identity: { sub: 'student-1' },
       },
       {} as any,
       vi.fn(),
     )
 
-    expect(result).toBeDefined()
+    expect(result).toEqual({ summary: 'Great peer review session.', roomId: 'room1' })
+    expect(mockGraphql).toHaveBeenCalledTimes(3)
   })
 })

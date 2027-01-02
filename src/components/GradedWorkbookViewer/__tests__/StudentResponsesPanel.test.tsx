@@ -9,7 +9,10 @@ const mocks = vi.hoisted(() => ({
   getPeerReviewSubmissionUrls: vi.fn(),
 }));
 
-vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
+vi.mock("next-intl", () => ({
+  useTranslations: () => (key: string, values?: { prompt?: string; transcript?: string }) =>
+    values?.prompt || values?.transcript ? `${key}: ${values.prompt || values.transcript}` : key,
+}));
 vi.mock("../../../utils/amplifyClient", () => ({ getAmplifyClient: mocks.client }));
 vi.mock("../../../utils/getCachedUrl", () => ({ default: mocks.getCachedUrl }));
 vi.mock("../../../../app/actions/storage", () => ({
@@ -20,8 +23,33 @@ vi.mock("../../../../app/actions/peerReview", () => ({
 }));
 
 import { StudentResponsesPanel } from "../StudentResponsesPanel";
+import { readPeerReview } from "../../../../amplify/functions/section/peerReviewAccess";
 
 describe("peer responses", () => {
+  it("does not display a call-response scoring answer in the peer Answers panel", async () => {
+    const payload = await readPeerReview({
+      getRoom: async () => ({
+        id: "room-1", gradeId: "grade-1", invitedUserIds: ["peer"], status: "OPEN",
+      }),
+      getGrade: async () => ({
+        id: "grade-1", unitID: "unit-1", reviewRoomId: "room-1", reviewerIds: ["peer"],
+      }),
+      listResponses: async () => [{
+        blockKey: "block-1", questionKey: "cue-1", blockType: "call-response",
+        inputMethod: "AUDIO", prompt: "Secret expected answer", transcript: "Learner transcript",
+      }],
+    }, "room-1", "peer");
+    render(
+      <StudentResponsesPanel
+        grade={{ id: "grade-1" }}
+        viewerRole="peer"
+        peerAnswers={{ roomId: "room-1", responses: payload.responses as Array<{ blockKey: string; questionKey: string }> }}
+      />,
+    );
+    expect(await screen.findByText(/Learner transcript/)).toBeTruthy();
+    expect(screen.queryByText(/Secret expected answer/)).toBeNull();
+  });
+
   it("renders authorized answers when peer attachment signing fails", async () => {
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {

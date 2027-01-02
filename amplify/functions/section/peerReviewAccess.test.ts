@@ -38,6 +38,22 @@ describe("peer review access", () => {
     expect(store.listResponses).toHaveBeenCalledWith("grade-1");
   });
 
+  it("omits call-response scoring prompts, including pending recordings", async () => {
+    const store = storeFor();
+    store.listResponses.mockResolvedValue([
+      { id: "graded", blockType: "call-response", prompt: "Expected answer", transcript: "Learner answer" },
+      { id: "pending", audioPath: "private/owner/call-response/unit/block/cue.webm", prompt: "Another expected answer" },
+      { id: "other", blockType: "custom-answer", prompt: "Visible question" },
+    ]);
+
+    const payload = await readPeerReview(store, "room-1", "reviewer-1");
+    expect(payload.responses).toEqual([
+      { id: "graded", blockType: "call-response", transcript: "Learner answer" },
+      { id: "pending", audioPath: "private/owner/call-response/unit/block/cue.webm" },
+      { id: "other", blockType: "custom-answer", prompt: "Visible question" },
+    ]);
+  });
+
   it.each([
     ["uninvited user", room, grade, "other"],
     ["missing room", null, grade, "reviewer-1"],

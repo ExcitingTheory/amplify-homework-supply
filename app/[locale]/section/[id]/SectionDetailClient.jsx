@@ -18,6 +18,7 @@ import {
   computeAggregatedGrade,
   pickRepresentativeGrade,
 } from "@/utils/gradeAggregation";
+import { createSettingsSaver } from "@/utils/settingsSaver";
 import { useAppShell } from "@/components/AppShellContext";
 import { useScrolledAppBar } from "@/hooks/useScrolledAppBar";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -388,7 +389,6 @@ function SectionDetail({
     DEFAULT_GRADE_AGGREGATION_METHOD,
   );
   const [gradeAggOverrides, setGradeAggOverrides] = React.useState({}); // { [unitID]: { method } }
-  const gradeAggServerRef = React.useRef(null);
   // Draft state for the unified "Apply grade method" control (method + target columns)
   const [gradeAggMethodDraft, setGradeAggMethodDraft] =
     React.useState("use-default");
@@ -410,7 +410,6 @@ function SectionDetail({
   const [gradeOverrides, setGradeOverrides] = React.useState({}); // { [studentId]: { [unitID]: { score, updatedAt } } }
   const gradebookHistoryRef = React.useRef(createEmptyHistoryState());
   const gradeCellRegistryRef = React.useRef(createGradeCellRegistry());
-  const curveSettingsServerRef = React.useRef(null);
   const gradeOverridesServerRef = React.useRef(null);
   // Grade review drawer state
   const [gradeDrawerOpen, setGradeDrawerOpen] = React.useState(false);
@@ -446,6 +445,64 @@ function SectionDetail({
   const [studentQuery, setStudentQuery] = React.useState("");
 
   const { id, locale } = useParams();
+
+  const sectionRef = React.useRef(null);
+  const curveSaver = React.useMemo(
+    () =>
+      createSettingsSaver(async (settings) => {
+        const { errors } = await client.models.Section.update({
+          id,
+          // Internal { [unitID]: { method } } map -> schema [{ unitID, method }]
+          curveSettings: Object.entries(settings).map(([unitID, setting]) => ({
+            unitID,
+            method: setting.method || "scale-to-top",
+          })),
+          _version:
+            sectionRef.current?.id === id
+              ? sectionRef.current._version
+              : undefined,
+        });
+        if (errors?.length) throw errors;
+      }),
+    [id],
+  );
+  const gradeAggSaver = React.useMemo(
+    () =>
+      createSettingsSaver(async ([defaultMethod, overrides]) => {
+        const { errors } = await client.models.Section.update({
+          id,
+          gradeAggregationMethod: defaultMethod,
+          gradeAggregationOverrides: Object.entries(overrides).map(
+            ([unitID, setting]) => ({
+              unitID,
+              method: setting.method || DEFAULT_GRADE_AGGREGATION_METHOD,
+            }),
+          ),
+          _version:
+            sectionRef.current?.id === id
+              ? sectionRef.current._version
+              : undefined,
+        });
+        if (errors?.length) throw errors;
+
+        // Self-heal the Lambda-maintained rollups the InstructorDashboard
+        // overview reads — otherwise `effective` grades stay stale until a
+        // student submits a new attempt for each assignment/unit.
+        // The settings are saved even if this fails, so don't rethrow.
+        try {
+          const result = await recomputeGradeAggregation(id);
+          if (!result.success) {
+            console.error(
+              "Error recomputing grade-aggregation rollups:",
+              result.error,
+            );
+          }
+        } catch (error) {
+          console.error("Error recomputing grade-aggregation rollups:", error);
+        }
+      }),
+    [id],
+  );
 
   // The quick-nav sidebar (MainToolbar) jumps straight to a heading id; since
   // that content now lives behind Tabs, switch tabs first, then scroll once
@@ -1105,6 +1162,7 @@ function SectionDetail({
         if (items.length > 0) {
           const sectionData = items[0];
           setSection(sectionData);
+          sectionRef.current = sectionData;
 
           // Load curve settings from section — schema stores as array [{unitID, method}]
           if (sectionData.curveSettings) {
@@ -1124,27 +1182,30 @@ function SectionDetail({
                 if (item?.unitID)
                   map[item.unitID] = { method: item.method || "scale-to-top" };
               });
-              curveSettingsServerRef.current = JSON.stringify(map);
-              setCurveSettings((prev) => {
-                if (JSON.stringify(prev) === JSON.stringify(map)) return prev;
-                return map;
-              });
+              if (curveSaver.receive(map)) {
+                setCurveSettings((prev) => {
+                  if (JSON.stringify(prev) === JSON.stringify(map)) return prev;
+                  return map;
+                });
+              }
             } else if (typeof raw === "object" && raw !== null) {
-              curveSettingsServerRef.current = JSON.stringify(raw);
-              setCurveSettings((prev) => {
-                if (JSON.stringify(prev) === JSON.stringify(raw)) return prev;
-                return raw;
-              });
+              if (curveSaver.receive(raw)) {
+                setCurveSettings((prev) => {
+                  if (JSON.stringify(prev) === JSON.stringify(raw)) return prev;
+                  return raw;
+                });
+              }
             }
-          } else {
-            curveSettingsServerRef.current = "{}";
+          } else if (curveSaver.receive({})) {
+            setCurveSettings((prev) =>
+              Object.keys(prev).length === 0 ? prev : {},
+            );
           }
           // Load grade-aggregation settings from section — section-wide default
           // plus per-assignment overrides (schema stores overrides as array [{unitID, method}])
           const serverGradeAggDefault =
             sectionData.gradeAggregationMethod ||
             DEFAULT_GRADE_AGGREGATION_METHOD;
-          setGradeAggDefault(serverGradeAggDefault);
           const gradeAggMap = {};
           if (Array.isArray(sectionData.gradeAggregationOverrides)) {
             sectionData.gradeAggregationOverrides.forEach((item) => {
@@ -1152,11 +1213,8 @@ function SectionDetail({
                 gradeAggMap[item.unitID] = { method: item.method };
             });
           }
-          gradeAggServerRef.current = JSON.stringify([
-            serverGradeAggDefault,
-            gradeAggMap,
-          ]);
-          if (Array.isArray(sectionData.gradeAggregationOverrides)) {
+          if (gradeAggSaver.receive([serverGradeAggDefault, gradeAggMap])) {
+            setGradeAggDefault(serverGradeAggDefault);
             setGradeAggOverrides((prev) => {
               if (JSON.stringify(prev) === JSON.stringify(gradeAggMap)) return prev;
               return gradeAggMap;
@@ -1780,86 +1838,14 @@ function SectionDetail({
   // Save curve settings to section when they change
   useEffect(() => {
     if (!section?.id || !isOwner) return;
-    if (
-      curveSettingsServerRef.current === null ||
-      curveSettingsServerRef.current === JSON.stringify(curveSettings)
-    ) return;
+    curveSaver.edit(curveSettings);
+  }, [curveSettings, section?.id, isOwner, curveSaver]);
 
-    const saveCurveSettings = async () => {
-      try {
-        // Convert internal format { [unitID]: { method } } to schema format [{ unitID, method }]
-        const curveSettingsArray = Object.entries(curveSettings).map(
-          ([unitID, setting]) => ({
-            unitID,
-            method: setting.method || "scale-to-top",
-          }),
-        );
-        const { errors } = await client.models.Section.update({
-          id: section.id,
-          curveSettings: curveSettingsArray,
-          _version: section._version,
-        });
-
-        if (errors?.length) {
-          console.error("Error saving curve settings:", errors);
-        }
-      } catch (error) {
-        console.error("Error saving curve settings:", error);
-      }
-    };
-
-    // Debounce the save to avoid too many updates
-    const timeoutId = setTimeout(saveCurveSettings, 500);
-    return () => clearTimeout(timeoutId);
-  }, [curveSettings, section?.id, isOwner]);
-
-  // Save grade-aggregation settings to section when they change (mirrors the
-  // curveSettings save effect above).
+  // Save grade-aggregation settings to section when they change
   useEffect(() => {
     if (!section?.id || !isOwner) return;
-    if (
-      gradeAggServerRef.current === null ||
-      gradeAggServerRef.current === JSON.stringify([gradeAggDefault, gradeAggOverrides])
-    ) return;
-
-    const saveGradeAggSettings = async () => {
-      try {
-        const overridesArray = Object.entries(gradeAggOverrides).map(
-          ([unitID, setting]) => ({
-            unitID,
-            method: setting.method || DEFAULT_GRADE_AGGREGATION_METHOD,
-          }),
-        );
-        const { errors } = await client.models.Section.update({
-          id: section.id,
-          gradeAggregationMethod: gradeAggDefault,
-          gradeAggregationOverrides: overridesArray,
-          _version: section._version,
-        });
-
-        if (errors?.length) {
-          console.error("Error saving grade-aggregation settings:", errors);
-          return;
-        }
-
-        // Self-heal the Lambda-maintained rollups the InstructorDashboard
-        // overview reads — otherwise `effective` grades stay stale until a
-        // student submits a new attempt for each assignment/unit.
-        const result = await recomputeGradeAggregation(section.id);
-        if (!result.success) {
-          console.error(
-            "Error recomputing grade-aggregation rollups:",
-            result.error,
-          );
-        }
-      } catch (error) {
-        console.error("Error saving grade-aggregation settings:", error);
-      }
-    };
-
-    const timeoutId = setTimeout(saveGradeAggSettings, 500);
-    return () => clearTimeout(timeoutId);
-  }, [gradeAggDefault, gradeAggOverrides, section?.id, isOwner]);
+    gradeAggSaver.edit([gradeAggDefault, gradeAggOverrides]);
+  }, [gradeAggDefault, gradeAggOverrides, section?.id, isOwner, gradeAggSaver]);
 
   // Save gradeOverrides to section (debounced)
   useEffect(() => {

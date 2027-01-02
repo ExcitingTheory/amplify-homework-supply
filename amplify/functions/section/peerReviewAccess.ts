@@ -22,6 +22,17 @@ export interface PeerReviewReadStore {
   listResponses(gradeId: string): Promise<readonly unknown[]>;
 }
 
+function peerResponse(response: unknown): unknown {
+  if (!response || typeof response !== "object" || Array.isArray(response)) return response;
+  const record = response as Record<string, unknown>;
+  const isCallResponse =
+    record.blockType === "call-response" ||
+    (typeof record.audioPath === "string" && record.audioPath.includes("/call-response/"));
+  if (!isCallResponse) return response;
+  const { prompt: _prompt, ...safeResponse } = record;
+  return safeResponse;
+}
+
 export async function authorizePeerReview(
   store: PeerReviewReadStore,
   roomId: string,
@@ -72,6 +83,6 @@ export async function readPeerReview(
   return {
     room: roomView,
     grade: gradeView,
-    responses: await store.listResponses(grade.id),
+    responses: (await store.listResponses(grade.id)).map(peerResponse),
   };
 }
