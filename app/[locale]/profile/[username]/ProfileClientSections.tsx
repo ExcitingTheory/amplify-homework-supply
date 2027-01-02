@@ -15,11 +15,7 @@ import AuthContext from "@/context/authContext";
 /**
  * NailedIt section rendered from server-provided data.
  */
-export function NailedItSection({
-  nailedItBlocks,
-}: {
-  nailedItBlocks: any[];
-}) {
+export function NailedItSection({ nailedItBlocks }: { nailedItBlocks: any[] }) {
   const t = useTranslations("pages");
 
   return (
@@ -56,22 +52,37 @@ export function AvatarSection({
 }) {
   const { level } = useXP();
   const { mySquad } = useSquad();
-  const { style: avatarStyle, overrides: avatarOverrides, seed: configSeed, isLoaded, glowRing } = useAvatarConfig();
+  const {
+    style: avatarStyle,
+    overrides: avatarOverrides,
+    seed: configSeed,
+    isLoaded,
+    glowRing,
+  } = useAvatarConfig();
   const { user } = React.useContext(AuthContext) as any;
 
   // Detect own profile client-side: compare route username with current user
   const currentUsername = user?.attributes?.sub || "";
-  const isOwnProfile = isOwnProfileHint || (currentUsername && currentUsername === profileUsername);
+  const isOwnProfile =
+    isOwnProfileHint ||
+    (currentUsername && currentUsername === profileUsername);
 
   // Always use user.attributes.sub as the seed — it's the only value guaranteed
   // to be identical across all component trees (toolbar, profile, etc.)
   const avatarSeed = isOwnProfile
-    ? (user?.attributes?.sub || profileUsername)
+    ? user?.attributes?.sub || profileUsername
     : profileUsername;
 
   if (isOwnProfile) {
     return (
-      <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
+      <Box
+        sx={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: 2,
+        }}
+      >
         {isLoaded ? (
           <>
             <AvatarDisplay
@@ -97,7 +108,14 @@ export function AvatarSection({
   }
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 2,
+      }}
+    >
       {isLoaded ? (
         <AvatarDisplay
           seed={avatarSeed}
@@ -135,18 +153,33 @@ export function UnlockRoadmap() {
   if (activeLocks.length === 0) return null;
 
   return (
-    <Card sx={{ padding: "2rem 1rem", mb: 2 }}>
-      <Typography variant="h5" gutterBottom sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+    <Card sx={{ p: { xs: 1.5, sm: 2 }, mb: 2, minWidth: 0 }}>
+      <Typography
+        variant="h5"
+        gutterBottom
+        sx={{ display: "flex", alignItems: "center", gap: 1 }}
+      >
         <LockIcon fontSize="small" />
         {t("profile.unlockRoadmap" as any) || "Unlock Roadmap"}
       </Typography>
       <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
         {activeLocks.map((lock) => {
           const xpProgress = lock.requiredXP
-            ? Math.min(100, Math.round(((lock.currentXP ?? totalXP) / lock.requiredXP) * 100))
+            ? Math.min(
+                100,
+                Math.round(
+                  ((lock.currentXP ?? totalXP) / lock.requiredXP) * 100,
+                ),
+              )
             : null;
           const completionProgress = lock.requiredCompletion
-            ? Math.min(100, Math.round(((lock.currentCompletion ?? 0) / lock.requiredCompletion) * 100))
+            ? Math.min(
+                100,
+                Math.round(
+                  ((lock.currentCompletion ?? 0) / lock.requiredCompletion) *
+                    100,
+                ),
+              )
             : null;
 
           return (
@@ -160,7 +193,9 @@ export function UnlockRoadmap() {
                 opacity: 0.85,
               }}
             >
-              <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
+              <Box
+                sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}
+              >
                 <LockIcon fontSize="small" color="action" />
                 <Typography variant="subtitle1" fontWeight={600}>
                   {lock.contentId}
@@ -170,7 +205,13 @@ export function UnlockRoadmap() {
               {/* XP requirement */}
               {lock.requiredXP != null && (
                 <Box sx={{ mb: 1 }}>
-                  <Box sx={{ display: "flex", justifyContent: "space-between", mb: 0.5 }}>
+                  <Box
+                    sx={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      mb: 0.5,
+                    }}
+                  >
                     <Typography variant="body2" color="text.secondary">
                       {t("profile.xpRequired" as any) || "XP Required"}
                     </Typography>
@@ -188,7 +229,9 @@ export function UnlockRoadmap() {
 
               {/* Badge requirement */}
               {lock.requiredBadge && (
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
+                <Box
+                  sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}
+                >
                   <Chip
                     size="small"
                     icon={lock.hasBadge ? <LockOpenIcon /> : <LockIcon />}
@@ -202,12 +245,20 @@ export function UnlockRoadmap() {
               {/* Module completion requirement */}
               {lock.requiredCompletion != null && (
                 <Box sx={{ mb: 1 }}>
-                  <Box sx={{ display: "flex", justifyContent: "space-between", mb: 0.5 }}>
+                  <Box
+                    sx={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      mb: 0.5,
+                    }}
+                  >
                     <Typography variant="body2" color="text.secondary">
-                      {t("profile.completionRequired" as any) || "Completion Required"}
+                      {t("profile.completionRequired" as any) ||
+                        "Completion Required"}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                      {lock.currentCompletion ?? 0}% / {lock.requiredCompletion}%
+                      {lock.currentCompletion ?? 0}% / {lock.requiredCompletion}
+                      %
                     </Typography>
                   </Box>
                   <LinearProgress
@@ -221,8 +272,10 @@ export function UnlockRoadmap() {
               {/* Linear lock requirement */}
               {lock.requiredPriorUnitId && (
                 <Typography variant="body2" color="text.secondary">
-                  {t("profile.completePriorUnit" as any) || "Complete prior unit first"}
-                  {lock.requiredPriorUnitName && `: ${lock.requiredPriorUnitName}`}
+                  {t("profile.completePriorUnit" as any) ||
+                    "Complete prior unit first"}
+                  {lock.requiredPriorUnitName &&
+                    `: ${lock.requiredPriorUnitName}`}
                 </Typography>
               )}
             </Box>

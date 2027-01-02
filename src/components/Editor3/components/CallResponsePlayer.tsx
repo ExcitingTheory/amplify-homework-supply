@@ -35,6 +35,7 @@ import {
 } from "../hooks/useCallResponseSession";
 import FrequencyRingVisualizer from "./FrequencyRingVisualizer";
 import CallResponseSlideView from "./CallResponseSlideView";
+import { PromptAudio } from "./StaticQuestionReview";
 import { speechRecorderOptions } from "../../../utils/audioRecordingFormat";
 
 interface CallResponsePlayerProps {
@@ -59,7 +60,88 @@ function readGradeData(value: unknown): Record<string, unknown> {
   return value;
 }
 
-export default function CallResponsePlayer({
+function ReviewPromptAudio({ fileId, label }: { fileId: string; label: string }) {
+  const t = useTranslations("common");
+  const [result, setResult] = React.useState<{ path?: string; error?: boolean }>({});
+  React.useEffect(() => {
+    let active = true;
+    void Promise.resolve()
+      .then(() => getAmplifyClient().models.File.get({ id: fileId }))
+      .then(({ data, errors }) => {
+        if (errors?.length || !data?.path) throw new Error("Unable to load prompt audio");
+        if (active) setResult({ path: data.path });
+      })
+      .catch((error: unknown) => {
+        console.error("[CallResponsePlayer] Could not load prompt audio:", error);
+        if (active) setResult({ error: true });
+      });
+    return () => { active = false; };
+  }, [fileId]);
+  if (result.error) return <Typography role="alert" color="error">{t("status.error")}</Typography>;
+  if (!result.path) return <Typography>{t("status.loading")}</Typography>;
+  return <PromptAudio path={result.path} label={label} />;
+}
+
+export default function CallResponsePlayer(props: CallResponsePlayerProps) {
+  const { readOnly } = React.useContext(UnitContext);
+  return readOnly ? <StaticCallResponseReview {...props} /> : <InteractiveCallResponsePlayer {...props} />;
+}
+
+function StaticCallResponseReview({ blockId, script }: CallResponsePlayerProps) {
+  const { grade } = React.useContext(UnitContext);
+  const t = useTranslations("common");
+  const parsed = React.useMemo(() => {
+    try {
+      return { data: readGradeData(grade?.data), error: false };
+    } catch (error) {
+      console.error("[CallResponsePlayer] Invalid saved grade data:", error);
+      return { data: {}, error: true };
+    }
+  }, [grade?.data]);
+  if (parsed.error) {
+    return <Typography role="alert" color="error">{t("status.error")}</Typography>;
+  }
+  const block = parsed.data[blockRefs.callResponse(script.id)] ?? parsed.data[blockId];
+  const cues = isRecord(block) && isRecord(block.cues) ? block.cues : {};
+  return (
+    <Box>
+      <Typography variant="h6">{script.title}</Typography>
+      {script.cues.map((cue) => {
+        if (cue.kind === "answer") return null;
+        const cueData = cues[cue.id];
+        const saved = isRecord(cueData) ? cueData : {};
+        const slideGrade = isRecord(saved.slide) && isRecord(saved.slide.blocks)
+          ? { blocks: saved.slide.blocks }
+          : undefined;
+        return (
+          <Box key={cue.id} sx={{ my: 2 }}>
+            {cue.kind === "prompt" && <Typography>{cue.text}</Typography>}
+            {cue.kind === "prompt" && cue.audioFileID && (
+              <ReviewPromptAudio key={cue.audioFileID} fileId={cue.audioFileID} label={cue.text} />
+            )}
+            {cue.slide && (
+              <CallResponseSlideView
+                cueId={cue.id}
+                slide={cue.slide}
+                slideGrade={slideGrade}
+                ariaLabel={t("callResponse.slideLabel", { title: script.title })}
+                displayOnly
+              />
+            )}
+            {cue.kind === "response" && (
+              <>
+                <Typography>{t("callResponse.yourResponse", { field: cue.field })}</Typography>
+                {typeof saved.transcript === "string" && <Typography>{saved.transcript}</Typography>}
+              </>
+            )}
+          </Box>
+        );
+      })}
+    </Box>
+  );
+}
+
+function InteractiveCallResponsePlayer({
   blockId,
   script,
   preview = false,

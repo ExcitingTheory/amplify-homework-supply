@@ -770,9 +770,16 @@ const PreviewModal = () => {
 const CompactUnitTitle = () => {
   const t = useTranslations("workbook");
   const { name, description } = useContext(UnitContext);
-  const ellipsis = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+  const ellipsis = {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  };
   return (
-    <Box data-testid="compact-unit-title" sx={{ mx: 1, overflow: "hidden", minWidth: 0 }}>
+    <Box
+      data-testid="compact-unit-title"
+      sx={{ mx: 1, overflow: "hidden", minWidth: 0 }}
+    >
       <OverflowRevealText
         text={name || t("toolBarRoPlugin.untitledUnit")}
         variant="body1"
@@ -783,7 +790,12 @@ const CompactUnitTitle = () => {
         text={description || t("toolBarRoPlugin.noDescription")}
         variant="caption"
         component="div"
-        sx={{ display: "block", color: "text.secondary", lineHeight: 1.15, ...ellipsis }}
+        sx={{
+          display: "block",
+          color: "text.secondary",
+          lineHeight: 1.15,
+          ...ellipsis,
+        }}
       />
     </Box>
   );
@@ -825,8 +837,8 @@ const UnitTitleDescriptionEditor = ({ isScrolled = false }) => {
     <Box
       sx={{
         display: "flex",
-        flexDirection: isScrolled ? "row" : "column",
-        alignItems: isScrolled ? "center" : "flex-start",
+        flexDirection: isScrolled ? "row" : { xs: "row", sm: "column" },
+        alignItems: isScrolled ? "center" : { xs: "center", sm: "flex-start" },
         width: "100%",
         minWidth: 0,
         transition: "all 0.3s ease",
@@ -838,10 +850,10 @@ const UnitTitleDescriptionEditor = ({ isScrolled = false }) => {
       <title>{name}</title>
       <Box
         sx={{
-          flex: isScrolled ? "1 1 50%" : "0 0 auto",
-          width: isScrolled ? "auto" : "100%",
+          flex: isScrolled ? "1 1 50%" : { xs: "1 1 50%", sm: "0 0 auto" },
+          width: isScrolled ? "auto" : { xs: "auto", sm: "100%" },
           boxSizing: "border-box",
-          maxWidth: isScrolled ? "50%" : "100%",
+          maxWidth: isScrolled ? "50%" : { xs: "50%", sm: "100%" },
           px: 2,
           py: isScrolled ? 0.25 : 0.5,
           minHeight: isScrolled ? "2rem" : "2.5rem",
@@ -908,10 +920,10 @@ const UnitTitleDescriptionEditor = ({ isScrolled = false }) => {
 
       <Box
         sx={{
-          flex: isScrolled ? "1 1 50%" : "0 0 auto",
-          width: isScrolled ? "auto" : "100%",
+          flex: isScrolled ? "1 1 50%" : { xs: "1 1 50%", sm: "0 0 auto" },
+          width: isScrolled ? "auto" : { xs: "auto", sm: "100%" },
           boxSizing: "border-box",
-          px: isScrolled ? 0 : 2,
+          px: isScrolled ? 0 : { xs: 1, sm: 2 },
           py: isScrolled ? 0 : 0.5,
           minHeight: isScrolled ? "auto" : "2rem",
           display: "flex",
@@ -1281,36 +1293,53 @@ const InsertNodeDropDown = ({
     setAnchorEl(null);
   };
 
-  useEffect(() => mergeRegister(
-    editor.registerCommand(OPEN_BLOCK_INSERT_MENU_COMMAND, ({ anchor, nodeKey, onClose }) => {
-      if (disabled || !editor.isEditable()) return false;
-      releaseInsertMenuOpener();
-      notifyInsertMenuClosed.current = onClose ?? null;
-      insertionBlockKey.current = nodeKey;
-      setAnchorEl(anchor);
-      return true;
-    }, COMMAND_PRIORITY_CRITICAL),
-    ...[
-      INSERT_MEANING_ASSOCIATION_BLOCK_COMMAND,
-      INSERT_WORD_BLOCK_COMMAND,
-      INSERT_ANSWER_BLOCK_COMMAND,
-      INSERT_CUSTOM_ANSWER_BLOCK_COMMAND,
-      INSERT_CUSTOM_AI_BLOCK_COMMAND,
-      INSERT_PLAYLIST_COMMAND,
-      INSERT_CALL_RESPONSE_COMMAND,
-      INSERT_QUIZ_COMMAND,
-      INSERT_HORIZONTAL_RULE_COMMAND,
-      INSERT_LAYOUT_COMMAND,
-      INSERT_CONVERSATION_PLAYLIST_COMMAND,
-      INSERT_NEW_TABLE_COMMAND,
-    ].map((command) => editor.registerCommand(command, (_payload, targetEditor) => {
-      if (targetEditor === editor && insertionBlockKey.current !== null) {
-        $selectInsertionPointAfterBlock(insertionBlockKey.current);
-        insertionBlockKey.current = null;
-      }
-      return false;
-    }, COMMAND_PRIORITY_CRITICAL)),
-  ), [editor, disabled]);
+  useEffect(
+    () =>
+      mergeRegister(
+        editor.registerCommand(
+          OPEN_BLOCK_INSERT_MENU_COMMAND,
+          ({ anchor, nodeKey, onClose }) => {
+            if (disabled || !editor.isEditable()) return false;
+            releaseInsertMenuOpener();
+            notifyInsertMenuClosed.current = onClose ?? null;
+            insertionBlockKey.current = nodeKey;
+            setAnchorEl(anchor);
+            return true;
+          },
+          COMMAND_PRIORITY_CRITICAL,
+        ),
+        ...[
+          INSERT_MEANING_ASSOCIATION_BLOCK_COMMAND,
+          INSERT_WORD_BLOCK_COMMAND,
+          INSERT_ANSWER_BLOCK_COMMAND,
+          INSERT_CUSTOM_ANSWER_BLOCK_COMMAND,
+          INSERT_CUSTOM_AI_BLOCK_COMMAND,
+          INSERT_PLAYLIST_COMMAND,
+          INSERT_CALL_RESPONSE_COMMAND,
+          INSERT_QUIZ_COMMAND,
+          INSERT_HORIZONTAL_RULE_COMMAND,
+          INSERT_LAYOUT_COMMAND,
+          INSERT_CONVERSATION_PLAYLIST_COMMAND,
+          INSERT_NEW_TABLE_COMMAND,
+        ].map((command) =>
+          editor.registerCommand(
+            command,
+            (_payload, targetEditor) => {
+              if (
+                targetEditor === editor &&
+                insertionBlockKey.current !== null
+              ) {
+                $selectInsertionPointAfterBlock(insertionBlockKey.current);
+                insertionBlockKey.current = null;
+              }
+              return false;
+            },
+            COMMAND_PRIORITY_CRITICAL,
+          ),
+        ),
+      ),
+    [editor, disabled],
+  );
 
   return (
     <>
@@ -2021,19 +2050,23 @@ function FontSizeInput({ editor, value, disabled = false }) {
         disabled={disabled}
         size="small"
         title={t("toolBarPlugin.size")}
-        aria-label={t("toolBarPlugin.formattingSize")}
         slotProps={{
           input: {
             endAdornment: (
               <InputAdornment position="end" sx={{ ml: 0 }}>
-                <Box sx={{ display: "flex", flexDirection: "column", mr: -1 }}>
+                <Box sx={{ display: "flex", flexDirection: { xs: "row", sm: "column" }, mr: -1 }}>
                   <IconButton
                     size="small"
                     onClick={increment}
                     disabled={disabled}
                     tabIndex={-1}
                     aria-label={t("toolBarPlugin.increaseFontSize")}
-                    sx={{ p: 0, height: 14, width: 20 }}
+                    sx={{
+                      p: 0,
+                      height: { xs: 44, sm: 14 },
+                      width: { xs: 44, sm: 20 },
+                      minWidth: { xs: 44, sm: 20 },
+                    }}
                   >
                     <ArrowDropUpIcon sx={{ fontSize: 16 }} />
                   </IconButton>
@@ -2043,7 +2076,12 @@ function FontSizeInput({ editor, value, disabled = false }) {
                     disabled={disabled}
                     tabIndex={-1}
                     aria-label={t("toolBarPlugin.decreaseFontSize")}
-                    sx={{ p: 0, height: 14, width: 20 }}
+                    sx={{
+                      p: 0,
+                      height: { xs: 44, sm: 14 },
+                      width: { xs: 44, sm: 20 },
+                      minWidth: { xs: 44, sm: 20 },
+                    }}
                   >
                     <ArrowDropDownIcon sx={{ fontSize: 16 }} />
                   </IconButton>
@@ -2052,6 +2090,7 @@ function FontSizeInput({ editor, value, disabled = false }) {
             ),
           },
           htmlInput: {
+            "aria-label": t("toolBarPlugin.formattingSize"),
             style: {
               width: "2.5ch",
               padding: "4px 0 4px 8px",
@@ -2061,7 +2100,7 @@ function FontSizeInput({ editor, value, disabled = false }) {
         }}
         sx={{
           "& .MuiOutlinedInput-root": {
-            height: 32,
+            height: { xs: 44, sm: 32 },
           },
         }}
       />
@@ -2172,7 +2211,8 @@ const ToolBarPlugin = forwardRef(function ToolBarPlugin(
   ref,
 ) {
   const t = useTranslations("editor.authoring");
-  const { toolbarPortalRef, toolbarChildrenPortalRef, appBarHeight } = useAppShell();
+  const { toolbarPortalRef, toolbarChildrenPortalRef, appBarHeight } =
+    useAppShell();
   const [editor] = useLexicalComposerContext();
   const [activeEditor, setActiveEditor] = useState(editor);
   const [blockType, setBlockType] = useState("paragraph");
@@ -3305,7 +3345,8 @@ const ToolBarPlugin = forwardRef(function ToolBarPlugin(
           </Box>,
           toolbarPortalRef.current,
         )}
-      {isScrolled && toolbarChildrenPortalRef?.current &&
+      {isScrolled &&
+        toolbarChildrenPortalRef?.current &&
         createPortal(<CompactUnitTitle />, toolbarChildrenPortalRef.current)}
     </>
   );

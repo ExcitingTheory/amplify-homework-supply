@@ -219,8 +219,8 @@ export default async function ProfilePage({ params }: Props) {
     const payload = session?.tokens?.idToken?.payload;
     isOwnProfile = Boolean(
       routeUsername &&
-        (payload?.sub === routeUsername ||
-          payload?.["cognito:username"] === routeUsername),
+      (payload?.sub === routeUsername ||
+        payload?.["cognito:username"] === routeUsername),
     );
     const groups = session?.tokens?.accessToken?.payload?.["cognito:groups"];
     isAdmin = Array.isArray(groups) && groups.includes("Admins");
@@ -263,8 +263,10 @@ export default async function ProfilePage({ params }: Props) {
           data-tour="profile-page"
           sx={{
             marginTop: "1rem",
-            px: 2,
+            px: { xs: 1.5, sm: 2 },
             pb: 3,
+            width: "100%",
+            minWidth: 0,
             maxWidth: "60rem",
             mx: "auto",
             boxSizing: "border-box",
@@ -300,7 +302,8 @@ export default async function ProfilePage({ params }: Props) {
             {/* Activity Calendar Card */}
             <Card
               sx={{
-                padding: "2rem",
+                p: { xs: 1.5, sm: 2 },
+                minWidth: 0,
                 display: "flex",
                 flexDirection: "column",
                 alignItems: "center",

@@ -3376,6 +3376,7 @@
     "legacy": "保存于完整记录回答之前",
     "block": "练习 {n}",
     "noAnswers": "此次尝试没有保存的回答。",
+    "noMatchingAttemptsAvailable": "没有可显示的匹配尝试。",
     "loading": "正在加载回答…",
     "loadError": "无法加载回答。",
     "strokeOrderAlt": "共 {count, plural, other {# 笔}}的手写，按书写顺序编号",

@@ -9,9 +9,11 @@
 import * as React from "react";
 import { useEffect, useContext, useState } from "react";
 import { createPortal } from "react-dom";
-import { Box, Button, Toolbar, Typography, Chip, Stack, Popover } from "@mui/material";
+import {
+  Box, Chip, Stack, Popover,
+  Dialog, DialogTitle, DialogContent, IconButton, useMediaQuery, useTheme,
+} from "@mui/material";
 import { useTranslations } from "next-intl";
-import { Link } from "@/i18n/navigation";
 // import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 
 import { useToolbarScroll } from "../../../hooks/useToolbarScroll";
@@ -19,6 +21,9 @@ import ToolbarScrollButton from "../../ToolbarScrollButton";
 import { useAppShell } from "../../AppShellContext";
 
 import TimerIcon from "@mui/icons-material/Timer";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
+import SearchIcon from "@mui/icons-material/Search";
+import CloseIcon from "@mui/icons-material/Close";
 import { ConnectionStatus } from "../../Workbook/ConnectionStatus";
 import { WorkbookPresenceBar } from "../../Workbook/WorkbookPresenceBar";
 
@@ -84,7 +89,7 @@ const formatTime = (countDown) => {
  * @description
  * Display a countdown timer. Input is a timestamp and a number of seconds.
  */
-const TimeLeft = React.memo(() => {
+const TimeLeft = React.memo(({ compact = false }) => {
   const { grade, unit, sectionId, session } = useContext(UnitContext);
   const { sectionMap } = useContext(SectionContext);
 
@@ -138,6 +143,7 @@ const TimeLeft = React.memo(() => {
     <>
       {timeLimitSeconds > 0 && (
         <Chip
+          size={compact ? "small" : "medium"}
           icon={
             <TimerIcon sx={{ display: { xs: "none", sm: "inline-flex" } }} />
           }
@@ -178,8 +184,13 @@ export default function ToolBarRoPlugin({
   isScrolled = false,
 }) {
   const t = useTranslations("workbook");
-  const tPages = useTranslations("pages");
-  const { unit, finishedQuestions, rubric, recentGrades = [] } = React.useContext(UnitContext);
+  const tCommon = useTranslations("common");
+  const searchLabel = tCommon("common.search");
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const [actionsAnchor, setActionsAnchor] = useState(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const { unit, finishedQuestions, rubric } = React.useContext(UnitContext);
   const { toolbarPortalRef, toolbarChildrenPortalRef, appBarHeight } =
     useAppShell();
   const { xpLogs } = useXP();
@@ -232,12 +243,12 @@ export default function ToolBarRoPlugin({
               sx={{
                 flexGrow: 1,
                 minWidth: 0,
-                my: 1,
-                px: 2,
+                my: { xs: 0, sm: 1 },
+                px: { xs: 1, sm: 2 },
                 transition: "all 0.3s ease",
                 display: "flex",
                 alignItems: "center",
-                flexDirection: { xs: "column", sm: "row" },
+                flexDirection: "row",
                 gap: 1,
                 width: "100%",
                 maxWidth: "100%",
@@ -247,10 +258,10 @@ export default function ToolBarRoPlugin({
             >
               <Box
                 sx={{
+                  display: { xs: "none", sm: "block" },
                   flex: { xs: "0 0 auto", sm: "1 1 18rem" },
                   width: { xs: "100%", sm: "auto" },
                   minWidth: 0,
-                  display: "block",
                   "& .MuiBox-root": {
                     maxWidth: { xs: "none", sm: 400 },
                   },
@@ -268,7 +279,7 @@ export default function ToolBarRoPlugin({
                   width: { xs: "100%", sm: "auto" },
                 }}
               >
-                {showLeftArrow && (
+                {!isMobile && showLeftArrow && (
                   <ToolbarScrollButton
                     direction="left"
                     onClick={() => scrollToolbar("left")}
@@ -285,7 +296,7 @@ export default function ToolBarRoPlugin({
                     flex: 1,
                     minWidth: 0,
                     maxWidth: "100%",
-                    overflowX: "auto",
+                    overflowX: { xs: "hidden", sm: "auto" },
                     scrollSnapType: "x mandatory",
                     "& > *": {
                       scrollSnapAlign: "start",
@@ -293,13 +304,13 @@ export default function ToolBarRoPlugin({
                     },
                   }}
                 >
-                  <TimeLeft />
+                  <TimeLeft compact={isMobile} />
                   <StreakIndicator currentStreak={currentStreak} size="small" />
                   <ConnectionStatus
                     size={isScrolled ? "small" : "small"}
-                    showLabel={!isScrolled}
+                    showLabel={!isMobile && !isScrolled}
                   />
-                  <WorkbookPresenceBar />
+                  {!isMobile && <WorkbookPresenceBar />}
                   <Chip
                     label={
                       <Box component="span">
@@ -316,21 +327,31 @@ export default function ToolBarRoPlugin({
                       </Box>
                     }
                     variant="outlined"
-                    size={isScrolled ? "small" : "medium"}
+                    size={isMobile || isScrolled ? "small" : "medium"}
                     sx={workbookChipSx}
                   />
-                  {unit?.id && recentGrades.length > 0 && (
-                    <Button
-                      component={Link}
-                      href={`/workbook/${unit.id}/review`}
-                      size="small"
-                      sx={{ whiteSpace: "nowrap" }}
-                    >
-                      {tPages("workbook.reviewAnswers")}
-                    </Button>
-                  )}
                 </Stack>
-                {showRightArrow && (
+                {isMobile && (
+                  <>
+                    <IconButton
+                      aria-label={searchLabel}
+                      onClick={() => setSearchOpen(true)}
+                      sx={{ width: 44, height: 44 }}
+                    >
+                      <SearchIcon />
+                    </IconButton>
+                    <IconButton
+                      aria-label={t("toolBarRoPlugin.actions")}
+                      aria-haspopup="true"
+                      aria-expanded={Boolean(actionsAnchor)}
+                      onClick={(event) => setActionsAnchor(event.currentTarget)}
+                      sx={{ width: 44, height: 44 }}
+                    >
+                      <MoreVertIcon />
+                    </IconButton>
+                  </>
+                )}
+                {!isMobile && showRightArrow && (
                   <ToolbarScrollButton
                     direction="right"
                     onClick={() => scrollToolbar("right")}
@@ -369,7 +390,7 @@ export default function ToolBarRoPlugin({
               variant="caption"
               component="div"
               sx={{
-                display: "block",
+                display: { xs: "none", sm: "block" },
                 color: "text.secondary",
                 lineHeight: 1.15,
                 overflow: "hidden",
@@ -380,6 +401,26 @@ export default function ToolBarRoPlugin({
           </Box>,
           toolbarChildrenPortalRef.current,
         )}
+      <Popover
+        open={isMobile && Boolean(actionsAnchor)}
+        anchorEl={actionsAnchor}
+        onClose={() => setActionsAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+      >
+        <Stack sx={{ p: 1, maxWidth: "calc(100vw - 32px)" }}>
+          <WorkbookPresenceBar />
+        </Stack>
+      </Popover>
+      <Dialog open={isMobile && searchOpen} onClose={() => setSearchOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          {searchLabel}
+          <IconButton aria-label={tCommon("actions.close")} onClick={() => setSearchOpen(false)}>
+            <CloseIcon />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent><GlobalSearchBar /></DialogContent>
+      </Dialog>
     </>
   );
 }

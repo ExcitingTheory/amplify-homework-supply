@@ -30,6 +30,7 @@ import dynamic from "next/dynamic";
 import { WorkbookBlockEnhancements } from "./WorkbookBlockEnhancements";
 import { ExerciseBlockCard } from "./ExerciseBlockCard";
 import { ExerciseProgressMeters } from "./ExerciseProgressMeters";
+import { PromptAudio } from "./StaticQuestionReview";
 import { useVerifyContext } from "../../../hooks/useVerifyContext";
 
 const SketchPad = dynamic(async () => (await import("./SketchPad")).default, {
@@ -43,11 +44,13 @@ import {
   buildResponse,
   createResponseAttemptId,
   INPUT_METHOD,
+  listBlockResponses,
 } from "../../../utils/studentResponses";
 import { useResponseRecorder } from "../../../hooks/useResponseRecorder";
 
 const ANSWER_BLOCK_TYPE = "answer";
 const ANSWER_INPUT_TEST_ID = "answer-input";
+const COMMON_ERROR_KEY = "status.error";
 
 /**
  * What to show for a grading result. Offline, typed answers are only
@@ -499,7 +502,82 @@ export function AnswerView({
   );
 }
 
-export default function AnswerComponent({
+function StaticAnswerReview({
+  className,
+  nodeKey,
+  wordIDs = [],
+  requestDefinition,
+  customPrompt,
+  promptMethod,
+  responseBlockId,
+}) {
+  const t = useTranslations("workbook");
+  const tCommon = useTranslations("common");
+  const { dictionary, grade } = React.useContext(UnitContext);
+  const parsed = React.useMemo(() => {
+    try {
+      const data = typeof grade?.data === "string" ? JSON.parse(grade.data) : grade?.data;
+      if (data != null && (typeof data !== "object" || Array.isArray(data))) {
+        throw new Error("Grade data must be an object");
+      }
+      return { data, error: false };
+    } catch (error) {
+      console.error("[StaticAnswerReview] Invalid saved grade data:", error);
+      return { data: null, error: true };
+    }
+  }, [grade?.data]);
+  const definitionMode = asksForDefinition(requestDefinition);
+  const block = parsed.data?.[responseBlockId || nodeKey];
+  const responses = listBlockResponses(block);
+  const heading = definitionMode
+    ? t("answerComponent.defaultPromptByWord")
+    : customPrompt || t("answerComponent.defaultPromptByDefinition");
+
+  if (parsed.error) {
+    return <Typography role="alert" color="error">{tCommon(COMMON_ERROR_KEY)}</Typography>;
+  }
+  if (!dictionary) {
+    return <Typography role="alert" color="error">{t("answerComponent.noDictionaryAvailable")}</Typography>;
+  }
+
+  return (
+    <div className={className}>
+      <ExerciseBlockCard blockType={ANSWER_BLOCK_TYPE} sx={{ my: 2 }}>
+        <Typography variant="subtitle1" component="p">{heading}</Typography>
+        <ol>
+          {wordIDs.map((wordId, index) => {
+            const word = dictionary?.[wordId];
+            const prompt = definitionMode ? word?.phrase : word?.definition;
+            const audio = definitionMode ? word?.audio?.[0] : word?.definitionAudio?.[0];
+            const response = responses.find((entry) => entry.key === String(index))?.record;
+            return (
+              <li key={`${wordId}-${index}`}>
+                {promptMethod?.[0] === "audio" ? (
+                  typeof audio === "string" && audio
+                    ? <PromptAudio key={audio} path={audio} />
+                    : <Typography role="alert" color="error">{t("answerComponent.audioNotAvailableParens")}</Typography>
+                ) : (
+                  <Typography>{prompt || t("customAIComponent.questionFallback", { id: wordId })}</Typography>
+                )}
+                {(response?.text || response?.transcript) && (
+                  <Typography>{t("customAIComponent.yourAnswer")}: {response.text || response.transcript}</Typography>
+                )}
+                {response?.reason && <Typography>{response.reason}</Typography>}
+              </li>
+            );
+          })}
+        </ol>
+      </ExerciseBlockCard>
+    </div>
+  );
+}
+
+export default function AnswerComponent(props) {
+  const { readOnly } = React.useContext(UnitContext);
+  return readOnly ? <StaticAnswerReview {...props} /> : <InteractiveAnswer {...props} />;
+}
+
+function InteractiveAnswer({
   className,
   format,
   nodeKey,
@@ -510,15 +588,14 @@ export default function AnswerComponent({
   promptMethod,
   responseBlockId,
 }) {
-  const { dictionary, grade, saveGrade, workbook, createGrade, readOnly, unit } =
+  const { dictionary, grade, saveGrade, workbook, createGrade, unit } =
     React.useContext(UnitContext);
   // Keep verify-context hook for parity (memory/personalization side effects).
   useVerifyContext();
   const blockDataKey = responseBlockId || nodeKey;
   const nailedIt = grade?.data?.[blockDataKey]?.nailedIt === true;
   return (
-    <div inert={readOnly ? true : undefined} aria-disabled={!!readOnly}>
-      <WorkbookBlockEnhancements blockId={nodeKey} nailedIt={nailedIt}>
+    <WorkbookBlockEnhancements blockId={nodeKey} nailedIt={nailedIt}>
         <AnswerView
           workbook={workbook}
           className={className}
@@ -535,8 +612,7 @@ export default function AnswerComponent({
           createGrade={createGrade}
           unitId={unit?.id}
         />
-      </WorkbookBlockEnhancements>
-    </div>
+    </WorkbookBlockEnhancements>
   );
 }
 

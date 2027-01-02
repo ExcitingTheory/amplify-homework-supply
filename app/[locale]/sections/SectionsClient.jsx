@@ -571,17 +571,17 @@ function Sections({ user }) {
             margin: "1rem auto",
           }}
         >
-          <div
-            style={{
-              margin: "0",
-              padding: "2rem",
-              flexGrow: "1",
-              minWidth: "min-content",
-              // center the text both horizontally and vertically
+          <Box
+            sx={{
+              m: 0,
+              p: { xs: 2, sm: 4 },
+              flexGrow: 1,
+              minWidth: 0,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              // maxWidth: '50rem'
+              flexWrap: "wrap",
+              gap: 1,
             }}
           >
             <Typography
@@ -593,7 +593,7 @@ function Sections({ user }) {
             >
               {t("sections.title")}&nbsp;
             </Typography>
-            <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+            <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 2 }}>
               {archivedCount > 0 && (
                 <FormControlLabel
                   control={
@@ -618,7 +618,7 @@ function Sections({ user }) {
                 &nbsp;{t("sections.createNew")}
               </Button>
             </Box>
-          </div>
+          </Box>
 
           {/* Instructor Dashboard with aggregate stats and leaderboards */}
           {canViewInstructorDashboard && (

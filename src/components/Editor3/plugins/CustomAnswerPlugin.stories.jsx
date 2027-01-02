@@ -22,7 +22,10 @@ import CustomAnswerPlugin, {
 } from "./CustomAnswerPlugin";
 import LanguageEditorTheme from "../config/LanguageEditorTheme";
 import { seedMockUnit } from "../../../../.storybook/__mocks__/aws-amplify-data";
-import { expect } from "storybook/test";
+import { expect, fn } from "storybook/test";
+import UnitContext from "../../../context/unitContext";
+import DictionaryContext from "../../../context/dictionaryContext";
+import CustomAnswerComponent from "../nodes/CustomAnswerNode/CustomAnswerComponent";
 
 export default {
   title: "✏️ Lesson Editor/Content Blocks/Custom Answer",
@@ -279,5 +282,51 @@ export const ReadOnlyWithCustomAnswer = {
     const editor = canvasElement.querySelector("[contenteditable]");
     expect(editor).not.toBeNull();
     expect(editor.getAttribute("contenteditable")).toBe("false");
+  },
+};
+
+export const ReviewerCustomAnswer = {
+  name: "Review: Custom Answer",
+  args: { saveGrade: fn() },
+  render: function ReviewerCustomAnswerStory({ saveGrade }) {
+    const unitContext = React.useContext(UnitContext);
+    const dictionaryContext = React.useContext(DictionaryContext);
+    return (
+      <UnitContext.Provider value={{
+        ...unitContext,
+        readOnly: true,
+        saveGrade,
+        grade: { id: "review-grade", data: {
+          "review-block": {
+            userResponse: "The sun provides energy.",
+            results: { "question-1": { score: 90, reason: "Good explanation." } },
+          },
+        } },
+      }}>
+        <DictionaryContext.Provider value={{
+          ...dictionaryContext,
+          questionBank: { "question-1": { prompt: "What powers photosynthesis?" } },
+        }}>
+          <CustomAnswerComponent
+            className={{ base: "custom-answer", focus: "focus" }}
+            nodeKey="review-node"
+            responseBlockId="review-block"
+            ids={["question-1"]}
+            direction="question-to-answer"
+            promptMethod={["text"]}
+          />
+        </DictionaryContext.Provider>
+      </UnitContext.Provider>
+    );
+  },
+  play: async ({ canvas, canvasElement, userEvent, args }) => {
+    const answer = await canvas.findByText(/The sun provides energy/);
+    await expect(canvas.getByText(/What powers photosynthesis/)).toBeInTheDocument();
+    await expect(canvas.getByText(/Good explanation/)).toBeInTheDocument();
+    await userEvent.click(answer);
+    await userEvent.keyboard("New answer");
+    await expect(answer).toHaveTextContent("The sun provides energy.");
+    await expect(canvasElement.querySelector("input, textarea, [contenteditable=true]")).toBeNull();
+    await expect(args.saveGrade).not.toHaveBeenCalled();
   },
 };

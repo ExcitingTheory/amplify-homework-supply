@@ -67,4 +67,17 @@ describe("ExerciseResponsePanel", () => {
       }),
     ).toBeDisabled();
   });
+
+  it("preserves the localized submit name and disabled behavior for compact controls", () => {
+    const onSubmit = vi.fn();
+    render(
+      <ExerciseResponsePanel submitLabel="Send answer" submitDisabled onSubmit={onSubmit}>
+        <div>Response</div>
+      </ExerciseResponsePanel>,
+    );
+    const submit = screen.getByRole("button", { name: "Send answer" });
+    expect(submit).toBeDisabled();
+    fireEvent.click(submit);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
 });

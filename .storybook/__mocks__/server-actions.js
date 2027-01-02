@@ -5,6 +5,8 @@
  * client environment. These stubs return plausible mock data.
  */
 
+import { MOCK_AUDIO_URL_1, MOCK_IMAGE_URL_1 } from "./media";
+
 // --- app/actions/section ---
 export async function joinSection(code) {
   return { success: true, sectionId: "mock-section-id" };
@@ -314,6 +316,34 @@ export async function listCommunityUnits() {
 }
 
 // --- app/actions/peerReview ---
+export async function getPeerReviewSubmissionUrls(roomId, keys) {
+  const urls = {
+    "private/story-learner/greeting.mp3": MOCK_AUDIO_URL_1,
+    "private/story-learner/farewell.jpg": MOCK_IMAGE_URL_1,
+  };
+  if (roomId !== "peer-room" || !keys.length || keys.length > 100) {
+    throw new Error("Invalid peer review attachment request");
+  }
+  return Object.fromEntries(keys.map((key) => {
+    if (!Object.hasOwn(urls, key)) {
+      throw new Error(`Unknown Storybook peer review attachment: ${key}`);
+    }
+    return [key, urls[key]];
+  }));
+}
+export async function loadPeerReview(roomId) {
+  return {
+    success: true,
+    room: { id: roomId, gradeId: "peer-grade", ownerId: "student-bob-sub" },
+    grade: { id: "peer-grade", unitID: "peer-unit", data: "{}" },
+    responses: [],
+    content: JSON.stringify({
+      root: { type: "root", version: 1, format: "", indent: 0, direction: null, children: [
+        { type: "paragraph", version: 1, format: "", indent: 0, direction: null, children: [] },
+      ] },
+    }),
+  };
+}
 export async function handleAIMention() {
   return { success: true };
 }

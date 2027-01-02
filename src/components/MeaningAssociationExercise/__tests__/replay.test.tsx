@@ -45,6 +45,7 @@ vi.mock("../../../utils/serverGrading", () => ({
 
 import MeaningAssociationExercise from "../index";
 import UnitContext from "../../../context/unitContext";
+import DictionaryContext from "../../../context/dictionaryContext";
 import { blockRefs } from "../../../utils/gradedBlocks";
 
 const completedGrade = {
@@ -93,6 +94,49 @@ function renderCompletedExercise(
 }
 
 describe("meaning association replay", () => {
+  it("displays unfinished modes without enabling answer or replay controls in review mode", () => {
+    const saveGrade = vi.fn();
+    render(
+      <UnitContext.Provider value={{ grade: { id: "grade-1", data: "{}" }, retryEnabled: true, readOnly: true, saveGrade } as any}>
+        <MeaningAssociationExercise nodeKey="meaning-block" wordIDs={[]} />
+      </UnitContext.Provider>,
+    );
+    expect(screen.getByText("studentResponses.noMatchingAttemptsAvailable")).toBeInTheDocument();
+    expect(screen.queryByTestId("learn-mode")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Replay" })).not.toBeInTheDocument();
+    expect(saveGrade).not.toHaveBeenCalled();
+  });
+
+  it("shows saved attempts as display-only text", () => {
+    const grade = {
+      id: "grade-1",
+      data: { "meaning-block": { learn: { attemptedAnswers: { word1: ["word2"] } } } },
+    };
+    const saveGrade = vi.fn();
+    render(
+      <DictionaryContext.Provider value={{ wordMapId: {
+        word1: { definition: "A cell structure" },
+        word2: { phrase: "nucleus" },
+      } } as any}>
+        <UnitContext.Provider value={{ grade, readOnly: true, saveGrade } as any}>
+          <MeaningAssociationExercise nodeKey="meaning-block" wordIDs={[]} />
+        </UnitContext.Provider>
+      </DictionaryContext.Provider>,
+    );
+    expect(screen.getByText("A cell structure: nucleus")).toBeInTheDocument();
+    expect(screen.queryByTestId("learn-mode")).not.toBeInTheDocument();
+    expect(saveGrade).not.toHaveBeenCalled();
+  });
+
+  it("does not offer replay for a completed exercise in review mode", () => {
+    render(
+      <UnitContext.Provider value={{ grade: completedGrade, retryEnabled: true, readOnly: true, saveGrade: vi.fn() } as any}>
+        <MeaningAssociationExercise nodeKey="meaning-block" wordIDs={[]} />
+      </UnitContext.Provider>,
+    );
+    expect(screen.queryByRole("button", { name: "Replay" })).not.toBeInTheDocument();
+  });
+
   it("keeps every completed mode read-only when replay is disabled", () => {
     renderCompletedExercise(false);
 

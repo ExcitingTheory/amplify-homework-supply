@@ -3376,6 +3376,7 @@
     "legacy": "Gespeichert, bevor vollständige Antworten aufbewahrt wurden",
     "block": "Übung {n}",
     "noAnswers": "Für diesen Versuch wurden keine Antworten gespeichert.",
+    "noMatchingAttemptsAvailable": "Keine Zuordnungsversuche verfügbar.",
     "loading": "Antworten werden geladen…",
     "loadError": "Die Antworten konnten nicht geladen werden.",
     "strokeOrderAlt": "Zeichnung mit {count, plural, one {# Strich} other {# Strichen}}, in Zeichenreihenfolge nummeriert",

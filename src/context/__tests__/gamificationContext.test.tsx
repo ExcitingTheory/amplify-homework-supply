@@ -437,6 +437,33 @@ describe('GamificationProvider', () => {
 
   // ==== ContentLock ====
   describe('ContentLock domain', () => {
+    it('subscribes only for a learner and clears locks when the learner changes', () => {
+      const client = createMockClient({
+        Unit: [{ id: 'unit-1', status: 'PUBLISHED', requiredXP: 500, _version: 1 }],
+      })
+      const observeUnit = vi.spyOn(client.models.Unit, 'observeQuery')
+      const provider = (studentId: string) => (
+        <GamificationProvider client={client} studentId={studentId}>
+          <ContentLockConsumer />
+        </GamificationProvider>
+      )
+      const { rerender } = render(provider(''))
+      expect(observeUnit).not.toHaveBeenCalled()
+      expect(screen.getByTestId('lock-loading').textContent).toBe('false')
+
+      rerender(provider('s1'))
+      expect(observeUnit).toHaveBeenCalledTimes(1)
+      expect(screen.getByTestId('is-locked-unit1').textContent).toBe('true')
+
+      rerender(provider(''))
+      expect(screen.getByTestId('lock-count').textContent).toBe('0')
+      expect(screen.getByTestId('lock-loading').textContent).toBe('false')
+
+      rerender(provider('s1'))
+      expect(observeUnit).toHaveBeenCalledTimes(2)
+      expect(screen.getByTestId('is-locked-unit1').textContent).toBe('true')
+    })
+
     it('evaluates completion separately for the selected section and fails closed without data', () => {
       const client = createMockClient({
         Unit: [{ id: 'unit-1', status: 'PUBLISHED', requiredModuleCompletion: 80, _version: 1 }],

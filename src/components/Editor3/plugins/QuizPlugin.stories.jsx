@@ -4,7 +4,7 @@
  */
 
 import React from "react";
-import { within, waitFor } from "storybook/test";
+import { fn, within, waitFor } from "storybook/test";
 import { expect } from "storybook/test";
 import { userEvent } from "storybook/test";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
@@ -20,7 +20,9 @@ import { AutoLinkNode, LinkNode } from "@lexical/link";
 import { Button } from "@mui/material";
 
 import QuizPlugin, { INSERT_QUIZ_COMMAND, QuizNode } from "./QuizPlugin";
+import QuestionBlockRo from "../components/QuizComponent";
 import LanguageEditorTheme from "../config/LanguageEditorTheme";
+import UnitContext from "../../../context/unitContext";
 import {
   seedMockUnit,
   clearMockData,
@@ -314,5 +316,40 @@ export const ReadOnlyWithQuiz = {
       },
       { timeout: 5000 },
     );
+  },
+};
+
+export const ReviewerQuiz = {
+  name: "Review: Locked Quiz",
+  args: { saveGrade: fn() },
+  render: ({ saveGrade }) => (
+    <UnitContext.Provider value={{
+      readOnly: true,
+      saveGrade,
+      grade: {
+        id: "review-grade",
+        data: {
+          "review-quiz": {
+            attemptedAnswers: { 0: "Paris" },
+            correctAnswers: { 0: "Paris" },
+            accuracy: 100,
+            percentComplete: 100,
+          },
+        },
+      },
+    }}>
+      <QuestionBlockRo nodeKey="review-quiz" data={sampleQuizState.root.children[2].data} />
+    </UnitContext.Provider>
+  ),
+  play: async ({ canvas, userEvent, args }) => {
+    const paris = await canvas.findByRole("checkbox", { name: /Paris/ });
+    const london = canvas.getByRole("checkbox", { name: /London/ });
+    await expect(paris).toBeChecked();
+    await expect(paris).toBeDisabled();
+    await expect(london).toBeDisabled();
+    await userEvent.click(canvas.getByText("London"));
+    await expect(london).not.toBeChecked();
+    await expect(paris).toBeChecked();
+    await expect(args.saveGrade).not.toHaveBeenCalled();
   },
 };

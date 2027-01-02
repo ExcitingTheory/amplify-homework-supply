@@ -64,6 +64,7 @@ export default function FirstRunChecklist({
         close(false);
       }}
       anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+      sx={{ zIndex: (theme) => theme.zIndex.drawer - 1 }}
     >
       <Alert
         severity="info"

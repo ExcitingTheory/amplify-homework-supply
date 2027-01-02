@@ -43,6 +43,13 @@ import { revokeCollabAccessForSubs } from "./collabRevoke";
 import { gradeOwnerIdentifiers } from "./gradeResponseOwnership";
 import { runGradeAction, type GradeCaller } from "./gradeWrites";
 import { createGradeStore } from "./gradeStore";
+import { readPeerReview } from "./peerReviewAccess";
+import { createPeerReviewReadStore } from "./peerReviewStore";
+import { createPeerReview, type SectionMember } from "./peerReviewCreation";
+import { joinPeerReview } from "./peerReviewJoin";
+import { bindPeerReviewStorageIdentity } from "./peerReviewStorageIdentity";
+import { authorizePeerReviewSubmissionKeys } from "./peerReviewFiles";
+import { getPeerReviewRecord } from "./peerReviewPointReads";
 import {
   createNotification,
   createNotificationsForRecipients,
@@ -54,6 +61,8 @@ import {
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
 import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
 import { SSMClient, GetParameterCommand } from "@aws-sdk/client-ssm";
+import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import * as crypto from "crypto";
 import {
   MAX_RETRY_ATTEMPTS,
@@ -78,6 +87,26 @@ import { isAllowedSubmissionKey } from "./submissionKeys";
 
 // Cache for User Pool ID discovery
 let cachedUserPoolId: string | null = null;
+const peerReviewDynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+
+async function getPeerReviewAccessRecord(kind: "room" | "grade", id: string) {
+  const tableName = kind === "room"
+    ? process.env.PEER_REVIEW_ROOM_TABLE_NAME
+    : process.env.PEER_REVIEW_GRADE_TABLE_NAME;
+  return getPeerReviewRecord((command) => peerReviewDynamo.send(command), tableName, id);
+}
+
+async function getPeerReviewResponseRecord(id: string) {
+  return getPeerReviewRecord(
+    (command) => peerReviewDynamo.send(command),
+    process.env.PEER_REVIEW_RESPONSE_TABLE_NAME,
+    id,
+  );
+}
+
+function peerReviewReadStore() {
+  return createPeerReviewReadStore((request) => getClient().graphql(request), getPeerReviewAccessRecord);
+}
 
 // Cold-start cache for CloudFront signing credentials
 let cfPrivateKey: string | null = null;
@@ -489,32 +518,6 @@ const UPDATE_ASSIGNMENT_GRADE_SUMMARY = /* GraphQL */ `
 `;
 
 // Peer Review GraphQL operations
-const GET_GRADE = /* GraphQL */ `
-  query GetGrade($id: ID!) {
-    getGrade(id: $id) {
-      id
-      _version
-      _lastChangedAt
-      _deleted
-      sectionID
-      owner
-    }
-  }
-`;
-
-const UPDATE_GRADE = /* GraphQL */ `
-  mutation UpdateGrade($input: UpdateGradeInput!) {
-    updateGrade(input: $input) {
-      id
-      _version
-      _lastChangedAt
-      _deleted
-      reviewRoomId
-      peerReviewGroup
-    }
-  }
-`;
-
 const CREATE_HOMEWORK_ROOM = /* GraphQL */ `
   mutation CreateHomeworkRoom($input: CreateHomeworkRoomInput!) {
     createHomeworkRoom(input: $input) {
@@ -535,7 +538,7 @@ const CREATE_HOMEWORK_ROOM = /* GraphQL */ `
 
 const LIST_HOMEWORK_ROOMS_BY_CODE = /* GraphQL */ `
   query ListHomeworkRoomsByCode($code: String!) {
-    listHomeworkRooms(filter: { code: { eq: $code } }) {
+    listHomeworkRoomByCode(code: $code, limit: 2) {
       items {
         id
         _version
@@ -549,33 +552,19 @@ const LIST_HOMEWORK_ROOMS_BY_CODE = /* GraphQL */ `
         peerGroup
         invitedUserIds
       }
+      nextToken
     }
   }
 `;
 
 const UPDATE_HOMEWORK_ROOM = /* GraphQL */ `
-  mutation UpdateHomeworkRoom($input: UpdateHomeworkRoomInput!) {
-    updateHomeworkRoom(input: $input) {
+  mutation UpdateHomeworkRoom($input: UpdateHomeworkRoomInput!, $condition: ModelHomeworkRoomConditionInput) {
+    updateHomeworkRoom(input: $input, condition: $condition) {
       id
       _version
       _lastChangedAt
       _deleted
       invitedUserIds
-    }
-  }
-`;
-
-const LIST_GRADES_BY_SECTION = /* GraphQL */ `
-  query ListGradesBySection($filter: ModelGradeFilterInput) {
-    listGrades(filter: $filter) {
-      items {
-        id
-        _version
-        _lastChangedAt
-        _deleted
-        sectionID
-        owner
-      }
     }
   }
 `;
@@ -847,6 +836,25 @@ export const handler: Handler = async (event: any, context: any) => {
   const operationName = event.info?.fieldName || event.fieldName;
   const args = event.arguments || {};
 
+  if (operationName === "bindPeerReviewStorageIdentity") {
+    const gradeStore = createGradeStore((request) => getClient().graphql(request));
+    await bindPeerReviewStorageIdentity(
+      {
+        ...gradeStore,
+        getGrade: async (id) =>
+          (await getPeerReviewAccessRecord("grade", id)) as import("./gradeWrites").StoredGrade | null,
+      },
+      args.gradeId,
+      event.identity ?? {},
+      {
+        identityPoolId: process.env.IDENTITY_POOL_ID ?? "",
+        userPoolId: process.env.USER_POOL_ID ?? "",
+        region: process.env.AWS_REGION ?? "",
+      },
+    );
+    return true;
+  }
+
   if (!operationName) {
     console.error(
       "[Section Handler] No operation name found in event:",
@@ -942,6 +950,7 @@ export const handler: Handler = async (event: any, context: any) => {
           args,
           userId,
           username || userId,
+          claims,
           groupManager,
         );
       case "joinPeerReview":
@@ -949,6 +958,7 @@ export const handler: Handler = async (event: any, context: any) => {
           args,
           userId,
           username || userId,
+          claims,
           groupManager,
         );
       case "getStudentSubmissionUrl":
@@ -956,6 +966,50 @@ export const handler: Handler = async (event: any, context: any) => {
       case "getStudentSubmissionUrls":
         return await handleGetStudentSubmissionUrls(args, userId, claims);
       case "gradeAction":
+        if (args.action === "peerReviewSubmissionUrls") {
+          const input =
+            typeof args.args === "string" ? JSON.parse(args.args) : args.args;
+          if (!input || typeof input.roomId !== "string") {
+            throw new Error("Invalid peer review room");
+          }
+          const keys = await authorizePeerReviewSubmissionKeys(
+            peerReviewReadStore(),
+            input.roomId,
+            userId,
+            input.submissionKeys,
+            getPeerReviewResponseRecord,
+          );
+          const signer = await loadCloudFrontSigner();
+          const expiresAt = Math.floor((Date.now() + 5 * 60 * 1000) / 1000);
+          return keys.map((key) => ({
+            key,
+            url: signCFUrl(
+              `https://${signer.cdnDomain}/${key}`,
+              signer.privateKey,
+              signer.keyPairId,
+              expiresAt,
+            ),
+          }));
+        }
+        if (args.action === "readPeerReview") {
+          const input =
+            typeof args.args === "string" ? JSON.parse(args.args) : args.args;
+          if (
+            !input ||
+            typeof input !== "object" ||
+            typeof input.roomId !== "string" ||
+            input.roomId.length === 0 ||
+            input.roomId.length > 200
+          ) {
+            throw new Error("Invalid peer review room");
+          }
+          const { room, grade, responses } = await readPeerReview(
+            peerReviewReadStore(),
+            input.roomId,
+            userId,
+          );
+          return { room, grade, responses };
+        }
         return await runGradeAction(
           createGradeStore((request) => getClient().graphql(request)),
           gradeActionCaller(userId, username, claims),
@@ -1686,281 +1740,120 @@ async function handleListSectionStudents(
 // PEER REVIEW HANDLERS
 // ========================================================================
 
+async function listPeerReviewMembers(
+  groupManager: GroupManager,
+  sectionId: string,
+): Promise<SectionMember[]> {
+  const users = await groupManager.listLearnersInSection(sectionId);
+  return users.map((user): SectionMember => {
+    const attrs = user.Attributes || [];
+    const sub = attrs.find((attr: { Name?: string }) => attr.Name === "sub")?.Value;
+    if (!sub) throw new Error("Section member has no subject ID");
+    return {
+      sub,
+      username: user.Username,
+      email: attrs.find((attr: { Name?: string }) => attr.Name === "email")?.Value,
+    };
+  });
+}
+
 /**
  * Creates a peer review room.
  *
- * 1. Verifies the caller owns the Grade
- * 2. Creates a Cognito group `review-{roomId}-peers`
- * 3. Adds invited users to the group (validates same section)
- * 4. Creates HomeworkRoom record with join code
- * 5. Updates Grade with reviewRoomId and peerReviewGroup
+ * Verifies the grade owner or section instructor, resolves invited learners
+ * to Cognito subject IDs, and links the room to the grade.
  */
 async function handleCreatePeerReviewRoom(
   args: any,
   userId: string,
   username: string,
+  claims: Record<string, any>,
   groupManager: GroupManager,
 ): Promise<string> {
   const { gradeId, invitedUserIds } = args;
   const client = getClient();
+  const gradeStore = createGradeStore((request) => client.graphql(request));
+  const readStore = peerReviewReadStore();
+  let reviewers: string[] = [];
+  const result = await createPeerReview({
+    getGrade: gradeStore.getGrade,
+    updateGrade: gradeStore.updateGrade,
+    getRoom: readStore.getRoom,
+    listMembers: (sectionId) => listPeerReviewMembers(groupManager, sectionId),
+    async createRoom(input) {
+      const { data, errors } = await client.graphql({
+        query: CREATE_HOMEWORK_ROOM,
+        variables: { input },
+      });
+      if (errors?.length || !data?.createHomeworkRoom?.id) {
+        throw new Error(errors?.[0]?.message || "Failed to create peer review room");
+      }
+      reviewers = input.invitedUserIds;
+    },
+  }, gradeActionCaller(userId, username, claims), gradeId, invitedUserIds ?? []);
 
-  try {
-    // 1. Fetch grade and verify ownership
-    const { data: gradeData, errors: gradeErrors } = await client.graphql({
-      query: GET_GRADE,
-      variables: { id: gradeId },
-    });
-
-    if (gradeErrors || !gradeData?.getGrade) {
-      throw new Error(`Grade ${gradeId} not found`);
-    }
-
-    const grade = gradeData.getGrade;
-    if (grade.owner !== userId && grade.owner !== username) {
-      throw new Error("Only the grade owner can create a peer review room");
-    }
-
-    const sectionId = grade.sectionID;
-
-    // 2. Generate room ID and join code
-    const roomId = crypto.randomUUID();
-    const code = Math.random().toString(36).substring(2, 8).toUpperCase();
-    const peerGroupName = `review-${roomId}-peers`;
-
-    // 3. Create Cognito group for peers
+  if (reviewers.length > 0) {
     try {
-      await groupManager.createPeerReviewGroup(roomId);
-    } catch (groupError) {
-      console.error("[PeerReview] Failed to create Cognito group:", groupError);
-      // Continue — group auth is additive, room still works via invitedUserIds check
+      await createNotificationsForRecipients(client, reviewers, {
+        type: "PEER_REVIEW_INVITE",
+        title: "Peer Review Invitation",
+        body: `${username} invited you to review their work. Code: ${result.code}`,
+        linkPath: `/review/${result.roomId}`,
+        linkLabel: "Join Review",
+        referenceId: result.roomId,
+        referenceType: "HomeworkRoom",
+        senderName: username,
+        metadata: { roomId: result.roomId, code: result.code, gradeId },
+      });
+    } catch (error) {
+      console.warn("[PeerReview] Notification creation failed:", error);
     }
-
-    // 4. Validate invited users are in the same section and add to group
-    const validInvites: string[] = [];
-    if (invitedUserIds && invitedUserIds.length > 0 && sectionId) {
-      for (const invitedUserId of invitedUserIds) {
-        const isSameSection = await isUserInSection(
-          client,
-          invitedUserId,
-          sectionId,
-        );
-        if (isSameSection) {
-          validInvites.push(invitedUserId);
-          try {
-            await groupManager.addToPeerReviewGroup(invitedUserId, roomId);
-          } catch (err) {
-            console.warn(
-              `[PeerReview] Failed to add ${invitedUserId} to group:`,
-              err,
-            );
-          }
-        } else {
-          console.warn(
-            `[PeerReview] Skipping ${invitedUserId} — not in section ${sectionId}`,
-          );
-        }
-      }
-    }
-
-    // 5. Create HomeworkRoom
-    const { data: roomData, errors: roomErrors } = await client.graphql({
-      query: CREATE_HOMEWORK_ROOM,
-      variables: {
-        input: {
-          id: roomId,
-          gradeId,
-          ownerId: userId,
-          sectionID: sectionId || null,
-          status: "OPEN",
-          code,
-          peerGroup: peerGroupName,
-          invitedUserIds: validInvites,
-        },
-      },
-    });
-
-    if (roomErrors || !roomData?.createHomeworkRoom) {
-      console.error("[PeerReview] Failed to create room:", roomErrors);
-      throw new Error("Failed to create peer review room");
-    }
-
-    // 6. Update Grade with room reference
-    await client.graphql({
-      query: UPDATE_GRADE,
-      variables: {
-        input: {
-          id: gradeId,
-          reviewRoomId: roomId,
-          peerReviewGroup: peerGroupName,
-          _version: grade._version ?? 1,
-        },
-      },
-    });
-
-    // 7. Create notifications for invited users
-    if (validInvites.length > 0) {
-      try {
-        await createNotificationsForRecipients(client, validInvites, {
-          type: "PEER_REVIEW_INVITE",
-          title: "Peer Review Invitation",
-          body: `${username} invited you to review their work. Code: ${code}`,
-          linkPath: `/review/${roomId}`,
-          linkLabel: "Join Review",
-          referenceId: roomId,
-          referenceType: "HomeworkRoom",
-          senderName: username,
-          metadata: { roomId, code, gradeId },
-        });
-      } catch (err) {
-        console.warn("[PeerReview] Notification creation failed:", err);
-      }
-    }
-
-    return JSON.stringify({
-      success: true,
-      roomId,
-      code,
-      invitedCount: validInvites.length,
-      skippedCount: (invitedUserIds?.length || 0) - validInvites.length,
-      message: `Peer review room created with code ${code}`,
-    });
-  } catch (error) {
-    console.error("[Create Peer Review Room Error]:", error);
-    throw error;
   }
+  return JSON.stringify(result);
 }
 
 /**
  * Joins a peer review room via join code.
  *
- * 1. Looks up HomeworkRoom by code
- * 2. Validates room is open
- * 3. Validates caller is in the same section as the room's Grade
- * 4. Adds caller to invitedUserIds and Cognito group
+ * Verifies section membership and updates both room and grade access.
  */
 async function handleJoinPeerReview(
   args: any,
   userId: string,
   username: string,
+  claims: Record<string, any>,
   groupManager: GroupManager,
 ): Promise<string> {
   const { code } = args;
   const client = getClient();
-
-  try {
-    // 1. Look up room by code
-    const { data: listData, errors: lookupErrors } = await client.graphql({
-      query: LIST_HOMEWORK_ROOMS_BY_CODE,
-      variables: { code },
-    });
-
-    if (lookupErrors || !listData?.listHomeworkRooms?.items?.length) {
-      throw new Error(`No peer review room found with code ${code}`);
-    }
-
-    const room = listData.listHomeworkRooms.items[0];
-
-    // 2. Validate room is not closed
-    if (room.status === "REVIEW_COMPLETE") {
-      throw new Error("This peer review session has ended");
-    }
-
-    // 3. Prevent self-join by owner
-    if (room.ownerId === userId || room.ownerId === username) {
-      throw new Error("You cannot join your own review room");
-    }
-
-    // 4. Check if already joined
-    const existingInvites: string[] = room.invitedUserIds || [];
-    if (
-      existingInvites.includes(userId) ||
-      existingInvites.includes(username)
-    ) {
-      return JSON.stringify({
-        success: true,
-        roomId: room.id,
-        alreadyJoined: true,
-        message: "You have already joined this review room",
+  const gradeStore = createGradeStore((request) => client.graphql(request));
+  const result = await joinPeerReview({
+    async findRooms(roomCode) {
+      const { data, errors } = await client.graphql({
+        query: LIST_HOMEWORK_ROOMS_BY_CODE,
+        variables: { code: roomCode },
       });
-    }
-
-    // 5. Validate same section
-    if (room.sectionID) {
-      const isSameSection = await isUserInSection(
-        client,
-        userId,
-        room.sectionID,
-      );
-      if (!isSameSection) {
-        throw new Error(
-          "You must be in the same class section to join this review",
-        );
+      if (errors?.length || !data?.listHomeworkRoomByCode) {
+        throw new Error(errors?.[0]?.message || "Review room lookup failed");
       }
-    }
-
-    // 6. Add to Cognito group
-    if (room.peerGroup) {
-      try {
-        await groupManager.addToPeerReviewGroup(
-          username,
-          room.id.replace("review-", "").replace("-peers", ""),
-        );
-      } catch (err) {
-        console.warn(
-          `[PeerReview] Failed to add ${username} to Cognito group:`,
-          err,
-        );
+      if (data.listHomeworkRoomByCode.nextToken) throw new Error("Review code is ambiguous");
+      return (data.listHomeworkRoomByCode.items ?? []).filter(Boolean);
+    },
+    getGrade: gradeStore.getGrade,
+    updateGrade: gradeStore.updateGrade,
+    listMembers: (sectionId) => listPeerReviewMembers(groupManager, sectionId),
+    async updateRoom(input, version) {
+      const guard = versionGuard(version);
+      const { data, errors } = await client.graphql({
+        query: UPDATE_HOMEWORK_ROOM,
+        variables: { input: { ...input, _version: guard.nextVersion }, condition: guard.condition },
+      });
+      if (errors?.length || !data?.updateHomeworkRoom?.id) {
+        throw new Error(errors?.[0]?.message || "Review room update failed");
       }
-    }
-
-    // 7. Update invitedUserIds on the room
-    const updatedInvites = [...existingInvites, userId];
-    await client.graphql({
-      query: UPDATE_HOMEWORK_ROOM,
-      variables: {
-        input: {
-          id: room.id,
-          invitedUserIds: updatedInvites,
-          _version: room._version ?? 1,
-        },
-      },
-    });
-
-    return JSON.stringify({
-      success: true,
-      roomId: room.id,
-      gradeId: room.gradeId,
-      message: `Successfully joined peer review room`,
-    });
-  } catch (error) {
-    console.error("[Join Peer Review Error]:", error);
-    throw error;
-  }
-}
-
-/**
- * Checks if a user has a Grade in the given section (same-section validation).
- */
-async function isUserInSection(
-  client: any,
-  userId: string,
-  sectionID: string,
-): Promise<boolean> {
-  try {
-    const { data } = await client.graphql({
-      query: LIST_GRADES_BY_SECTION,
-      variables: {
-        filter: {
-          sectionID: { eq: sectionID },
-          owner: { eq: userId },
-        },
-      },
-    });
-    return (data?.listGrades?.items?.length || 0) > 0;
-  } catch (error) {
-    console.warn(`[PeerReview] Section check failed for ${userId}:`, error);
-    return false;
-  }
+    },
+  }, gradeActionCaller(userId, username, claims), typeof code === "string" ? code.trim().toUpperCase() : "");
+  return JSON.stringify(result);
 }
 
 // ========================================================================

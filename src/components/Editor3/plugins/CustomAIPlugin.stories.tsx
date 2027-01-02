@@ -23,6 +23,9 @@ import CustomAIPlugin, {
 import LanguageEditorTheme from "../config/LanguageEditorTheme";
 import { seedMockUnit } from "../../../../.storybook/__mocks__/aws-amplify-data";
 import { expect } from "storybook/test";
+import UnitContext from "../../../context/unitContext";
+import DictionaryContext from "../../../context/dictionaryContext";
+import CustomAIComponent from "../nodes/CustomAINode/CustomAIComponent";
 
 export default {
   title: "✏️ Lesson Editor/Content Blocks/Custom AI",
@@ -348,6 +351,46 @@ export const StudentMultiInput = {
     const editor = canvasElement.querySelector("[contenteditable]");
     expect(editor).not.toBeNull();
     expect(editor!.getAttribute("contenteditable")).toBe("false");
+  },
+};
+
+export const DisplayOnlyReview = {
+  name: "Review: Display Only",
+  render: function DisplayOnlyReviewStory() {
+    const unitContext = React.useContext(UnitContext);
+    const dictionaryContext = React.useContext(DictionaryContext);
+    return (
+      <UnitContext.Provider value={{
+        ...unitContext,
+        readOnly: true,
+        grade: { id: "review-grade", data: {
+          "review-block": {
+            userResponse: "Plants use light to make food.",
+            results: { "question-1": { score: 90, reason: "Good explanation." } },
+          },
+        } },
+      }}>
+        <DictionaryContext.Provider value={{
+          ...dictionaryContext,
+          questionBank: { "question-1": { prompt: "How do plants use light?" } },
+        }}>
+          <CustomAIComponent
+            className={{ base: "custom-ai", focus: "focus" }}
+            format=""
+            nodeKey="review-node"
+            responseBlockId="review-block"
+            ids={["question-1"]}
+            inputMode="text"
+            criteria=""
+            allowedInput={["text"]}
+          />
+        </DictionaryContext.Provider>
+      </UnitContext.Provider>
+    );
+  },
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    expect(canvasElement.textContent).toContain("Plants use light to make food.");
+    expect(canvasElement.querySelector("input, textarea, button, [contenteditable=true]")).toBeNull();
   },
 };
 

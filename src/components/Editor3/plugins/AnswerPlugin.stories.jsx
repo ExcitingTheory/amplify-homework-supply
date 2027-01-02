@@ -25,6 +25,8 @@ import AnswerPlugin, {
 } from "./AnswerPlugin";
 import LanguageEditorTheme from "../config/LanguageEditorTheme";
 import { AudioPlayerProvider } from "../context/AudioPlayerContext";
+import UnitContext from "../../../context/unitContext";
+import AnswerComponent from "../components/AnswerComponent";
 import { seedMockUnit } from "../../../../.storybook/__mocks__/aws-amplify-data";
 
 export default {
@@ -38,6 +40,38 @@ export default {
 
 const onError = (error) => {
   console.error(error);
+};
+
+export const DisplayOnlyReview = {
+  name: "Review: Display Only",
+  render: function DisplayOnlyReviewStory() {
+    const unitContext = React.useContext(UnitContext);
+    return (
+      <UnitContext.Provider value={{
+        ...unitContext,
+        readOnly: true,
+        dictionary: { "word-1": { phrase: "Bonjour", definition: "Hello" } },
+        grade: { id: "review-grade", data: {
+          "review-block": { feedback: { 0: { answer: true, reason: "Correct greeting" } } },
+        } },
+      }}>
+        <AnswerComponent
+          className="answer-review"
+          nodeKey="review-node"
+          responseBlockId="review-block"
+          wordIDs={["word-1"]}
+          requestDefinition={true}
+          promptMethod={["text"]}
+        />
+      </UnitContext.Provider>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    expect(canvasElement.textContent).toContain("Bonjour");
+    expect(canvasElement.textContent).toContain("Correct greeting");
+    expect(canvasElement.textContent).not.toContain("Hello");
+    expect(canvasElement.querySelector("input, textarea, button, [contenteditable=true]")).toBeNull();
+  },
 };
 
 function InsertAnswerButton() {

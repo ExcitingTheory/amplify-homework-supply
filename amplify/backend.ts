@@ -1557,6 +1557,24 @@ backend.sectionHandler.addEnvironment(
   backend.auth.resources.userPool.userPoolId,
 );
 backend.sectionHandler.addEnvironment(
+  "IDENTITY_POOL_ID",
+  backend.auth.resources.cfnResources.cfnIdentityPool.ref,
+);
+for (const [environmentName, tableName] of [
+  ["PEER_REVIEW_GRADE_TABLE_NAME", "Grade"],
+  ["PEER_REVIEW_ROOM_TABLE_NAME", "HomeworkRoom"],
+  ["PEER_REVIEW_RESPONSE_TABLE_NAME", "GradeResponse"],
+] as const) {
+  const table = backend.data.resources.tables[tableName];
+  backend.sectionHandler.addEnvironment(environmentName, table.tableName);
+  backend.sectionHandler.resources.lambda.addToRolePolicy(
+    new PolicyStatement({
+      actions: ["dynamodb:GetItem"],
+      resources: [table.tableArn],
+    }),
+  );
+}
+backend.sectionHandler.addEnvironment(
   "API_ENDPOINT",
   backend.data.resources.cfnResources.cfnGraphqlApi.attrGraphQlUrl,
 );

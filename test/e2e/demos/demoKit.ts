@@ -13,13 +13,12 @@ import { login, suppressKnownErrors, type TestUser } from "../journeys/helpers";
 import { QUICK_LOGIN_USERS } from "../../../src/utils/quickLoginUsers";
 import { FrameCapture } from "./demoCapture";
 import { easeElementScroll, easeIntoView, easeScrollBy, installDemoCursor } from "./demoCursor";
+import { recordingSettings, VIDEO_SIZE } from "./recordingConfig.cjs";
 
-export const VIDEO_SIZE = { width: 1920, height: 1080 } as const;
+export { VIDEO_SIZE };
 
-export const DEMO_OUTPUT_DIR = resolve(
-  __dirname,
-  "../../../test-results/demos",
-);
+const { theme: DEMO_THEME, outputDir: DEMO_OUTPUT_DIR } = recordingSettings();
+export { DEMO_OUTPUT_DIR };
 
 /**
  * Frame rate of the finished MP4. Chromium's screencast of these pages runs
@@ -106,8 +105,8 @@ export interface Demo {
    * with an optional label, since a keystroke is otherwise invisible in the video.
    */
   shortcut(keys: string, label?: string): Promise<void>;
-  /** Ease the element into view if it is not already comfortably visible. */
-  reveal(target: Locator, options?: { block?: "center" | "start" }): Promise<void>;
+  /** Frame the whole active panel; pointer actions only scroll when needed. */
+  reveal(target: Locator, options?: { block?: "center" | "start"; onlyIfNeeded?: boolean }): Promise<void>;
   /** Ease whatever scrolls under the pointer (or the page) by some pixels. */
   scroll(deltaY: number, options?: { at?: Locator }): Promise<void>;
   /** Ease one specific scrolling element (a list, a panel) by some pixels. */
@@ -191,7 +190,7 @@ async function signInIfNeeded(page: Page, user: TestUser, startPath: string): Pr
   const quickLogin = page.getByRole("button", { name: /^Sign in as /i }).first();
   const usernameInput = page.locator('input[name="username"]');
   const initialState = await Promise.any([
-    page.locator("#user-button").waitFor({ state: "visible", timeout: 20_000 }).then(() => "signed-in" as const),
+    page.locator("#user-button").waitFor({ state: "attached", timeout: 20_000 }).then(() => "signed-in" as const),
     quickLogin.waitFor({ state: "visible", timeout: 20_000 }).then(() => "quick-login" as const),
     usernameInput.waitFor({ state: "visible", timeout: 20_000 }).then(() => "login-form" as const),
   ]);
@@ -252,7 +251,7 @@ export function recordingContextOptions(size: { width: number; height: number } 
     viewport: { ...size },
     deviceScaleFactor: 1,
     ignoreHTTPSErrors: true,
-    colorScheme: "light",
+    colorScheme: DEMO_THEME,
     serviceWorkers: "allow",
     locale: "en-US",
   };
@@ -260,6 +259,14 @@ export function recordingContextOptions(size: { width: number; height: number } 
 
 /** Prepares a context for recording: first-run banner off, pointer installed. */
 export async function prepareRecordingContext(context: BrowserContext): Promise<void> {
+  await context.addCookies([{
+    name: "mui-color-scheme",
+    value: DEMO_THEME,
+    url: process.env.BASE_URL || "https://localhost:3000",
+  }]);
+  await context.addInitScript((theme) => {
+    window.localStorage.setItem("mui-mode", theme);
+  }, DEMO_THEME);
   // The first-run checklist mounts a banner after reading localStorage, which
   // shifts the page under the recording and can land mid-interaction. A demo
   // is not a first run, so mark it done before anything loads.
@@ -452,11 +459,12 @@ export class DemoSession implements Demo {
     }
   }
 
-  async reveal(target: Locator, options: { block?: "center" | "start" } = {}) {
+  async reveal(target: Locator, options: { block?: "center" | "start"; onlyIfNeeded?: boolean } = {}) {
     await target.waitFor({ state: "visible" });
     const startMs = this.capture.now();
     const moved = await target.evaluate(easeIntoView, {
       block: options.block ?? "center",
+      onlyIfNeeded: options.onlyIfNeeded,
       marginTop: VIEW_MARGIN.top,
       marginBottom: VIEW_MARGIN.bottom,
       pace: this.pace,
@@ -504,7 +512,7 @@ export class DemoSession implements Demo {
   }
 
   async hover(target: Locator, options: { dwellMs?: number; position?: { x: number; y: number } } = {}) {
-    await this.reveal(target);
+    await this.reveal(target, { onlyIfNeeded: true });
     const box = await this.stableBox(target);
     const point = options.position
       ? { x: box.x + options.position.x, y: box.y + options.position.y }
@@ -514,7 +522,7 @@ export class DemoSession implements Demo {
   }
 
   async click(target: Locator, options: ClickOptions = {}) {
-    if (!options.noReveal) await this.reveal(target);
+    if (!options.noReveal) await this.reveal(target, { onlyIfNeeded: true });
     let box = await this.stableBox(target);
     const point = options.position
       ? { x: box.x + options.position.x, y: box.y + options.position.y }
@@ -557,7 +565,7 @@ export class DemoSession implements Demo {
   }
 
   async drag(source: Locator, target: Locator) {
-    await this.reveal(source);
+    await this.reveal(source, { onlyIfNeeded: true });
     const from = this.aim(await this.stableBox(source));
     await this.glide(from.x, from.y);
     await this.wait(160 * this.pace);
@@ -753,7 +761,7 @@ export class DemoSession implements Demo {
     const stats = this.capture.stats(durationMs);
     writeFileSync(
       resolve(DEMO_OUTPUT_DIR, `${this.name}.timeline.json`),
-      JSON.stringify({ ...stats, ...this.timeline, ...extra }, null, 2),
+      JSON.stringify({ ...stats, ...this.timeline, theme: DEMO_THEME, viewport: this.size, ...extra }, null, 2),
     );
     console.log(
       `[demo] ${this.name}: ${(durationMs / 1000).toFixed(1)}s, ${this.timeline.clicks.length} clicks, ` +
@@ -780,9 +788,12 @@ export async function recordDemo(
   script: (page: Page, demo: Demo) => Promise<void>,
 ): Promise<string> {
   mkdirSync(DEMO_OUTPUT_DIR, { recursive: true });
-  const size = options.size ?? VIDEO_SIZE;
+  const size = VIDEO_SIZE;
+  if (options.size && (options.size.width !== size.width || options.size.height !== size.height)) {
+    throw new Error(`Demo recordings require the selected ${size.width}x${size.height} viewport`);
+  }
   const videoPath = resolve(DEMO_OUTPUT_DIR, `${options.name}.mp4`);
-  const contextOptions = { ...recordingContextOptions(size), ...options.context };
+  const contextOptions = { ...options.context, ...recordingContextOptions(size) };
   const recordLogin = process.env.DEMO_RECORD_LOGIN === "1";
 
   const storageState = recordLogin || options.startSignedOut
@@ -864,8 +875,8 @@ export interface SplitDemoOptions {
 }
 
 /**
- * Records two signed-in windows side by side (each 960x1080, each with its
- * own pointer) and joins them into one 1920x1080 video. Cuts made by either
+ * Records two 1920x1080 browsers and fits them side by side without cropping.
+ * The composite is letterboxed to 1920x1080. Cuts made by either
  * side apply to both, so the halves stay in step.
  */
 export async function recordSplitDemo(
@@ -873,9 +884,11 @@ export async function recordSplitDemo(
   options: SplitDemoOptions,
   script: (left: DemoSession, right: DemoSession) => Promise<void>,
 ): Promise<string> {
+  if (recordingSettings().framing !== "desktop") {
+    throw new Error("Side-by-side coauthoring requires DEMO_FRAMING=desktop");
+  }
   mkdirSync(DEMO_OUTPUT_DIR, { recursive: true });
-  const half = { width: VIDEO_SIZE.width / 2, height: VIDEO_SIZE.height };
-  const contextOptions = recordingContextOptions(half);
+  const contextOptions = recordingContextOptions();
   const leftState = await signedInState(browser, options.left.user, options.startPath, [], contextOptions);
   const rightState = await signedInState(browser, options.right.user, options.startPath, [], contextOptions);
 
@@ -889,8 +902,8 @@ export async function recordSplitDemo(
     page.setDefaultNavigationTimeout(90_000);
     suppressKnownErrors(page);
   }
-  const left = new DemoSession(leftPage, `${options.name}-left`, half);
-  const right = new DemoSession(rightPage, `${options.name}-right`, half);
+  const left = new DemoSession(leftPage, `${options.name}-left`, VIDEO_SIZE);
+  const right = new DemoSession(rightPage, `${options.name}-right`, VIDEO_SIZE);
   left.linked = [right];
   right.linked = [left];
 
@@ -940,7 +953,7 @@ export async function recordSplitDemo(
     const ffmpeg = spawn(process.env.DEMO_FFMPEG || "ffmpeg", [
       "-y", "-loglevel", "error", "-i", halves[0], "-i", halves[1],
       // A thin divider between the two windows.
-      "-filter_complex", "[0:v]drawbox=x=iw-2:y=0:w=2:h=ih:color=0x9aa3ad@1:t=fill[l];[l][1:v]hstack=inputs=2,format=yuv420p",
+      "-filter_complex", "[0:v]scale=960:540,drawbox=x=iw-2:y=0:w=2:h=ih:color=0x9aa3ad@1:t=fill[l];[1:v]scale=960:540[r];[l][r]hstack=inputs=2,pad=1920:1080:0:270,format=yuv420p",
       "-c:v", "libx264", "-preset", process.env.DEMO_X264_PRESET || "veryfast",
       "-crf", process.env.DEMO_CRF || "18", "-movflags", "+faststart", output,
     ], { stdio: ["ignore", "inherit", "inherit"] });

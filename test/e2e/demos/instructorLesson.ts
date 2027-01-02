@@ -1,7 +1,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { recordingSettings } from "./recordingConfig.cjs";
 
-const lessonPath = resolve(__dirname, "../../../test-results/demos/instructor-lesson.json");
+const lessonPath = resolve(recordingSettings().outputDir, "instructor-lesson.json");
 
 export interface InstructorLesson {
   unitId: string;

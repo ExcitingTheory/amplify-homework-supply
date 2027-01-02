@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   evaluateCollabAccess,
   type CollabAccessRepository,
+  type CollabGradeRecord,
   type CollabIdentity,
 } from "./collabAccess";
 
@@ -261,9 +262,14 @@ describe("evaluateCollabAccess", () => {
   it("downgrades completed reviews and grants section or squad chat only to members", async () => {
     const roomAccess = repository({
       getHomeworkRoom: async () => ({
+        gradeId: "grade-1",
         ownerId: "room-owner",
         invitedUserIds: ["student-1"],
         status: "REVIEW_COMPLETE",
+      }),
+      getGrade: async () => ({
+        reviewRoomId: "room-1",
+        reviewerIds: ["student-1"],
       }),
       getSquad: async () => ({
         members: [{ studentId: "student-1", role: "MEMBER" }],
@@ -294,6 +300,34 @@ describe("evaluateCollabAccess", () => {
         docId: "class-1",
       }),
     ).resolves.toBeNull();
+  });
+
+  it("only grants peer chat access when room and grade both authorize the reviewer", async () => {
+    const room = {
+      gradeId: "grade-1",
+      ownerId: "owner",
+      invitedUserIds: ["student-1"],
+      status: "OPEN",
+    };
+    const ref = { docType: "review", docId: "room-1" } as const;
+    const withGrade = (grade: CollabGradeRecord | null) => repository({
+      getHomeworkRoom: async () => room,
+      getGrade: async () => grade,
+    });
+    await expect(evaluateCollabAccess(withGrade({
+      reviewRoomId: "room-1", reviewerIds: ["student-1"],
+    }), identity, ref)).resolves.toBe("rw");
+    for (const grade of [
+      null,
+      { reviewRoomId: "other-room", reviewerIds: ["student-1"] },
+      { reviewRoomId: "room-1", reviewerIds: [] },
+      { reviewRoomId: "room-1", reviewerIds: ["student-1"], _deleted: true },
+    ]) {
+      await expect(evaluateCollabAccess(withGrade(grade), identity, ref)).resolves.toBeNull();
+    }
+    await expect(evaluateCollabAccess(repository({
+      getHomeworkRoom: async () => ({ ...room, invitedUserIds: [] }),
+    }), identity, ref)).resolves.toBeNull();
   });
 
   it("denies missing and deleted records", async () => {

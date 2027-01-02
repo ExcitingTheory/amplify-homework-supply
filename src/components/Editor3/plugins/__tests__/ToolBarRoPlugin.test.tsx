@@ -1,13 +1,18 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import UnitContext from "../../../../context/unitContext";
 import ToolBarRoPlugin from "../ToolBarRoPlugin";
 
-const { toolbarPortalRef } = vi.hoisted(() => ({
+const { toolbarPortalRef, viewport } = vi.hoisted(() => ({
   toolbarPortalRef: { current: null as HTMLDivElement | null },
+  viewport: { mobile: false },
 }));
 
+vi.mock("@mui/material", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@mui/material")>(),
+  useMediaQuery: () => viewport.mobile,
+}));
 vi.mock("../../../../context/unitContext", async () => {
   const { createContext } = await import("react");
   return { default: createContext({}) };
@@ -17,16 +22,6 @@ vi.mock("../../../../context/sectionContext", async () => {
   return { default: createContext({}) };
 });
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
-vi.mock("@/i18n/navigation", async () => {
-  const { forwardRef } = await import("react");
-  return {
-    Link: forwardRef<HTMLAnchorElement, React.ComponentProps<"a">>(
-      function Link(props, ref) {
-        return <a {...props} ref={ref} />;
-      },
-    ),
-  };
-});
 vi.mock("../../../AppShellContext", () => ({
   useAppShell: () => ({ toolbarPortalRef, appBarHeight: 48 }),
 }));
@@ -44,36 +39,36 @@ vi.mock("../../../../context/gamificationContext", () => ({
 vi.mock("../../../Workbook/ConnectionStatus", () => ({ ConnectionStatus: () => null }));
 vi.mock("../../../Workbook/WorkbookPresenceBar", () => ({ WorkbookPresenceBar: () => null }));
 vi.mock("../../../Gamification/StreakIndicator", () => ({ StreakIndicator: () => null }));
-vi.mock("../../../GlobalSearchBar", () => ({ default: () => null }));
+vi.mock("../../../GlobalSearchBar", () => ({ default: () => <input aria-label="global search" /> }));
 
 afterEach(() => {
   cleanup();
   toolbarPortalRef.current?.remove();
   toolbarPortalRef.current = null;
+  viewport.mobile = false;
 });
 
-describe("workbook review toolbar action", () => {
-  it.each([0, 1])("shows the review link only with previous grades (%i)", (gradeCount) => {
-    const toolbar = document.createElement("div");
-    toolbarPortalRef.current = toolbar;
-    document.body.append(toolbar);
-    const value = {
-      unit: { id: "biology", name: "Biology" },
-      recentGrades: Array.from({ length: gradeCount }, () => ({ id: "grade-1" })),
-      finishedQuestions: 0,
-      rubric: [],
-    };
+describe("mobile workbook toolbar", () => {
+  it("keeps the review action out of the toolbar actions menu", () => {
+    viewport.mobile = true;
+    toolbarPortalRef.current = document.createElement("div");
+    document.body.append(toolbarPortalRef.current);
     render(
-      <UnitContext.Provider value={value}>
+      <UnitContext.Provider value={{ unit: { id: "biology" }, recentGrades: [{ id: "grade" }], rubric: [] }}>
         <ToolBarRoPlugin />
       </UnitContext.Provider>,
     );
-    const link = screen.queryByRole("link", { name: "workbook.reviewAnswers" });
-    if (gradeCount) {
-      expect(link?.getAttribute("href")).toBe("/workbook/biology/review");
-      expect(toolbar.contains(link)).toBe(true);
-    } else {
-      expect(link).toBeNull();
-    }
+    fireEvent.click(screen.getByRole("button", { name: "toolBarRoPlugin.actions" }));
+    expect(screen.queryByRole("link", { name: "workbook.reviewAnswers" })).toBeNull();
+  });
+
+  it("opens and closes mobile search without another sticky search row", () => {
+    viewport.mobile = true;
+    toolbarPortalRef.current = document.createElement("div");
+    document.body.append(toolbarPortalRef.current);
+    render(<ToolBarRoPlugin />);
+    fireEvent.click(screen.getByRole("button", { name: "common.search" }));
+    expect(screen.getByRole("dialog")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "actions.close" }));
   });
 });

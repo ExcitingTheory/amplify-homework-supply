@@ -52,6 +52,7 @@
     "yourAnswer": "您的答案"
   },
   "toolBarRoPlugin": {
+    "actions": "练习册操作",
     "fallbackText": "格式",
     "noDescription": "无描述",
     "untitledUnit": "未命名单元"

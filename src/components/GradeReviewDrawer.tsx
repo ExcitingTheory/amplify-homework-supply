@@ -98,6 +98,10 @@ export function GradeReviewDrawer({
 
     let cancelled = false;
     setLoading(true);
+    setGrades([]);
+    setUnit(null);
+    setLateAssignment(null);
+    setModeration(null);
 
     async function loadGradeData() {
       try {
@@ -111,14 +115,17 @@ export function GradeReviewDrawer({
         const grade = gradeResult.data;
         const unitData = unitResult.data as any;
 
-        if (!grade || !unitData) {
-          setLoading(false);
-          return;
-        }
+        if (gradeResult.errors?.length)
+          throw new Error(gradeResult.errors[0].message);
+        if (unitResult.errors?.length)
+          throw new Error(unitResult.errors[0].message);
+        if (!grade || !unitData) throw new Error("Grade or unit not found");
+        if (!grade.owner) throw new Error("No owner found on grade");
 
         const { data: assignmentItems } = await client.models.Assignment.list({
           filter: { unitID: { eq: unitId! } },
         });
+        if (cancelled) return;
         const matchingAssignment = (assignmentItems || []).find(
           (assignment: any) =>
             assignment?.sectionID === grade.sectionID &&
@@ -148,14 +155,31 @@ export function GradeReviewDrawer({
           data: unitData.data || "",
         });
 
-        // Fetch all grades for this student + unit
-        const listFilter: any = { unitID: { eq: unitId! } };
-        if (grade.owner) {
-          listFilter.owner = { eq: grade.owner };
+        // AppSync returns the username portion of owner, but filters the stored
+        // value, which can be "sub::username". Verify exact owners after the query.
+        const allGrades: (typeof grade)[] = [];
+        let nextToken: string | null | undefined;
+        do {
+          const page = await client.models.Grade.list({
+            filter: {
+              unitID: { eq: unitId! },
+              owner: { contains: grade.owner },
+            },
+            // The limit applies before filtering, so small pages mean many requests
+            limit: 1000,
+            nextToken,
+          });
+          if (page.errors?.length) throw new Error(page.errors[0].message);
+          allGrades.push(
+            ...page.data.filter((attempt) => attempt?.owner === grade.owner),
+          );
+          nextToken = page.nextToken;
+        } while (nextToken);
+        if (!allGrades.some((attempt) => attempt.id === grade.id)) {
+          throw new Error(
+            "The requested grade was not found in the student's attempts",
+          );
         }
-        const { data: allGrades } = await client.models.Grade.list({
-          filter: listFilter,
-        });
 
         if (cancelled) return;
 
@@ -195,6 +219,13 @@ export function GradeReviewDrawer({
         );
       } catch (err) {
         console.error("[GradeReviewDrawer] Load error:", err);
+        if (!cancelled) {
+          setSnackbar({
+            open: true,
+            message: t("gradeReviewDrawer.noGradeData"),
+            severity: "error",
+          });
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -204,7 +235,7 @@ export function GradeReviewDrawer({
     return () => {
       cancelled = true;
     };
-  }, [gradeId, unitId, open, client]);
+  }, [gradeId, unitId, open, client, t]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -386,7 +417,9 @@ export function GradeReviewDrawer({
               label={t("gradeReviewDrawer.lateStatus", {
                 status: lateAssignment.lateStatus,
               })}
-              color={lateAssignment.lateStatus === "DROPPED" ? "default" : "warning"}
+              color={
+                lateAssignment.lateStatus === "DROPPED" ? "default" : "warning"
+              }
               size="small"
             />
           )}
@@ -406,10 +439,18 @@ export function GradeReviewDrawer({
               sx={{ mb: 2 }}
               action={
                 <Box sx={{ display: "flex", gap: 1 }}>
-                  <Button color="inherit" size="small" onClick={() => updateLateStatus("KEPT")}>
+                  <Button
+                    color="inherit"
+                    size="small"
+                    onClick={() => updateLateStatus("KEPT")}
+                  >
                     {t("gradeReviewDrawer.keep")}
                   </Button>
-                  <Button color="inherit" size="small" onClick={() => updateLateStatus("DROPPED")}>
+                  <Button
+                    color="inherit"
+                    size="small"
+                    onClick={() => updateLateStatus("DROPPED")}
+                  >
                     {t("gradeReviewDrawer.drop")}
                   </Button>
                 </Box>

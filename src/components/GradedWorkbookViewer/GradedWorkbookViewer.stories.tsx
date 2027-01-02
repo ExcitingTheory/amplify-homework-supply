@@ -9,7 +9,8 @@ import React from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { GradedWorkbookViewer } from "./GradedWorkbookViewer";
 import type { GradeAttempt, ModerationInfo } from "./GradedWorkbookViewer";
-import { expect, within } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
+import { ThemeProvider } from "@mui/material/styles";
 
 // ============================================================================
 // Mock Lexical content (minimal valid Lexical state)
@@ -115,6 +116,29 @@ const MOCK_LEXICAL_CONTENT = JSON.stringify({
     indent: 0,
     type: "root",
     version: 1,
+  },
+});
+
+const PEER_REVIEW_CONTENT = JSON.stringify({
+  root: {
+    children: [
+      {
+        children: [{
+          detail: 0, format: 0, mode: "normal", style: "",
+          text: "Which greeting means hello?", type: "text", version: 1,
+        }],
+        direction: "ltr", format: "", indent: 0, type: "paragraph", version: 1,
+      },
+      {
+        type: "quiz",
+        version: 1,
+        data: [
+          { answer: "Bonjour", correct: true },
+          { answer: "Au revoir", correct: false },
+        ],
+      },
+    ],
+    direction: "ltr", format: "", indent: 0, type: "root", version: 1,
   },
 });
 
@@ -348,6 +372,130 @@ export const MultipleAttempts: Story = {
   play: async ({ canvasElement }) => {
     expect(canvasElement).toBeTruthy();
     expect(canvasElement.textContent!.length).toBeGreaterThan(0);
+  },
+};
+
+export const MobileReview: Story = {
+  args: {
+    ...MultipleAttempts.args,
+    viewerRole: "student",
+  },
+  parameters: {
+    viewport: { defaultViewport: "mobile1" },
+  },
+  globals: {
+    viewport: { value: "mobile1", isRotated: false },
+  },
+  decorators: [
+    (Story) => (
+      <ThemeProvider theme={(theme) => ({
+        ...theme,
+        components: {
+          ...theme.components,
+          MuiModal: {
+            ...theme.components?.MuiModal,
+            defaultProps: { ...theme.components?.MuiModal?.defaultProps, disablePortal: false },
+          },
+        },
+      })}>
+        <Story />
+      </ThemeProvider>
+    ),
+  ],
+};
+
+export const MobileReviewDark: Story = {
+  ...MobileReview,
+  globals: {
+    ...MobileReview.globals,
+    colorScheme: "dark",
+  },
+};
+
+export const PeerReview: Story = {
+  args: {
+    contentJson: PEER_REVIEW_CONTENT,
+    studentName: "A learner",
+    grades: [{
+      id: "peer-grade",
+      attempt: 1,
+      accuracy: 50,
+      percentComplete: 100,
+      complete: true,
+      data: {},
+      createdAt: "2024-02-10T12:00:00Z",
+      updatedAt: "2024-02-10T12:05:00Z",
+    }],
+    viewerRole: "peer",
+    peerAnswers: {
+      roomId: "peer-room",
+      responses: [
+        {
+          blockKey: "greeting",
+          questionKey: "q1",
+          inputMethod: "AUDIO",
+          prompt: "Explain your greeting",
+          text: "Bonjour means hello.",
+          audioPath: "private/story-learner/greeting.mp3",
+          needsReview: true,
+        },
+        {
+          blockKey: "farewell",
+          questionKey: "q2",
+          inputMethod: "TEXT",
+          prompt: "Explain your farewell",
+          text: "Au revoir means goodbye.",
+          imagePath: "private/story-learner/farewell.jpg",
+          needsReview: false,
+        },
+      ],
+    },
+    maxHeight: "70vh",
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const quizChoice = await canvas.findByRole("checkbox", { name: /Bonjour/ });
+    await expect(quizChoice).toBeDisabled();
+    await userEvent.click(canvas.getByText("Bonjour"));
+    await expect(quizChoice).not.toBeChecked();
+    await expect(await canvas.findByText("Bonjour means hello.")).toBeInTheDocument();
+    await expect(canvas.getByText("Au revoir means goodbye.")).toBeInTheDocument();
+    await expect(await canvas.findByAltText("Photo the student uploaded")).toHaveAttribute(
+      "src",
+      expect.stringContaining("/story-mocks/"),
+    );
+    await expect(canvasElement.querySelector("audio")).toHaveAttribute(
+      "src",
+      expect.stringContaining("/story-mocks/"),
+    );
+    await userEvent.click(canvas.getByRole("switch", { name: /Needs review/ }));
+    await expect(canvas.queryByText("Au revoir means goodbye.")).not.toBeInTheDocument();
+    await expect(canvas.getByText("Bonjour means hello.")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("tab", { name: "History" }));
+    await expect(canvas.queryByText("Bonjour means hello.")).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("tab", { name: "Answers" }));
+    await expect(await canvas.findByText("Bonjour means hello.")).toBeInTheDocument();
+    await expect(canvasElement.querySelector("[contenteditable=true], textarea")).toBeNull();
+  },
+};
+
+export const PeerReviewMobile: Story = {
+  args: PeerReview.args,
+  parameters: MobileReview.parameters,
+  globals: MobileReview.globals,
+  decorators: MobileReview.decorators,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await expect(await canvas.findByRole("checkbox", { name: /Bonjour/ })).toBeDisabled();
+    await userEvent.click(canvas.getByRole("button", { name: "Answers" }));
+    const page = within(canvasElement.ownerDocument.body);
+    await expect(await page.findByText("Bonjour means hello.")).toBeInTheDocument();
+    await userEvent.click(page.getByRole("tab", { name: "History" }));
+    await expect(page.queryByText("Bonjour means hello.")).not.toBeInTheDocument();
+    await userEvent.click(page.getByRole("tab", { name: "Answers" }));
+    await expect(await page.findByText("Au revoir means goodbye.")).toBeInTheDocument();
+    await userEvent.click(page.getByRole("button", { name: "Close" }));
+    await waitFor(() => {
+      expect(page.queryByText("Au revoir means goodbye.")).not.toBeInTheDocument();
+    });
   },
 };
 

@@ -52,6 +52,7 @@
     "yourAnswer": "あなたの回答"
   },
   "toolBarRoPlugin": {
+    "actions": "ワークブックの操作",
     "fallbackText": "フォーマット",
     "noDescription": "説明がありません",
     "untitledUnit": "無題のユニット"

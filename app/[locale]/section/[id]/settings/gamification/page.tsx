@@ -490,7 +490,14 @@ export default function GamificationSettingsPage() {
                         {description}
                       </Typography>
                     </Box>
-                    <FormControl size="small" sx={{ minWidth: 160 }}>
+                    <FormControl
+                      size="small"
+                      sx={{
+                        width: { xs: "100%", sm: "auto" },
+                        minWidth: 0,
+                        maxWidth: "100%",
+                      }}
+                    >
                       <Select
                         value={
                           value === null || value === undefined
@@ -740,7 +747,10 @@ export default function GamificationSettingsPage() {
       <Dialog open={copyDialogOpen} onClose={() => setCopyDialogOpen(false)}>
         <DialogTitle>Copy Settings From</DialogTitle>
         <DialogContent>
-          <Stack spacing={1} sx={{ pt: 1, minWidth: 300 }}>
+          <Stack
+            spacing={1}
+            sx={{ pt: 1, width: "100%", maxWidth: "100%", minWidth: 0 }}
+          >
             {sections
               .filter((s) => s.id !== sectionId)
               .map((s) => (

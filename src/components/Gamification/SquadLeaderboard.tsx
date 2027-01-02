@@ -204,7 +204,7 @@ export function SquadLeaderboard({
 
                   {/* Name + members (center, flexible) */}
                   <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>
                       <Typography
                         component={Link}
                         href={`/squad/${squad.id}`}
@@ -214,6 +214,7 @@ export function SquadLeaderboard({
                         sx={{
                           color: "inherit",
                           textDecoration: "none",
+                          minWidth: 0,
                           "&::after": { content: '""', position: "absolute", inset: 0 },
                         }}
                       >
@@ -232,6 +233,7 @@ export function SquadLeaderboard({
                       sx={{
                         display: "flex",
                         alignItems: "center",
+                        flexWrap: "wrap",
                         gap: 0.5,
                         mt: 0.25,
                       }}
@@ -246,7 +248,7 @@ export function SquadLeaderboard({
                           label={squad.sectionName}
                           size="small"
                           variant="outlined"
-                          sx={{ height: 18, fontSize: "0.65rem", ml: 0.5 }}
+                          sx={{ height: 18, fontSize: "0.65rem", ml: 0.5, maxWidth: "100%" }}
                         />
                       )}
                       {squad.members && squad.members.length > 0 && (
@@ -254,6 +256,7 @@ export function SquadLeaderboard({
                           max={maxAvatars}
                           sx={{
                             ml: 0.5,
+                            pr: 1,
                             position: "relative",
                             zIndex: 1,
                             "& .MuiAvatar-root": {

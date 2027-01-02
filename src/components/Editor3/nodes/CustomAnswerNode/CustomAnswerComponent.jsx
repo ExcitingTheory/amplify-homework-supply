@@ -27,6 +27,7 @@ import AudioWaveformPlayer from "../../components/AudioWaveformPlayer";
 import UnitContext from "../../../../context/unitContext";
 import DictionaryContext from "../../../../context/dictionaryContext";
 import { WorkbookBlockEnhancements } from "../../components/WorkbookBlockEnhancements";
+import { StaticQuestionReview } from "../../components/StaticQuestionReview";
 import { useVerifyContext } from "../../../../hooks/useVerifyContext";
 import { getCustomAnswerDirectionPair } from "./direction";
 import { gradeAnswer } from "../../../../utils/serverGrading";
@@ -38,6 +39,8 @@ import {
   INPUT_METHOD,
 } from "../../../../utils/studentResponses";
 import { useResponseRecorder } from "../../../../hooks/useResponseRecorder";
+
+const CUSTOM_ANSWER_BLOCK_TYPE = "custom-answer";
 
 /** { questionId: { answer, reason } } for the block's grade data. */
 function summarizeResults(questionIDs, feedback) {
@@ -749,7 +752,40 @@ export function CustomAnswerView({
   );
 }
 
-export default function CustomAnswerComponent({
+export default function CustomAnswerComponent(props) {
+  const { readOnly } = React.useContext(UnitContext);
+  if (readOnly) {
+    const direction = props.direction || "question-to-answer";
+    return (
+      <StaticQuestionReview
+        className={props.className?.base}
+        blockType={CUSTOM_ANSWER_BLOCK_TYPE}
+        blockKey={props.responseBlockId || props.nodeKey}
+        ids={props.ids}
+        getPrompt={(question) => {
+          if (props.promptMethod?.[0] === "audio") return undefined;
+          const prompt = getCustomAnswerDirectionPair(question, direction).prompt;
+          if (typeof prompt === "string" && prompt) return prompt;
+          const method = props.promptMethod?.[0];
+          const fallback = direction !== "answer-to-question" && question[method];
+          return typeof fallback === "string" ? fallback : undefined;
+        }}
+        getAudio={(question) => {
+          if (props.promptMethod?.[0] !== "audio") return undefined;
+          const audio = direction === "answer-to-question"
+            ? question.answerAudio
+            : question.audio;
+          return Array.isArray(audio) && typeof audio[0] === "string" && audio[0]
+            ? audio[0]
+            : null;
+        }}
+      />
+    );
+  }
+  return <InteractiveCustomAnswer {...props} />;
+}
+
+function InteractiveCustomAnswer({
   className,
   nodeKey,
   ids,
@@ -760,7 +796,7 @@ export default function CustomAnswerComponent({
   direction = "question-to-answer",
   responseBlockId,
 }) {
-  const { grade, saveGrade, workbook, createGrade, readOnly, unit } =
+  const { grade, saveGrade, workbook, createGrade, unit } =
     React.useContext(UnitContext);
   // Keep verify-context hook for parity (memory/personalization side effects).
   useVerifyContext();
@@ -768,7 +804,7 @@ export default function CustomAnswerComponent({
   const nailedIt =
     grade?.data?.[responseBlockId || nodeKey]?.nailedIt === true;
   return (
-    <div inert={readOnly ? true : undefined} aria-disabled={!!readOnly}>
+    <div>
       <WorkbookBlockEnhancements blockId={nodeKey} nailedIt={nailedIt}>
         <CustomAnswerView
           className={className}

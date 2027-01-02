@@ -101,7 +101,7 @@ function gradedBlockKeys(nodes = [], parentPath = "root") {
   });
 }
 
-const UnitProvider = ({ children, id }) => {
+const UnitProvider = ({ children, id, selectedGradeId = undefined }) => {
   // Get auth state from centralized context
   const {
     user,
@@ -110,6 +110,7 @@ const UnitProvider = ({ children, id }) => {
   } = React.useContext(AuthContext);
 
   const [state, dispatch] = useReducer(unitReducer, unitInitialState);
+  const [unitLoadError, setUnitLoadError] = useState(null);
   const [sectionId, setSectionId] = React.useState(undefined);
   const [assignmentRecord, setAssignmentRecord] = React.useState(undefined);
   const [sectionRecord, setSectionRecord] = React.useState(undefined);
@@ -776,6 +777,7 @@ const UnitProvider = ({ children, id }) => {
     const client = getAmplifyClient();
     let cancelled = false;
     gradesLoadedRef.current = false;
+    gradeVersionMapRef.current = {};
 
     function processGrades(validItems) {
       // Filter client-side
@@ -795,13 +797,14 @@ const UnitProvider = ({ children, id }) => {
       if (validItems.some((grade) => grade.id === pendingGradeIdRef.current)) {
         pendingGradeIdRef.current = null;
       }
-      let currentGrade =
-        (pendingGradeIdRef.current === previousGrade?.id
-          ? previousGrade
-          : null) ||
-        observedGrade ||
-        incompleteGrades[0] ||
-        [...completedGrades].sort(byNewest)[0];
+      let currentGrade = selectedGradeId
+        ? validItems.find((grade) => grade.id === selectedGradeId)
+        : (pendingGradeIdRef.current === previousGrade?.id
+            ? previousGrade
+            : null) ||
+          observedGrade ||
+          incompleteGrades[0] ||
+          [...completedGrades].sort(byNewest)[0];
 
       // Parse grade.data from JSON string to object so all consumers get an object
       if (currentGrade?.data && typeof currentGrade.data === "string") {
@@ -837,7 +840,7 @@ const UnitProvider = ({ children, id }) => {
 
       // If there are completed grades but no current incomplete grade,
       // show the completion screen (persists across navigation)
-      const showComplete = currentGrade?.complete === true;
+      const showComplete = !selectedGradeId && currentGrade?.complete === true;
 
       // Calculate finished questions from the current grade data
       let _finishedQuestions = 0;
@@ -897,6 +900,13 @@ const UnitProvider = ({ children, id }) => {
         const validItems = (items || []).filter(
           (item) => item != null && item.id != null,
         );
+        if (
+          selectedGradeId &&
+          isSynced === false &&
+          !validItems.some((item) => item.id === selectedGradeId)
+        ) {
+          return;
+        }
         const markLoaded = () => {
           // Mocks may leave isSynced out; only false means more is coming.
           if (isSynced === false || gradesLoadedRef.current) return;
@@ -931,6 +941,9 @@ const UnitProvider = ({ children, id }) => {
       },
       error: (error) => {
         handleGradeError("Grade observeQuery", error);
+        if (selectedGradeId) {
+          dispatch({ type: actionTypes.SET_GRADE, payload: null });
+        }
         // Nothing more is coming; don't hold up a new attempt.
         gradesLoadedRef.current = true;
         gradesLoadedWaitersRef.current.slice().forEach((resolve) => resolve());
@@ -943,7 +956,7 @@ const UnitProvider = ({ children, id }) => {
       gradesLoadedRef.current = true;
       gradesLoadedWaitersRef.current.slice().forEach((resolve) => resolve());
     };
-  }, [id, user, authLoading]);
+  }, [id, user, authLoading, selectedGradeId]);
 
   // ============================================================================
   // Practice Sessions subscription + CRUD
@@ -1172,6 +1185,7 @@ const UnitProvider = ({ children, id }) => {
     // ── End offline fallback ──────────────────────────────────────────
 
     console.log("[UnitContext] Fetching unit data for id:", id);
+    setUnitLoadError(null);
     const client = getAmplifyClient();
     const subscriptions = [];
     let cancelled = false;
@@ -1181,7 +1195,8 @@ const UnitProvider = ({ children, id }) => {
     // Helper to load a unit record and all its relations
     async function loadUnit(unitRecord) {
       const sequence = ++loadSequence;
-      if (!unitRecord) {
+      if (!unitRecord || (selectedGradeId && unitRecord.id !== id)) {
+        setUnitLoadError(new Error("Unit is unavailable"));
         dispatch({ type: actionTypes.SET_UNIT, payload: {} });
         dispatch({ type: actionTypes.SET_PERMISSION_ERROR, payload: null });
         return;
@@ -1320,6 +1335,7 @@ const UnitProvider = ({ children, id }) => {
       if (cancelled || sequence !== loadSequence) return;
 
       // Update all state - _version check ensures data has changed
+      setUnitLoadError(null);
       unitRef.current = unitRecord;
       dispatch({
         type: actionTypes.UNIT_LOADED,
@@ -1380,6 +1396,7 @@ const UnitProvider = ({ children, id }) => {
         await loadUnit(unitRecord);
       } catch (error) {
         console.error("[UnitContext] Unit.get error:", error);
+        if (!cancelled) setUnitLoadError(error);
       }
 
       if (cancelled) return;
@@ -1441,7 +1458,7 @@ const UnitProvider = ({ children, id }) => {
       cancelled = true;
       subscriptions.forEach((sub) => sub?.unsubscribe());
     };
-  }, [id, user, authLoading]);
+  }, [id, user, authLoading, selectedGradeId]);
 
   // Helpers to track concurrent saves and show spinner only while at least one is in-flight
   const beginSaving = React.useCallback(() => {
@@ -1906,6 +1923,7 @@ const UnitProvider = ({ children, id }) => {
   const contextValue = React.useMemo(
     () => ({
       unit: state.unit,
+      unitLoadError,
       retryEnabled,
       name,
       rubric: state.rubric,
@@ -1961,6 +1979,7 @@ const UnitProvider = ({ children, id }) => {
     }),
     [
       state.unit,
+      unitLoadError,
       name,
       state.rubric,
       state.grade,

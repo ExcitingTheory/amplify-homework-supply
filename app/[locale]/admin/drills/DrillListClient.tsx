@@ -69,7 +69,9 @@ export default function DrillListClient({
   initialDrills: DrillRecord[];
   initialLookups: AdminLookups;
 }) {
-  const [drills, setDrills] = React.useState(() => sortByRecentActivity(initialDrills));
+  const [drills, setDrills] = React.useState(() =>
+    sortByRecentActivity(initialDrills),
+  );
   const [lookups, setLookups] = React.useState(initialLookups);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -86,7 +88,11 @@ export default function DrillListClient({
     try {
       const client = getAmplifyClient() as any;
       const [items, names] = await Promise.all([
-        listAllRecords<DrillRecord>(client, "PracticeSession", DRILL_SELECTION_SET),
+        listAllRecords<DrillRecord>(
+          client,
+          "PracticeSession",
+          DRILL_SELECTION_SET,
+        ),
         loadAdminLookups(client),
       ]);
       setDrills(sortByRecentActivity(items));
@@ -100,11 +106,19 @@ export default function DrillListClient({
   }
 
   const stats = React.useMemo(() => summarizeDrills(drills), [drills]);
-  const noSectionCount = React.useMemo(() => drills.filter((d) => !d.sectionID).length, [drills]);
-  const groupCount = React.useMemo(() => drills.filter((d) => d.collaborative).length, [drills]);
+  const noSectionCount = React.useMemo(
+    () => drills.filter((d) => !d.sectionID).length,
+    [drills],
+  );
+  const groupCount = React.useMemo(
+    () => drills.filter((d) => d.collaborative).length,
+    [drills],
+  );
 
   const sectionOptions = React.useMemo(() => {
-    const ids = Array.from(new Set(drills.map((d) => d.sectionID).filter(Boolean))) as string[];
+    const ids = Array.from(
+      new Set(drills.map((d) => d.sectionID).filter(Boolean)),
+    ) as string[];
     return [
       { value: ALL_SECTIONS, label: "All sections" },
       { value: NO_SECTION, label: "No section" },
@@ -123,7 +137,11 @@ export default function DrillListClient({
       if (status === "group" && !d.collaborative) return false;
       if (type !== "all" && (d.drillType || "MIXED") !== type) return false;
       if (section === NO_SECTION && d.sectionID) return false;
-      if (section !== ALL_SECTIONS && section !== NO_SECTION && d.sectionID !== section) {
+      if (
+        section !== ALL_SECTIONS &&
+        section !== NO_SECTION &&
+        d.sectionID !== section
+      ) {
         return false;
       }
       if (!needle) return true;
@@ -139,11 +157,16 @@ export default function DrillListClient({
 
   React.useEffect(() => setPage(0), [status, type, section, query]);
 
-  const pageRows = filtered.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
+  const pageRows = filtered.slice(
+    page * rowsPerPage,
+    page * rowsPerPage + rowsPerPage,
+  );
 
   return (
     <AdminRouteGuard>
-      <Box sx={{ p: 3, maxWidth: 1400, mx: "auto" }}>
+      <Box
+        sx={{ p: { xs: 1.5, sm: 3 }, maxWidth: 1400, mx: "auto", minWidth: 0 }}
+      >
         <Typography variant="h4" component="h1" gutterBottom>
           Practice Drills
         </Typography>
@@ -199,32 +222,74 @@ export default function DrillListClient({
           <Grid size={{ xs: 6, sm: 4, md: 2 }}>
             <AdminStatCard
               label="Average accuracy"
-              value={stats.averageAccuracy == null ? "–" : formatAccuracy(stats.averageAccuracy)}
+              value={
+                stats.averageAccuracy == null
+                  ? "–"
+                  : formatAccuracy(stats.averageAccuracy)
+              }
             />
           </Grid>
         </Grid>
 
-        <Box sx={{ display: "flex", gap: 2, mb: 2, alignItems: "center", flexWrap: "wrap" }}>
+        <Box
+          sx={{
+            display: "flex",
+            gap: 2,
+            mb: 2,
+            alignItems: "center",
+            flexWrap: "wrap",
+          }}
+        >
           <TextField
             size="small"
             placeholder="Search student, unit, section, room code…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             slotProps={{
-              input: { startAdornment: <SearchIcon sx={{ mr: 1, color: "text.secondary" }} /> },
+              input: {
+                startAdornment: (
+                  <SearchIcon sx={{ mr: 1, color: "text.secondary" }} />
+                ),
+              },
             }}
-            sx={{ minWidth: 300 }}
+            sx={{
+              flex: "1 1 240px",
+              width: { xs: "100%", sm: "auto" },
+              maxWidth: "100%",
+            }}
           />
-          <AdminSelect label="Section" value={section} options={sectionOptions} onChange={setSection} minWidth={240} />
-          <AdminSelect label="Status" value={status} options={STATUS_OPTIONS} onChange={setStatus} />
-          <AdminSelect label="Type" value={type} options={TYPE_OPTIONS} onChange={setType} minWidth={160} />
+          <AdminSelect
+            label="Section"
+            value={section}
+            options={sectionOptions}
+            onChange={setSection}
+            minWidth={0}
+          />
+          <AdminSelect
+            label="Status"
+            value={status}
+            options={STATUS_OPTIONS}
+            onChange={setStatus}
+          />
+          <AdminSelect
+            label="Type"
+            value={type}
+            options={TYPE_OPTIONS}
+            onChange={setType}
+            minWidth={160}
+          />
           <Typography variant="body2" color="text.secondary">
             {filtered.length} drill{filtered.length !== 1 ? "s" : ""}
           </Typography>
           <Box sx={{ flex: 1 }} />
           <Tooltip title="Refresh">
             <span>
-              <IconButton onClick={refresh} disabled={loading} aria-label="Refresh">
+              <IconButton
+                onClick={refresh}
+                disabled={loading}
+                aria-label="Refresh"
+                sx={{ width: 44, height: 44 }}
+              >
                 <RefreshIcon />
               </IconButton>
             </span>
@@ -241,7 +306,9 @@ export default function DrillListClient({
         {filtered.length === 0 ? (
           <Paper variant="outlined" sx={{ p: 3, textAlign: "center" }}>
             <Typography color="text.secondary">
-              {drills.length === 0 ? "No practice drills yet." : "No drills match these filters."}
+              {drills.length === 0
+                ? "No practice drills yet."
+                : "No drills match these filters."}
             </Typography>
           </Paper>
         ) : (
@@ -263,10 +330,15 @@ export default function DrillListClient({
                 <TableBody>
                   {pageRows.map((drill) => (
                     <TableRow key={drill.id} hover>
-                      <TableCell>{studentLabel(lookups, drill.owner) || "–"}</TableCell>
+                      <TableCell>
+                        {studentLabel(lookups, drill.owner) || "–"}
+                      </TableCell>
                       <TableCell>
                         {drill.sectionID ? (
-                          <Link href={`/section/${drill.sectionID}`} underline="hover">
+                          <Link
+                            href={`/section/${drill.sectionID}`}
+                            underline="hover"
+                          >
                             {sectionLabel(lookups, drill.sectionID)}
                           </Link>
                         ) : (
@@ -281,13 +353,24 @@ export default function DrillListClient({
                         </Link>
                       </TableCell>
                       <TableCell>
-                        <Box sx={{ display: "flex", gap: 0.5, alignItems: "center" }}>
-                          {TYPE_LABELS[drill.drillType || "MIXED"] || drill.drillType}
+                        <Box
+                          sx={{
+                            display: "flex",
+                            gap: 0.5,
+                            alignItems: "center",
+                          }}
+                        >
+                          {TYPE_LABELS[drill.drillType || "MIXED"] ||
+                            drill.drillType}
                           {drill.collaborative && (
                             <Chip
                               size="small"
                               variant="outlined"
-                              label={drill.roomCode ? `Group ${drill.roomCode}` : "Group"}
+                              label={
+                                drill.roomCode
+                                  ? `Group ${drill.roomCode}`
+                                  : "Group"
+                              }
                             />
                           )}
                         </Box>

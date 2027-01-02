@@ -1,3 +1,4 @@
+import React from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { SquadEditor } from "./SquadEditor";
 import type { ArmorEditorConfig } from "./ArmorEditor";
@@ -64,6 +65,45 @@ export const ExistingSquad: Story = {
   },
   play: async ({ canvasElement }) => {
     expect(canvasElement.querySelector("svg")).not.toBeNull();
+  },
+};
+
+export const ExistingRichDescription: Story = {
+  decorators: [(Story) => <React.StrictMode><Story /></React.StrictMode>],
+  args: {
+    squadName: "Code Warriors",
+    squadDescription: JSON.stringify({
+      root: {
+        children: [{
+          children: [{
+            detail: 0,
+            format: 0,
+            mode: "normal",
+            style: "",
+            text: "Our saved squad description.",
+            type: "text",
+            version: 1,
+          }],
+          direction: "ltr",
+          format: "",
+          indent: 0,
+          type: "paragraph",
+          version: 1,
+        }],
+        direction: "ltr",
+        format: "",
+        indent: 0,
+        type: "root",
+        version: 1,
+      },
+    }),
+    onSave: () => {},
+    autoSaveDelay: 0,
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      await within(canvasElement).findByText("Our saved squad description."),
+    ).toBeInTheDocument();
   },
 };
 

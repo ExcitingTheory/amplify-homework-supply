@@ -354,7 +354,7 @@ function SquadPage() {
           squadId: mySquad.id,
           name,
           description: description || undefined,
-          crestSvg: svg || undefined,
+          crestSvg: svg,
         });
         const changed = [
           name !== mySquad.name && "name",
@@ -402,7 +402,16 @@ function SquadPage() {
 
     return (
       <>
-        <Box sx={{ padding: "1.5rem", maxWidth: "48rem", margin: "0 auto" }}>
+        <Box
+          sx={{
+            width: "100%",
+            minWidth: 0,
+            p: { xs: 1.5, sm: 3 },
+            maxWidth: "48rem",
+            mx: "auto",
+            boxSizing: "border-box",
+          }}
+        >
           {/* Coat of Arms */}
           <Box sx={{ display: "flex", justifyContent: "center", mb: 3 }}>
             <ArmoriaShield
@@ -444,7 +453,7 @@ function SquadPage() {
             <Box
               sx={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))",
+                gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))",
                 gap: 2,
               }}
             >
@@ -459,7 +468,12 @@ function SquadPage() {
                     gap: 0.5,
                   }}
                 >
-                  <AvatarDisplay profileUsername={member.studentId} label={friendlyName(member.studentId)} seed={member.studentId} size={64} />
+                  <AvatarDisplay
+                    profileUsername={member.studentId}
+                    label={friendlyName(member.studentId)}
+                    seed={member.studentId}
+                    size={64}
+                  />
                   <Typography variant="body2" noWrap sx={{ maxWidth: "100%" }}>
                     {friendlyName(member.studentId)}
                   </Typography>
@@ -497,7 +511,16 @@ function SquadPage() {
   if (!mySquad) {
     return (
       <>
-        <Box sx={{ padding: "1.5rem", maxWidth: "48rem", margin: "0 auto" }}>
+        <Box
+          sx={{
+            width: "100%",
+            minWidth: 0,
+            p: { xs: 1.5, sm: 3 },
+            maxWidth: "48rem",
+            mx: "auto",
+            boxSizing: "border-box",
+          }}
+        >
           <SquadJoinPanel
             availableSquads={availableSquads}
             mySquad={null}
@@ -547,6 +570,7 @@ function SquadPage() {
               squadName={mySquad.name}
               squadDescription={mySquad.description}
               crestConfig={null}
+              crestSvg={mySquad.crestSvg}
               onSave={handleSquadSave}
               onDelete={handleDeleteSquad}
               autoSaveDelay={1500}

@@ -64,6 +64,7 @@
     "yourAnswer": "Su respuesta"
   },
   "toolBarRoPlugin": {
+    "actions": "Acciones del cuaderno",
     "fallbackText": "Formato",
     "noDescription": "Sin descripción",
     "untitledUnit": "Unidad sin título"

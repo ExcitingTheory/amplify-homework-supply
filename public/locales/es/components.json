@@ -3376,6 +3376,7 @@
     "legacy": "Guardada antes de conservar las respuestas completas",
     "block": "Ejercicio {n}",
     "noAnswers": "No hay respuestas guardadas para este intento.",
+    "noMatchingAttemptsAvailable": "No hay intentos de asociación disponibles.",
     "loading": "Cargando respuestas…",
     "loadError": "No se pudieron cargar las respuestas.",
     "strokeOrderAlt": "Dibujo con {count, plural, one {# trazo} other {# trazos}}, numerados en el orden en que se dibujaron",

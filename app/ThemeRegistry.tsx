@@ -9,33 +9,15 @@ import CssBaseline from '@mui/material/CssBaseline';
 import theme from '../src/theme';
 
 /**
- * Syncs the resolved MUI color scheme to a cookie so the server can
- * render the correct `data-mui-color-scheme` attribute and avoid hydration mismatch.
+ * Syncs the MUI mode so the server can initialize the canvas before scripts.
+ * Keep system mode unresolved so the initial CSS follows current OS preferences.
  */
 function ColorSchemeCookieSync() {
   const { mode } = useColorScheme();
 
   React.useEffect(() => {
     if (!mode) return;
-    let resolved: string;
-    if (mode === 'system') {
-      resolved = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    } else {
-      resolved = mode;
-    }
-    document.cookie = `mui-color-scheme=${resolved};path=/;max-age=31536000;SameSite=Lax`;
-  }, [mode]);
-
-  // Also listen for OS preference changes when mode is 'system'
-  React.useEffect(() => {
-    if (mode !== 'system') return;
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const handler = (e: MediaQueryListEvent) => {
-      const resolved = e.matches ? 'dark' : 'light';
-      document.cookie = `mui-color-scheme=${resolved};path=/;max-age=31536000;SameSite=Lax`;
-    };
-    mq.addEventListener('change', handler);
-    return () => mq.removeEventListener('change', handler);
+    document.cookie = `mui-color-scheme=${mode};path=/;max-age=31536000;SameSite=Lax`;
   }, [mode]);
 
   return null;

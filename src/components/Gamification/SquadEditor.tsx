@@ -43,8 +43,6 @@ import { ListPlugin } from "@lexical/react/LexicalListPlugin";
 import { TabIndentationPlugin } from "@lexical/react/LexicalTabIndentationPlugin";
 import { TablePlugin } from "@lexical/react/LexicalTablePlugin";
 import { MarkdownShortcutPlugin } from "@lexical/react/LexicalMarkdownShortcutPlugin";
-import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import type { EditorState, LexicalEditor as LexicalEditorType } from "lexical";
 
 import { AudioPlayerProvider } from "../Editor3/context/AudioPlayerContext";
 import { AutocompleteProvider } from "../Editor3/context/SharedAutocompleteContext";
@@ -99,6 +97,7 @@ const SQUAD_DESCRIPTION_TOOLBAR_CONFIG: FloatingToolbarConfig = {
 import ArmorEditor, { renderShieldSvg } from "./ArmorEditor";
 import type { ArmorEditorConfig } from "./ArmorEditor";
 import { LexicalPlainTextField } from "./LexicalPlainTextField";
+import { InitialLexicalContent } from "./InitialLexicalContent";
 import { useArmorUndoRedo } from "./useArmorUndoRedo";
 import type { ArmorEditorSnapshot } from "./useArmorUndoRedo";
 import { getTinctures, getMetals } from "../../themes/heraldry";
@@ -114,12 +113,14 @@ export interface SquadEditorProps {
   squadDescription?: string;
   /** Current crest config (null for new squads) */
   crestConfig?: ArmorEditorConfig | null;
+  /** Existing rendered crest, when its editable config is unavailable */
+  crestSvg?: string | null;
   /** Called on autosave and manual save */
   onSave: (data: {
     name: string;
     description: string;
     config: ArmorEditorConfig;
-    svg: string;
+    svg?: string;
   }) => void;
   /** Called when the user confirms squad deletion */
   onDelete?: () => void;
@@ -155,53 +156,6 @@ interface SquadDescriptionEditorProps {
   onChange: (json: string) => void;
 }
 
-/** Internal plugin to load initial content and report changes */
-function DescriptionStatePlugin({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (json: string) => void;
-}) {
-  const [editor] = useLexicalComposerContext();
-  const hasLoaded = useRef(false);
-  const isInternalUpdate = useRef(false);
-
-  // Load initial content
-  useEffect(() => {
-    if (hasLoaded.current || !value) return;
-    try {
-      const parsed = typeof value === "string" ? JSON.parse(value) : value;
-      if (parsed?.root && parsed.root.children?.length > 0) {
-        const editorState = editor.parseEditorState(parsed);
-        isInternalUpdate.current = true;
-        queueMicrotask(() => {
-          editor.setEditorState(editorState);
-          isInternalUpdate.current = false;
-        });
-        hasLoaded.current = true;
-      } else {
-        // Empty root — skip loading, let the editor use its default state
-        hasLoaded.current = true;
-      }
-    } catch {
-      // value is plain text (legacy) — don't load, let placeholder show
-      hasLoaded.current = true;
-    }
-  }, [value, editor]);
-
-  // Report changes
-  useEffect(() => {
-    return editor.registerUpdateListener(({ editorState }) => {
-      if (isInternalUpdate.current) return;
-      const json = JSON.stringify(editorState.toJSON());
-      onChange(json);
-    });
-  }, [editor, onChange]);
-
-  return null;
-}
-
 function SquadDescriptionEditor({
   value,
   onChange,
@@ -213,7 +167,6 @@ function SquadDescriptionEditor({
       theme: LanguageEditorTheme,
       onError,
       editable: true,
-      editorState: null,
       nodes: [...EditorNodes],
     }),
     [],
@@ -296,7 +249,7 @@ function SquadDescriptionEditor({
               <ArmorEditorPlugin />
 
               {/* State management */}
-              <DescriptionStatePlugin value={value} onChange={onChange} />
+              <InitialLexicalContent value={value} onChange={onChange} />
               <AutoFocusPlugin />
             </LexicalComposer>
           </AudioPlayerProvider>
@@ -314,6 +267,7 @@ export function SquadEditor({
   squadName,
   squadDescription = "",
   crestConfig,
+  crestSvg,
   onSave,
   onDelete,
   autoSaveDelay = 1500,
@@ -327,6 +281,7 @@ export function SquadEditor({
   );
   const theme = useTheme();
   const rimMetal = useMemo(() => getMetals(theme).gold, [theme]);
+  const initialCrestRef = useRef({ config: crestConfig, svg: crestSvg });
 
   const initialSnapshot: ArmorEditorSnapshot = useMemo(
     () => ({
@@ -346,13 +301,18 @@ export function SquadEditor({
 
   const { config, name, description } = snapshot;
   const previewSvg = useMemo(
-    () => renderShieldSvg(config, rimMetal),
-    [config, rimMetal],
+    () =>
+      config === initialSnapshot.config && initialCrestRef.current.svg
+        ? initialCrestRef.current.svg
+        : renderShieldSvg(config, rimMetal),
+    [config, initialSnapshot.config, rimMetal],
   );
 
   // --- Autosave ---
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const snapshotRef = useRef(snapshot);
+  const savedSnapshotRef = useRef(initialSnapshot);
+  const crestEditedRef = useRef(false);
   snapshotRef.current = snapshot;
   const onSaveRef = useRef(onSave);
   onSaveRef.current = onSave;
@@ -361,20 +321,25 @@ export function SquadEditor({
 
   const doSave = useCallback(() => {
     const s = snapshotRef.current;
-    const svg = renderShieldSvg(s.config, rimMetalRef.current);
+    const svg = crestEditedRef.current
+      ? s.config === initialSnapshot.config && !initialCrestRef.current.config
+        ? initialCrestRef.current.svg ?? ""
+        : renderShieldSvg(s.config, rimMetalRef.current)
+      : undefined;
     onSaveRef.current({
       name: s.name,
       description: s.description,
       config: s.config,
       svg,
     });
+    savedSnapshotRef.current = s;
     setSaveStatus("saved");
     const tid = setTimeout(() => setSaveStatus("idle"), 2000);
     return () => clearTimeout(tid);
-  }, []);
+  }, [initialSnapshot.config]);
 
   useEffect(() => {
-    if (autoSaveDelay <= 0) return;
+    if (autoSaveDelay <= 0 || snapshot === savedSnapshotRef.current) return;
     if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     setSaveStatus("saving");
     autoSaveTimerRef.current = setTimeout(doSave, autoSaveDelay);
@@ -412,6 +377,7 @@ export function SquadEditor({
       armorName: string,
       armorDescription: string,
     ) => {
+      crestEditedRef.current = true;
       pushAndUpdate(() => ({
         config: armorConfig,
         name: armorName,

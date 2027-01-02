@@ -17,6 +17,8 @@ import {
   summarizeUnitText,
 } from '../shared/unitContent'
 import { MAX_UNIT_CONTENT_CHARS, buildAIMentionPrompt } from './prompt'
+import { authorizeReviewAI } from './access'
+import { versionGuard } from '../shared/concurrency'
 
 // ============================================================================
 // GraphQL Queries
@@ -33,21 +35,15 @@ const GET_HOMEWORK_ROOM = `query GetHomeworkRoom($id: ID!) {
 
 const GET_GRADE = `query GetGrade($id: ID!) {
   getGrade(id: $id) {
-    id unitID data accuracy complete feedback owner _version _lastChangedAt _deleted }
+    id unitID data accuracy complete feedback owner reviewRoomId reviewerIds _version _lastChangedAt _deleted }
 }`
 
 const GET_UNIT = `query GetUnit($id: ID!) {
   getUnit(id: $id) { id name description _version _lastChangedAt _deleted }
 }`
 
-const GET_STUDENT_MEMORY = `query GetStudentMemory($studentId: String!) {
-  listStudentMemoryByStudentId(studentId: $studentId) {
-    items { id studentId unitID sectionID memoryMarkdown _version _lastChangedAt _deleted }
-  }
-}`
-
-const UPDATE_HOMEWORK_ROOM = `mutation UpdateHomeworkRoom($input: UpdateHomeworkRoomInput!) {
-  updateHomeworkRoom(input: $input) { id status aiReviewSummary _version _lastChangedAt _deleted }
+const UPDATE_HOMEWORK_ROOM = `mutation UpdateHomeworkRoom($input: UpdateHomeworkRoomInput!, $condition: ModelHomeworkRoomConditionInput) {
+  updateHomeworkRoom(input: $input, condition: $condition) { id status aiReviewSummary _version _lastChangedAt _deleted }
 }`
 
 // ============================================================================
@@ -117,7 +113,8 @@ async function callOpenAI(
 // ============================================================================
 
 export const handler: Handler = async (event) => {
-  const { fieldName, arguments: args, identity } = event
+  const fieldName = event.info?.fieldName || event.fieldName
+  const { arguments: args, identity } = event
   const gqlClient = getClient()
 
   try {
@@ -125,7 +122,7 @@ export const handler: Handler = async (event) => {
       case 'handleAIMention':
         return await handleAIMention(gqlClient, args, identity)
       case 'generateReviewSummary':
-        return await handleGenerateReviewSummary(gqlClient, args)
+        return await handleGenerateReviewSummary(gqlClient, args, identity)
       default:
         throw new Error(`Unknown operation: ${fieldName}`)
     }
@@ -147,20 +144,21 @@ async function handleAIMention(
   const { roomId, message, chatHistory } = args
 
   // Fetch room and grade for context
-  const { data: roomData } = await gqlClient.graphql({
+  const { data: roomData, errors: roomErrors } = await gqlClient.graphql({
     query: GET_HOMEWORK_ROOM,
     variables: { id: roomId },
   })
   const room = roomData?.getHomeworkRoom
-  if (!room) throw new Error('Room not found')
+  if (roomErrors?.length || !room) throw new Error('Room unavailable')
 
   // Fetch grade data
-  const { data: gradeData } = await gqlClient.graphql({
+  const { data: gradeData, errors: gradeErrors } = await gqlClient.graphql({
     query: GET_GRADE,
     variables: { id: room.gradeId },
   })
   const grade = gradeData?.getGrade
-  if (!grade) throw new Error('Grade not found')
+  if (gradeErrors?.length || !grade) throw new Error('Grade unavailable')
+  authorizeReviewAI(roomId, room, grade, identity, false)
 
   // Fetch unit for assignment context
   const { data: unitData } = await gqlClient.graphql({
@@ -175,19 +173,8 @@ async function handleAIMention(
     MAX_UNIT_CONTENT_CHARS,
   )
 
-  // Fetch student memory
-  const { data: memoryData } = await gqlClient.graphql({
-    query: GET_STUDENT_MEMORY,
-    variables: { studentId: grade.owner },
-  })
-  const memory =
-    // Global memory only; unit and section records are separate.
-    (memoryData?.listStudentMemoryByStudentId?.items || []).find(
-      (m: any) => m != null && !m.unitID && !m.sectionID,
-    )?.memoryMarkdown || ''
-
   // Build system prompt
-  const systemPrompt = buildAIMentionPrompt(unit, grade, memory, unitText)
+  const systemPrompt = buildAIMentionPrompt(unit, grade, '', unitText)
 
   const userMessage = chatHistory
     ? `Chat history:\n${chatHistory}\n\nCurrent message: ${message}`
@@ -205,23 +192,26 @@ async function handleAIMention(
 async function handleGenerateReviewSummary(
   gqlClient: any,
   args: { roomId: string; chatLog: string },
+  identity: any,
 ) {
   const { roomId, chatLog } = args
 
   // Fetch room
-  const { data: roomData } = await gqlClient.graphql({
+  const { data: roomData, errors: roomErrors } = await gqlClient.graphql({
     query: GET_HOMEWORK_ROOM,
     variables: { id: roomId },
   })
   const room = roomData?.getHomeworkRoom
-  if (!room) throw new Error('Room not found')
+  if (roomErrors?.length || !room) throw new Error('Room unavailable')
 
   // Fetch grade
-  const { data: gradeData } = await gqlClient.graphql({
+  const { data: gradeData, errors: gradeErrors } = await gqlClient.graphql({
     query: GET_GRADE,
     variables: { id: room.gradeId },
   })
   const grade = gradeData?.getGrade
+  if (gradeErrors?.length || !grade) throw new Error('Grade unavailable')
+  authorizeReviewAI(roomId, room, grade, identity, true)
 
   const systemPrompt = `You are an AI teaching assistant summarizing a peer review session.
 Create a brief, constructive summary (3-5 bullet points) of what was discussed,
@@ -239,17 +229,22 @@ Please summarize this peer review session.`
   const summary = await callOpenAI(systemPrompt, userMessage, 500)
 
   // Save summary to room
-  await gqlClient.graphql({
+  const guard = versionGuard(room._version)
+  const { data: updatedRoom, errors: updateErrors } = await gqlClient.graphql({
     query: UPDATE_HOMEWORK_ROOM,
     variables: {
       input: {
         id: roomId,
         status: 'REVIEW_COMPLETE',
         aiReviewSummary: summary,
-        _version: room._version ?? 1,
+        _version: guard.nextVersion,
       },
+      condition: guard.condition,
     },
   })
+  if (updateErrors?.length || !updatedRoom?.updateHomeworkRoom?.id) {
+    throw new Error(updateErrors?.[0]?.message || 'Failed to close review room')
+  }
 
   // Notify room owner that review is complete
   if (room.ownerId) {
